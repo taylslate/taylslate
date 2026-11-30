@@ -28,7 +28,7 @@ import {
   type EnrichProgress,
   type ScoringProgress,
 } from "./checkpoint";
-import { formatFailure, inStep, type ImportStep } from "./failure";
+import { formatFailure, formatWriteFailure, inStep, type ImportStep } from "./failure";
 import { checkEmails, contactStatus, domainOf, type DnsLike, type MxResult } from "./email";
 import {
   analysisFetched,
@@ -65,6 +65,7 @@ import {
   sleep,
 } from "./rate-limit";
 import { catalogRow, contactRows } from "./rows";
+import { sanitizeRow } from "./sanitize";
 import {
   assignProbeResults,
   chunkIds,
@@ -1033,15 +1034,26 @@ async function upsert(
     list.push(row);
     groups.set(key, list);
   }
+  let batchIndex = 0;
   for (const group of groups.values()) {
     for (let i = 0; i < group.length; i += 500) {
-      const batch = group.slice(i, i + 500);
-      if (batch.length === 0) continue;
+      const source = group.slice(i, i + 500);
+      if (source.length === 0) continue;
+      // Cleaned copy only. Checkpoint text is left as it was saved.
+      const batch = source.map((row) => sanitizeRow(row));
       const { error } = await db.from(table).upsert(batch, { onConflict });
       if (error) {
-        console.error(error.code ?? "db_error");
+        console.error(
+          formatWriteFailure({
+            code: error.code,
+            table,
+            batchIndex,
+            rowCount: batch.length,
+          })
+        );
         return false;
       }
+      batchIndex += 1;
     }
   }
   return true;

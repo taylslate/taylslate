@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatFailure, scrubReason } from "./failure";
+import { formatFailure, formatWriteFailure, scrubReason } from "./failure";
 
 const EMAIL = "owner@sponsor.example";
 const API_KEY = "podscan-test-key-should-not-leak";
@@ -33,5 +33,31 @@ describe("formatFailure", () => {
     expect(line).not.toContain("@");
     expect(line).not.toContain("{");
     expect(scrubReason(err)).toBe("unexpected response");
+  });
+});
+
+describe("formatWriteFailure", () => {
+  it("names the code, table, batch, and row count", () => {
+    expect(
+      formatWriteFailure({ code: "22P05", table: "podscan_catalog", batchIndex: 2, rowCount: 17 })
+    ).toBe("podscan-import write failed code=22P05 table=podscan_catalog batch=2 rows=17");
+    expect(
+      formatWriteFailure({ code: "23505", table: "show_contacts", batchIndex: 0, rowCount: 1 })
+    ).toBe("podscan-import write failed code=23505 table=show_contacts batch=0 rows=1");
+  });
+
+  it("contains no @ when the code or table carries an address", () => {
+    const line = formatWriteFailure({
+      code: `22P05 ${EMAIL}`,
+      table: `podscan_catalog ${EMAIL}`,
+      batchIndex: 1,
+      rowCount: 4,
+    });
+    expect(line).not.toContain("@");
+    expect(line).not.toContain(EMAIL);
+    expect(line).toContain("code=db_error");
+    expect(line).toContain("table=unknown");
+    expect(line).toContain("batch=1");
+    expect(line).toContain("rows=4");
   });
 });

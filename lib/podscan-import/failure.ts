@@ -86,3 +86,31 @@ export function formatFailure(step: ImportStep, err: unknown): string {
   const statusPart = status == null ? "" : ` status=${status}`;
   return `podscan-import failed step=${named} name=${errorName(err)}${statusPart} reason=${scrubReason(err)}`;
 }
+
+function postgresCode(code: string | null | undefined): string {
+  if (typeof code === "string" && /^[0-9A-Z]{5}$/.test(code)) return code;
+  return "db_error";
+}
+
+function tableName(table: string): string {
+  if (/^[a-z_][a-z0-9_]{0,63}$/.test(table)) return table;
+  return "unknown";
+}
+
+function countOf(value: number): number {
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > 1_000_000) return 0;
+  return value;
+}
+
+// Upsert failures. Code, table, batch index, and row count only.
+// The database message, the row, and any address stay out of the line.
+export function formatWriteFailure(input: {
+  code?: string | null;
+  table: string;
+  batchIndex: number;
+  rowCount: number;
+}): string {
+  const line = `podscan-import write failed code=${postgresCode(input.code)} table=${tableName(input.table)} batch=${countOf(input.batchIndex)} rows=${countOf(input.rowCount)}`;
+  if (line.includes("@")) return "podscan-import write failed code=db_error table=unknown batch=0 rows=0";
+  return line;
+}

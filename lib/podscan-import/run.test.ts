@@ -1656,6 +1656,135 @@ describe("runImport", () => {
     expect(catalogBatches.some((item) => item.rows.every((row) => !("podcast_reach_score" in row)))).toBe(true);
     expect(catalogBatches.some((item) => item.rows.every((row) => "podcast_reach_score" in row))).toBe(true);
   });
+
+  it("passes sanitized catalog, contact, and backfill rows to upsert", async () => {
+    const dir = await tempDir();
+    const logs = spyLogs();
+    const nul = "\u0000";
+    const high = "\uD800";
+    const low = "\uDC00";
+    const emoji = "\uD83D\uDE00";
+    const dirtyName = `Show${nul}Name${emoji}${high}`;
+    const dirtyEmail = `owner${nul}@sponsor.example`;
+    const row = {
+      ...scoredRow("nul_show", 4000, "sponsored", 20),
+      name: dirtyName,
+      categories: [`News${nul}`, `${high}Talk`],
+    };
+    const enrich = {
+      nul_show: {
+        demographics: { age: `25${nul}`, rings: [{ label: `a${high}b` }, 7] },
+        listener: { total_listeners: 20, note: `panel${nul}` },
+        sponsorHistory: {
+          sponsors: [{ name: `Acme${nul}`, episode_count: 2 }],
+          episode_counts: { [`ep${nul}`]: 2 },
+        },
+      },
+    };
+    const checkpoint = finishedCheckpoint([row], { enrich });
+    checkpoint.contacts = {
+      nul_show: {
+        ...emptyContact(),
+        checks: [
+          {
+            source: "podscan",
+            email: dirtyEmail,
+            syntaxOk: true,
+            mxOk: true,
+            status: "ok",
+            syntaxFailReason: null,
+          },
+        ],
+      },
+    };
+    await writeFile(join(dir, "checkpoint.json"), JSON.stringify(checkpoint), "utf8");
+    const store = memoryDb([]);
+    const caller = detailCaller([], () => ({
+      podcast_reach_score: 7,
+      brand_safety: { [`risk${nul}`]: `lo${nul}w`, score: 1, flags: [true, null], note: `${low}safe` },
+    }));
+    const result = await runImport(
+      parseArgs([
+        "--commit",
+        "--floor",
+        "1000",
+        "--confirm",
+        "1",
+        "--no-enrich",
+        "--backfill-scoring-fields",
+      ]),
+      deps(dir, caller, store.db)
+    );
+    expect(result.exitCode).toBe(0);
+    const catalogWrites = store.upserts.filter((item) => item.table === "podscan_catalog");
+    const contactWrite = store.upserts.find((item) => item.table === "show_contacts");
+    expect(catalogWrites).toHaveLength(2);
+    expect(contactWrite?.rows).toHaveLength(1);
+    const main = catalogWrites[0].rows[0];
+    const backfill = catalogWrites[1].rows[0];
+    expect(main?.name).toBe(`ShowName${emoji}`);
+    expect(main?.categories).toEqual(["News", "Talk"]);
+    expect(main?.demographics).toEqual({ age: "25", rings: [{ label: "ab" }, 7] });
+    expect(main?.listener_engagement).toEqual({ total_listeners: 20, note: "panel" });
+    expect(main?.sponsor_history).toEqual({
+      sponsors: [{ name: "Acme", episode_count: 2 }],
+      episode_counts: { ep: 2 },
+    });
+    expect(main?.podscan_audience_estimate).toBe(4000);
+    expect(main).not.toHaveProperty("podcast_reach_score");
+    expect(contactWrite?.rows[0].email).toBe("owner@sponsor.example");
+    expect(contactWrite?.rows[0].syntax_ok).toBe(true);
+    expect(backfill?.podcast_reach_score).toBe(7);
+    expect(backfill?.brand_safety).toEqual({ risk: "low", score: 1, flags: [true, null], note: "safe" });
+    for (const item of store.upserts) {
+      expect(hasUnstorableText(item.rows)).toBe(false);
+    }
+    const saved = await readCheckpoint(join(dir, "checkpoint.json"));
+    expect(saved.search?.rows[0]?.name).toBe(dirtyName);
+    expect(saved.contacts?.nul_show.checks[0]?.email).toBe(dirtyEmail);
+    const storedSafety = saved.scoring?.nul_show.brandSafety as Record<string, unknown>;
+    expect(Object.keys(storedSafety).some((key) => key.includes(nul))).toBe(true);
+    expect(Object.values(storedSafety).some((value) => typeof value === "string" && value.includes(nul))).toBe(true);
+    assertNoSecrets(logs.join("\n"));
+  });
+
+  it("logs a write failure with code, table, batch, and count and no address", async () => {
+    const dir = await tempDir();
+    const logs = spyLogs();
+    const row = { ...scoredRow("bad_show", 4000, "sponsored", 20), name: FIXTURE_EMAIL };
+    await writeFile(join(dir, "checkpoint.json"), JSON.stringify(finishedCheckpoint([row])), "utf8");
+    const store = memoryDb([]);
+    const inner = store.db.from.bind(store.db);
+    store.db.from = (table: string) => {
+      const query = inner(table);
+      return {
+        select: query.select.bind(query),
+        upsert: async (rows: Record<string, unknown>[], options: { onConflict: string }) => {
+          store.upserts.push({ table, onConflict: options.onConflict, rows });
+          const error: { code?: string } = { code: "22P05" };
+          Object.assign(error, {
+            message: `invalid byte sequence ${FIXTURE_EMAIL}`,
+            details: FIXTURE_EMAIL,
+            hint: `row ${FIXTURE_EMAIL}`,
+          });
+          return { data: null, error };
+        },
+      };
+    };
+    const result = await runImport(
+      parseArgs(["--commit", "--floor", "1000", "--confirm", "1", "--no-enrich"]),
+      deps(dir, detailCaller([], () => { throw new Error("no podscan"); }), store.db)
+    );
+    expect(result.exitCode).toBe(1);
+    const text = logs.join("\n");
+    expect(text).toContain("podscan-import write failed code=22P05 table=podscan_catalog batch=0 rows=1");
+    expect(text).not.toContain("@");
+    expect(text).not.toContain(FIXTURE_EMAIL);
+    expect(text).not.toContain("invalid byte");
+    expect(text).not.toContain("details");
+    expect(store.upserts).toHaveLength(1);
+    expect(store.upserts[0].rows[0].name).toBe(FIXTURE_EMAIL);
+  });
 });
 
 function supabaseBatchDb(catalog: Array<Record<string, unknown>>) {
@@ -1722,6 +1851,30 @@ function emptyContact(): Record<string, unknown> {
     ],
     syntaxFailureReasons: {},
   };
+}
+
+function hasUnstorableText(value: unknown): boolean {
+  if (typeof value === "string") {
+    if (value.includes("\u0000")) return true;
+    for (let i = 0; i < value.length; i += 1) {
+      const code = value.charCodeAt(i);
+      if (code >= 0xd800 && code <= 0xdbff) {
+        const next = value.charCodeAt(i + 1);
+        if (next >= 0xdc00 && next <= 0xdfff) {
+          i += 1;
+          continue;
+        }
+        return true;
+      }
+      if (code >= 0xdc00 && code <= 0xdfff) return true;
+    }
+    return false;
+  }
+  if (Array.isArray(value)) return value.some((item) => hasUnstorableText(item));
+  if (value && typeof value === "object") {
+    return Object.entries(value).some(([key, item]) => hasUnstorableText(key) || hasUnstorableText(item));
+  }
+  return false;
 }
 
 function scoredRow(

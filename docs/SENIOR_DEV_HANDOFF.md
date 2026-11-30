@@ -1,5 +1,37 @@
 # Senior dev handoff
 
+## PODSCAN-NUL1
+
+### What was built
+
+The Podscan catalog commit strips U+0000 and lone UTF-16 surrogates from every string before it upserts. Nested jsonb values and object keys are included. Numbers, booleans, and null stay as they are. A valid surrogate pair stays. Cleaning runs on a copy of the row that is written. The checkpoint file is left as it was saved, so a checkpoint already on disk still resumes.
+
+Catalog rows, contact rows, and the scoring backfill all go through the same upsert helper. The script wrapper cleans again at the Supabase call and still returns only the SQLSTATE.
+
+A failed upsert prints `podscan-import write failed code=<SQLSTATE> table=<table> batch=<index> rows=<count>`. The line does not include row text, the database message, or any address. A failed commit used to print only `22P05`.
+
+No screen, style, or animation was edited. `lib/stripe`, `lib/payouts`, `lib/billing`, `lib/airchecks`, and `plans.ts` were not edited. No migration. No Vercel env change. The importer was not run against Podscan or the live database.
+
+### Where
+
+- `lib/podscan-import/sanitize.ts` and its test
+- `lib/podscan-import/run.ts`, `lib/podscan-import/failure.ts`, and their tests
+- `scripts/podscan-import.ts`
+- `docs/jobs/PODSCAN-NUL1.md`
+
+### How to run
+
+Same commit command as PODSCAN-IMPORT2. No new flag. The checkpoint already on disk does not need a rewrite.
+
+### Tests
+
+`npx tsc --noEmit` clean. `npx vitest run`: 501 files, 4064 passed, 41 skipped. `npx eslint` on the changed TypeScript files: 0 errors. `npx next build` compiled.
+
+### Known gaps
+
+- A checkpoint on disk can still contain U+0000 or a lone surrogate. The next commit cleans the copy it writes.
+- Two contact addresses that differ only by a null byte become the same address in one batch. The writer does not merge them. A unique conflict on that batch prints the write-failure line and stops the write.
+
 ## PODSCAN-IMPORT2
 
 ### What was built

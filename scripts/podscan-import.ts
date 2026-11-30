@@ -7,6 +7,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { PodscanClient } from "../lib/podscan/client";
 import { formatFailure, importStepOf } from "../lib/podscan-import/failure";
 import { parseArgs, runImport, type Db, type ShowLink } from "../lib/podscan-import/run";
+import { sanitizeRow } from "../lib/podscan-import/sanitize";
 
 function loadEnv(): void {
   let envContent = "";
@@ -47,7 +48,9 @@ function adapt(client: SupabaseClient): Db {
           };
         },
         async upsert(rows: Record<string, unknown>[], options: { onConflict: string }) {
-          const { data, error } = await client.from(table).upsert(rows, options);
+          const clean = rows.map((row) => sanitizeRow(row));
+          const { data, error } = await client.from(table).upsert(clean, options);
+          // Only the SQLSTATE comes back. The writer prints table, batch, and count.
           return { data, error: codeOf(error) };
         },
       };
