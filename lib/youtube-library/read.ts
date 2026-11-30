@@ -10,6 +10,7 @@
 import type { Show } from "@/lib/data/types";
 import type { YouTubeChannelDetails, YouTubeRecentStats } from "@/lib/enrichment/youtube";
 import { youtubeChannelToShow } from "@/lib/discovery/format-discovered-show";
+import { loadActiveAuthorizedChannelIds } from "@/lib/youtube/authorized";
 import {
   channelLibraryCategories,
   mapRingToCategories,
@@ -84,7 +85,7 @@ export function libraryMatchScore(
   return score;
 }
 
-function recordToDetails(row: YoutubeChannelRecord): YouTubeChannelDetails {
+function recordToDetails(row: YoutubeChannelRecord, authorized: boolean): YouTubeChannelDetails {
   return {
     channelId: row.channel_id,
     title: row.title ?? "",
@@ -93,9 +94,9 @@ function recordToDetails(row: YoutubeChannelRecord): YouTubeChannelDetails {
     defaultLanguage: row.default_language ?? undefined,
     publishedAt: row.first_seen_at,
     thumbnailUrl: row.thumbnail_url ?? undefined,
-    subscriberCount: row.subscriber_count ?? 0,
-    videoCount: row.video_count ?? 0,
-    totalViewCount: row.total_view_count ?? 0,
+    subscriberCount: authorized ? row.subscriber_count ?? 0 : 0,
+    videoCount: authorized ? row.video_count ?? 0 : 0,
+    totalViewCount: authorized ? row.total_view_count ?? 0 : 0,
     topicCategories: row.topic_categories,
     keywords: row.keywords,
     customUrl: row.custom_url ?? undefined,
@@ -113,8 +114,8 @@ function recentStats(row: YoutubeChannelRecord): YouTubeRecentStats | undefined 
   };
 }
 
-export function libraryRowToShow(row: YoutubeChannelRecord): Show {
-  return youtubeChannelToShow(recordToDetails(row), recentStats(row));
+export function libraryRowToShow(row: YoutubeChannelRecord, authorized = false): Show {
+  return youtubeChannelToShow(recordToDetails(row, authorized), authorized ? recentStats(row) : undefined);
 }
 
 export interface LibraryRingInput {
@@ -171,7 +172,8 @@ function libraryViews(row: YoutubeChannelRecord): number {
 export function rankLibraryMatches(
   rows: YoutubeChannelRecord[],
   brief: LibraryBrief,
-  limit = YOUTUBE_LIBRARY_CAP
+  limit = YOUTUBE_LIBRARY_CAP,
+  authorizedIds?: ReadonlySet<string>
 ): RankedLibraryMatch[] {
   const rings = resolveLibraryRings(brief).map((ring) => {
     const mapped = mapRingToCategories(ring);
@@ -186,7 +188,8 @@ export function rankLibraryMatches(
   for (const row of rows) {
     if (!row.passed_market_filter || row.brand_flag) continue;
     if (libraryRowIsMadeForKids(row)) continue;
-    if (!channelPassesLibraryFloors(row)) continue;
+    const authorized = authorizedIds?.has(row.channel_id) === true;
+    if (authorized && !channelPassesLibraryFloors(row)) continue;
     const categories = channelLibraryCategories(row);
     if (categories.length === 0) continue;
     const hits: LibraryRingHit[] = [];
@@ -224,27 +227,42 @@ export function rankLibraryMatches(
         if (!existing.primaryCategories.includes(cat)) existing.primaryCategories.push(cat);
       }
       existing.matchLevel = existing.rings.some((hit) => hit.level === "primary") ? "primary" : "adjacent";
-      if (libraryViews(row) > existing.views) existing.views = libraryViews(row);
+      const views = authorized ? libraryViews(row) : 0;
+      if (views > existing.views) existing.views = views;
       continue;
     }
     byId.set(row.channel_id, {
       row,
-      show: libraryRowToShow(row),
+      show: libraryRowToShow(row, authorized),
       matchLevel,
       rings: hits,
       categories,
       primaryCategories,
-      views: libraryViews(row),
+      views: authorized ? libraryViews(row) : 0,
     });
   }
+  const briefTerms = [
+    ...(brief.ringTerms ?? []),
+    ...(brief.rings ?? []).flatMap((ring) => ring.terms ?? []),
+  ].filter((term): term is string => typeof term === "string" && term.trim().length > 0);
+  const briefFit = { ringTerms: briefTerms, interests: brief.interests ?? [] };
   const ranked = [...byId.values()];
-  ranked.sort(
-    (a, b) =>
-      (a.matchLevel === "primary" ? 0 : 1) - (b.matchLevel === "primary" ? 0 : 1) ||
-      b.views - a.views ||
-      (b.row.subscriber_count ?? 0) - (a.row.subscriber_count ?? 0) ||
-      a.row.channel_id.localeCompare(b.row.channel_id)
-  );
+  ranked.sort((a, b) => {
+    const level = (a.matchLevel === "primary" ? 0 : 1) - (b.matchLevel === "primary" ? 0 : 1);
+    if (level !== 0) return level;
+    const aAuthorized = authorizedIds?.has(a.row.channel_id) === true;
+    const bAuthorized = authorizedIds?.has(b.row.channel_id) === true;
+    if (aAuthorized && bAuthorized) {
+      if (a.views !== b.views) return b.views - a.views;
+      const subscribers = (b.row.subscriber_count ?? 0) - (a.row.subscriber_count ?? 0);
+      if (subscribers !== 0) return subscribers;
+    }
+    if (!aAuthorized || !bAuthorized) {
+      const score = libraryMatchScore(b.row, briefFit) - libraryMatchScore(a.row, briefFit);
+      if (score !== 0) return score;
+    }
+    return a.row.channel_id.localeCompare(b.row.channel_id);
+  });
   return ranked.slice(0, limit);
 }
 
@@ -276,7 +294,8 @@ export async function readYoutubeLibraryMatches(input: LibraryBrief & {
   try {
     const cutoff = statsFreshCutoff(input.now ?? new Date());
     const rows = await store.listEligible(cutoff);
-    return rankLibraryMatches(rows, input);
+    const authorizedIds = await loadActiveAuthorizedChannelIds(rows.map((row) => row.channel_id));
+    return rankLibraryMatches(rows, input, YOUTUBE_LIBRARY_CAP, authorizedIds);
   } catch (err) {
     if (!isMissingLibraryTable(err)) {
       console.warn("[youtube-library] read failed");
@@ -302,6 +321,7 @@ export async function absorbDiscoveredChannels(
   const resolved = await resolveStore(store);
   if (!resolved) return;
   try {
+    const authorizedIds = await loadActiveAuthorizedChannelIds(drafts.map((draft) => draft.details.channelId));
     for (const draft of drafts) {
       let showId: string | null = null;
       try {
@@ -310,7 +330,11 @@ export async function absorbDiscoveredChannels(
         if (isMissingLibraryTable(err)) return;
       }
       const existing = await resolved.getChannel(draft.details.channelId);
-      const record = draftToRecord(existing, draft, showId);
+      const record = draftToRecord(
+        existing,
+        { ...draft, authorized: authorizedIds.has(draft.details.channelId) },
+        showId
+      );
       if (!existing) record.source = "discovery";
       await resolved.saveChannel(record);
     }

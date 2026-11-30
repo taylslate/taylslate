@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { OWN_SIGNAL_DISCLOSURE } from "@/lib/youtube/policy";
 import { statsFreshCutoff } from "./store";
 
 type Row = Record<string, unknown>;
@@ -112,7 +113,8 @@ class Query {
         if (aNull) return nullsFirst ? -1 : 1;
         return nullsFirst ? 1 : -1;
       }
-      const delta = Number(av) - Number(bv);
+      const delta =
+        typeof av === "number" && typeof bv === "number" ? av - bv : String(av).localeCompare(String(bv));
       return ascending ? delta : -delta;
     };
     return this;
@@ -182,9 +184,11 @@ const CREATOR_KEYS = [
   "country",
   "subscriberCount",
   "videoCount",
+  "viewCount",
   "averageViews",
   "averageViewsLabel",
   "nicheTags",
+  "ownSignalDisclosure",
   "youtubeUrl",
 ];
 
@@ -276,11 +280,13 @@ describe("searchLibraryCreators", () => {
       title: "Lab Notes",
       thumbnailUrl: "https://i.ytimg.com/vi/lab/hqdefault.jpg",
       country: "US",
-      subscriberCount: 12000,
-      videoCount: 40,
-      averageViews: 22000,
-      averageViewsLabel: "recent",
+      subscriberCount: null,
+      videoCount: null,
+      viewCount: null,
+      averageViews: null,
+      averageViewsLabel: "average",
       nicheTags: ["Health", "Home"],
+      ownSignalDisclosure: OWN_SIGNAL_DISCLOSURE,
       youtubeUrl: `https://www.youtube.com/channel/${channelId(1)}`,
     });
     expect(creator).not.toHaveProperty("description");
@@ -296,13 +302,35 @@ describe("searchLibraryCreators", () => {
     expect(state.selects[0]).toBe(`youtube_channels:${SAFE_COLUMNS}`);
   });
 
+  it("shows live API counts unchanged and does not turn them into an average", async () => {
+    state.channels = [row()];
+    const [creator] = await searchLibraryCreators({
+      query: "Lab",
+      now: NOW,
+      liveStats: async () =>
+        new Map([
+          [
+            channelId(1),
+            {
+              channelId: channelId(1),
+              subscriberCount: 12000,
+              videoCount: 40,
+              viewCount: 2000000,
+              hiddenSubscriberCount: false,
+            },
+          ],
+        ]),
+    });
+    expect(creator.subscriberCount).toBe(12000);
+    expect(creator.videoCount).toBe(40);
+    expect(creator.viewCount).toBe(2000000);
+    expect(creator.averageViews).toBeNull();
+    expect(creator.ownSignalDisclosure).toContain("not from YouTube");
+  });
+
   it.each([
     ["not passed", { passed_market_filter: false }],
     ["brand flagged", { brand_flag: "seller" }],
-    ["stale by 31 days", { stats_refreshed_at: STALE }],
-    ["under the video floor", { video_count: 9 }],
-    ["under the recent view floor", { avg_views_method: "recent", avg_recent_views: 9999 }],
-    ["under the fallback view floor", { avg_views_method: "estimated", avg_recent_views: 4999 }],
     ["linked by show_id", { show_id: "11111111-1111-4111-8111-111111111111" }],
     ["made for kids", { made_for_kids: true }],
     ["a null flag with a nursery-rhyme topic", { made_for_kids: null, topic_categories: ["Nursery rhyme"] }],
@@ -395,7 +423,17 @@ describe("searchLibraryCreators", () => {
     expect(state.patterns).toEqual(["%\\%%"]);
   });
 
-  it("caps the page at 20 and sorts null view counts last", async () => {
+  it("still lists a stale row and does not rank it by stored view counts", async () => {
+    state.channels = [
+      row({ channel_id: channelId(1), title: "Lab low", avg_recent_views: 100, video_count: 1, stats_refreshed_at: STALE }),
+      row({ channel_id: channelId(2), title: "Lab high", avg_recent_views: 900000 }),
+    ];
+    const listed = await searchLibraryCreators({ query: "Lab", now: NOW });
+    expect(listed.map((item) => item.channelId)).toEqual([channelId(2), channelId(1)]);
+    expect(listed.every((item) => item.averageViews === null && item.subscriberCount === null)).toBe(true);
+  });
+
+  it("caps the page at 20 and sorts by title, not stored view counts", async () => {
     state.channels = Array.from({ length: 25 }, (_, index) =>
       row({
         channel_id: channelId(index + 1),
@@ -415,25 +453,9 @@ describe("searchLibraryCreators", () => {
     );
     const capped = await searchLibraryCreators({ query: "Lab", limit: 100, now: NOW });
     expect(capped).toHaveLength(20);
-    expect(capped[0].channelId).toBe(channelId(1));
-    expect(capped[19].channelId).toBe(channelId(20));
-    expect(capped.map((item) => item.channelId)).not.toContain(channelId(21));
-    expect(capped.map((item) => item.channelId)).not.toContain(channelId(90));
-
-    state.channels = [
-      row({
-        channel_id: channelId(2),
-        title: "Lab missing",
-        avg_recent_views: null,
-        avg_views_method: "estimated",
-        total_view_count: 200000,
-        video_count: 20,
-      }),
-      row({ channel_id: channelId(1), title: "Lab recent", avg_recent_views: 50000 }),
-    ];
-    const ordered = await searchLibraryCreators({ query: "Lab", now: NOW });
-    expect(ordered.map((item) => item.channelId)).toEqual([channelId(1), channelId(2)]);
-    expect(ordered[1].averageViewsLabel).toBe("average");
+    const titles = capped.map((item) => item.title);
+    expect([...titles].sort((a, b) => a.localeCompare(b))).toEqual(titles);
+    expect(capped.every((item) => item.averageViews === null)).toBe(true);
   });
 
   it("fills 20 when the first page by views includes rows under the floors", async () => {
@@ -448,9 +470,7 @@ describe("searchLibraryCreators", () => {
     const result = await searchLibraryCreators({ query: "Lab", now: NOW });
     expect(state.limits).toEqual([60]);
     expect(result).toHaveLength(20);
-    expect(result.map((item) => item.channelId)).toEqual(
-      Array.from({ length: 20 }, (_, index) => channelId(index + 6))
-    );
+    expect(result.map((item) => item.channelId)).toContain(channelId(1));
     expect(state.fromCalls.filter((table) => table === "shows")).toHaveLength(1);
   });
 
@@ -527,8 +547,10 @@ describe("getLibraryCreator", () => {
   });
 
   it("returns null when the channel is ineligible or already a show", async () => {
-    state.channels = [row({ stats_refreshed_at: STALE })];
-    await expect(getLibraryCreator(channelId(1), NOW)).resolves.toBeNull();
+    state.channels = [row({ stats_refreshed_at: STALE, avg_recent_views: 100 })];
+    const stale = await getLibraryCreator(channelId(1), NOW);
+    expect(stale?.subscriberCount).toBeNull();
+    expect(stale?.averageViews).toBeNull();
 
     state.channels = [row()];
     state.shows = [{ youtube_channel_id: channelId(1) }];

@@ -3,6 +3,7 @@
 // Never read an address from the request or from campaign JSON.
 
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { resolveCreatorContact } from "@/lib/youtube/contact";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -25,6 +26,9 @@ type CatalogShow = {
   email: string | null;
   discoverable: boolean;
   podscanId: string | null;
+  claimed: boolean;
+  rssUrl: string | null;
+  youtubeChannelId: string | null;
 };
 
 export type ResolvedRecipient =
@@ -184,20 +188,20 @@ async function resolveMany(
     ].map((row) => row.id);
     const pitchable = await pitchableShowIds(userId, matched);
     const byPodscan = choosePodscanShows(podscanGroups, pitchable);
-    return shows.map((show) => resolveOne(onCampaign, byId, byPodscan, pitchable, show));
+    return Promise.all(shows.map((show) => resolveOne(onCampaign, byId, byPodscan, pitchable, show)));
   } catch {
     console.warn("[relay] recipient", "unknown");
     return shows.map(() => ({ ok: false, reason: "not_found" as const }));
   }
 }
 
-function resolveOne(
+async function resolveOne(
   onCampaign: Set<string>,
   byId: Map<string, CatalogShow>,
   byPodscan: Map<string, CatalogShow>,
   pitchable: Set<string>,
   show: ShowRef
-): ResolvedRecipient {
+): Promise<ResolvedRecipient> {
   const refs = stringRefs(show);
   const uuids = refs.filter((id) => UUID.test(id));
   if (uuids.some((id) => !onCampaign.has(id))) {
@@ -207,18 +211,29 @@ function resolveOne(
     const row = byId.get(id);
     if (!row) continue;
     if (!pitchable.has(row.id)) return { ok: false, reason: "not_found" };
-    return row.email
-      ? { ok: true, email: row.email, catalogShowId: row.id }
-      : { ok: false, reason: "no_contact" };
+    return finishContact(row);
   }
   for (const id of refs) {
     if (UUID.test(id) || !onCampaign.has(id)) continue;
     const row = byPodscan.get(id);
     if (!row) continue;
     if (!pitchable.has(row.id)) return { ok: false, reason: "not_found" };
-    return row.email
-      ? { ok: true, email: row.email, catalogShowId: row.id }
-      : { ok: false, reason: "no_contact" };
+    return finishContact(row);
+  }
+  return { ok: false, reason: "no_contact" };
+}
+
+async function finishContact(row: CatalogShow): Promise<ResolvedRecipient> {
+  if (row.email) return { ok: true, email: row.email, catalogShowId: row.id };
+  try {
+    const resolved = await resolveCreatorContact({
+      claimedEmail: row.claimed ? row.email : null,
+      rssUrl: row.rssUrl,
+      youtubeChannelId: row.youtubeChannelId,
+    });
+    if (resolved.email) return { ok: true, email: resolved.email, catalogShowId: row.id };
+  } catch {
+    console.warn("[relay] recipient", "contact");
   }
   return { ok: false, reason: "no_contact" };
 }
@@ -243,7 +258,7 @@ async function catalogById(ids: string[]): Promise<Map<string, CatalogShow>> {
   for (const chunk of chunks(ids)) {
     const { data, error } = await supabaseAdmin
       .from("shows")
-      .select("id, contact_email, is_discoverable, podscan_id")
+      .select("id, contact_email, is_discoverable, podscan_id, is_claimed, rss_url, youtube_channel_id")
       .in("id", chunk);
     if (error) {
       console.warn("[relay] recipient", error.code ?? "unknown");
@@ -262,7 +277,7 @@ async function catalogByPodscan(ids: string[]): Promise<Map<string, CatalogShow[
   for (const chunk of chunks(ids)) {
     const { data, error } = await supabaseAdmin
       .from("shows")
-      .select("id, contact_email, is_discoverable, podscan_id")
+      .select("id, contact_email, is_discoverable, podscan_id, is_claimed, rss_url, youtube_channel_id")
       .in("podscan_id", chunk);
     if (error) {
       console.warn("[relay] recipient", error.code ?? "unknown");
@@ -307,6 +322,12 @@ function catalogShow(row: Record<string, unknown>): CatalogShow | null {
     email: validEmail(row.contact_email),
     discoverable: row.is_discoverable === true,
     podscanId: typeof row.podscan_id === "string" && row.podscan_id.length > 0 ? row.podscan_id : null,
+    claimed: row.is_claimed === true,
+    rssUrl: typeof row.rss_url === "string" && row.rss_url.trim() ? row.rss_url.trim() : null,
+    youtubeChannelId:
+      typeof row.youtube_channel_id === "string" && row.youtube_channel_id.trim()
+        ? row.youtube_channel_id.trim()
+        : null,
   };
 }
 

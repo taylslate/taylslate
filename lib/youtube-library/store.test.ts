@@ -98,47 +98,84 @@ describe("unique show linking", () => {
     await store.saveChannel(record);
     expect(store.channels.get(CHANNEL)?.show_id).toBe("show-1");
     expect(store.shows).toHaveLength(1);
-    expect(store.channels.get(CHANNEL)?.niche_tags).toEqual(["Health & Wellness"]);
+    expect(store.channels.get(CHANNEL)?.niche_tags).toEqual([]);
+    expect(store.channels.get(CHANNEL)?.subscriber_count).toBeNull();
     expect(store.channels.get(CHANNEL)?.passed_market_filter).toBe(true);
   });
 });
 
 describe("avg views method", () => {
-  it("records recent for a playlist measurement and estimated for the fallback", () => {
+  it("does not store statistics or API-text tags for an unconnected channel", () => {
+    const stored = draftToRecord(null, draft({ averageViews: 12000, viewsMethod: "recent" }), null);
+    expect(stored.subscriber_count).toBeNull();
+    expect(stored.video_count).toBeNull();
+    expect(stored.total_view_count).toBeNull();
+    expect(stored.avg_recent_views).toBeNull();
+    expect(stored.avg_views_method).toBeNull();
+    expect(stored.topic_categories).toEqual([]);
+    expect(stored.keywords).toEqual([]);
+    expect(stored.niche_tags).toEqual([]);
+    expect(stored.channel_id).toBe(CHANNEL);
+    expect(stored.brand_flag).toBeNull();
+  });
+
+  it("keeps an existing unconnected row's statistics instead of writing new ones", () => {
+    const prior = draftToRecord(null, draft({ authorized: true, averageViews: 12000, viewsMethod: "recent" }), null);
+    const next = draftToRecord(
+      prior,
+      draft({ averageViews: 9000, viewsMethod: "recent", now: "2026-11-01T00:00:00.000Z" }),
+      null
+    );
+    expect(next.avg_recent_views).toBe(12000);
+    expect(next.avg_views_method).toBe("recent");
+    expect(next.subscriber_count).toBe(prior.subscriber_count);
+    expect(next.niche_tags).toEqual(prior.niche_tags);
+  });
+
+  it("records recent for an authorized playlist measurement and estimated for the fallback", () => {
     expect(UPLOADS_STATS_UNITS).toBe(2);
     expect(YOUTUBE_LIBRARY_PULL_BUDGET).toBe(8000);
     expect(uploadsStatsAffordable(7998, 8000)).toBe(true);
     expect(uploadsStatsAffordable(7999, 8000)).toBe(false);
 
-    const measured = draftToRecord(null, draft({ averageViews: 12000, viewsMethod: "recent" }), null);
+    const measured = draftToRecord(null, draft({ authorized: true, averageViews: 12000, viewsMethod: "recent" }), null);
     expect(measured.avg_views_method).toBe("recent");
     expect(measured.avg_recent_views).toBe(12000);
 
-    const fallback = draftToRecord(null, draft({ viewsMethod: "estimated" }), null);
+    const fallback = draftToRecord(null, draft({ authorized: true, viewsMethod: "estimated" }), null);
     expect(fallback.avg_views_method).toBe("estimated");
     expect(fallback.avg_recent_views).toBe(50000);
 
-    const untouched = draftToRecord(null, draft(), null);
+    const untouched = draftToRecord(null, draft({ authorized: true }), null);
     expect(untouched.avg_views_method).toBe("estimated");
     expect(untouched.avg_recent_views).toBe(50000);
 
-    const emptyRead = draftToRecord(null, draft({ averageViews: 0, viewsMethod: "recent" }), null);
+    const emptyRead = draftToRecord(null, draft({ authorized: true, averageViews: 0, viewsMethod: "recent" }), null);
     expect(emptyRead.avg_views_method).toBe("estimated");
     expect(emptyRead.avg_recent_views).toBe(50000);
     expect(emptyRead.avg_recent_views).not.toBe(0);
 
-    const aboveTotal = draftToRecord(null, draft({ averageViews: 9_000_000, viewsMethod: "recent" }), null);
+    const aboveTotal = draftToRecord(
+      null,
+      draft({ authorized: true, averageViews: 9_000_000, viewsMethod: "recent" }),
+      null
+    );
     expect(aboveTotal.avg_views_method).toBe("estimated");
     expect(aboveTotal.avg_recent_views).toBe(50000);
     expect(aboveTotal.avg_recent_views).not.toBe(9_000_000);
   });
 
   it("keeps a recent measurement when the uploads read did not finish", () => {
-    const prior = draftToRecord(null, draft({ averageViews: 12_000, viewsMethod: "recent" }), null);
+    const prior = draftToRecord(null, draft({ authorized: true, averageViews: 12_000, viewsMethod: "recent" }), null);
     prior.stats_refreshed_at = "2026-08-01T00:00:00.000Z";
     const next = draftToRecord(
       prior,
-      draft({ viewsMethod: "estimated", keepExistingStats: true, now: "2026-10-26T00:00:00.000Z" }),
+      draft({
+        authorized: true,
+        viewsMethod: "estimated",
+        keepExistingStats: true,
+        now: "2026-10-26T00:00:00.000Z",
+      }),
       null
     );
     expect(next.title).toBe("Huberman Lab");

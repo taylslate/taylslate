@@ -158,7 +158,7 @@ describe("library-first discovery read", () => {
     expect(shows.map((show) => show.youtube_channel_id)).not.toContain("kids-true");
     expect(shows.map((show) => show.youtube_channel_id)).not.toContain("kids-topic");
     expect(shows[0].platform).toBe("youtube");
-    expect(shows[0].youtube_channel_id).toBe("c68");
+    expect(shows[0].youtube_channel_id).toBe("c00");
   });
 
   it("runs the live search when fewer than 10 match and keeps library shows first", async () => {
@@ -185,7 +185,8 @@ describe("library-first discovery read", () => {
     ]);
     const shows = await takeLibraryThenLive({ ...brief, store, now, live });
     expect(live).toHaveBeenCalledOnce();
-    expect(shows.map((show) => show.youtube_channel_id)).toEqual(["lib-2", "lib-1", "live-9"]);
+    expect(shows.map((show) => show.youtube_channel_id)).toEqual(["lib-1", "lib-2", "live-9"]);
+    expect(shows[0].audience_size).toBe(0);
     expect(liveShow.channel_id).toBe("live-1");
   });
 
@@ -354,8 +355,12 @@ describe("library rings combined", () => {
     );
     const ranked = rankLibraryMatches(rows, { ringTerms: ["protein gummies"] });
     expect(ranked).toHaveLength(YOUTUBE_LIBRARY_CAP);
-    expect(ranked[0].row.channel_id).toBe(`h${String(YOUTUBE_LIBRARY_CAP + 9).padStart(4, "0")}`);
-    expect(ranked.at(-1)?.row.channel_id).toBe("h0010");
+    expect(ranked[0].row.channel_id).toBe("h0000");
+    expect(ranked.at(-1)?.row.channel_id).toBe(`h${String(YOUTUBE_LIBRARY_CAP - 1).padStart(4, "0")}`);
+    expect(ranked[0].show.audience_size).toBe(0);
+    const authorized = rankLibraryMatches(rows, { ringTerms: ["protein gummies"] }, YOUTUBE_LIBRARY_CAP, new Set(rows.map((row) => row.channel_id)));
+    expect(authorized[0].row.channel_id).toBe(`h${String(YOUTUBE_LIBRARY_CAP + 9).padStart(4, "0")}`);
+    expect(authorized[0].show.audience_size).toBeGreaterThan(0);
   });
 
   it("runs the live top-up only when the combined total is under 10", async () => {
