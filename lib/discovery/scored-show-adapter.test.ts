@@ -48,6 +48,31 @@ function tiered(over: Partial<TieredShow> = {}): TieredShow {
 }
 
 describe("tieredShowToScoredShowRecord", () => {
+  it("does not copy Podscan audience, description, or sponsors onto the plan record", () => {
+    const rec = tieredShowToScoredShowRecord(
+      tiered({
+        show: show({
+          id: "discovered-podscan-recovery",
+          podscan_id: "pd_recovery",
+          data_sources: ["discovery"],
+          description: "Podscan blurb",
+          audience_size: 40000,
+          current_sponsors: ["AG1"],
+          categories: ["Health"],
+          network: "Podscan Net",
+        }),
+      })
+    );
+    expect(rec!.audienceSize).toBe(0);
+    expect(rec!.description).toBe("");
+    expect(rec!.sponsorCount).toBe(0);
+    expect(rec!.categories).toEqual([]);
+    expect(rec!.publisherName).toBeNull();
+    expect(rec!.audienceIsEstimate).toBe(true);
+    expect(JSON.stringify(rec)).not.toContain("Podscan blurb");
+    expect(JSON.stringify(rec)).not.toContain("AG1");
+  });
+
   it("maps a derived test show to a valid ScoredShowRecord", () => {
     const rec = tieredShowToScoredShowRecord(tiered());
     expect(rec).not.toBeNull();

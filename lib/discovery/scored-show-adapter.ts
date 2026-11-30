@@ -17,6 +17,7 @@ import type { Placement as MediaPlanPlacement, ScoredShowRecord } from "@/lib/da
 import type { TieredShow } from "./tiered-universe";
 import type { Placement as DiscoveryPlacement } from "./spot-cost";
 import { PLACEMENT_MULTIPLIERS } from "@/lib/utils/pricing";
+import { isPodscanPayloadShow } from "@/lib/podscan/live";
 
 /**
  * The discovery placement vocabulary (preroll/midroll/postroll) and the Wave 7
@@ -105,20 +106,25 @@ export function tieredShowToScoredShowRecord(
   // discovery per-spot price instead of double-adjusting for placement.
   const placement = PLACEMENT_TO_MEDIA_PLAN[entry.placement];
   const estimatedCpm = baseCpmForBuilder(effectiveCpmDollars(entry), placement);
+  const podscanCopy = isPodscanPayloadShow(show);
 
   return {
     podcastId: entry.showId,
     name: show.name,
-    description: show.description ?? "",
-    imageUrl: show.image_url ?? null,
+    description: podscanCopy ? "" : (show.description ?? ""),
+    imageUrl: podscanCopy ? null : (show.image_url ?? null),
     websiteUrl: null,
     rssUrl: show.rss_url ?? null,
-    categories: show.categories ?? [],
-    publisherName: show.network ?? null,
+    categories: podscanCopy ? [] : (show.categories ?? []),
+    publisherName: podscanCopy ? null : (show.network ?? null),
     language: null,
     episodeCount: 0,
     lastPostedAt: null,
-    audienceSize: Number.isFinite(show.audience_size) ? show.audience_size : 0,
+    audienceSize: podscanCopy
+      ? 0
+      : Number.isFinite(show.audience_size)
+        ? show.audience_size
+        : 0,
     prsScore: null,
     compositeScore: entry.composite ?? 0,
     dimensionScores: {
@@ -129,7 +135,7 @@ export function tieredShowToScoredShowRecord(
     },
     estimatedCpm,
     demographics: null,
-    sponsorCount: show.current_sponsors?.length ?? 0,
+    sponsorCount: podscanCopy ? 0 : (show.current_sponsors?.length ?? 0),
     adEngagementRate: null,
     brandSafety: null,
     source: "discover",

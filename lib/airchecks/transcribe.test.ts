@@ -197,7 +197,7 @@ describe("RSS item match", () => {
 });
 
 describe("transcribeIoLine", () => {
-  it("stores the Podscan transcript for the RSS enclosure", async () => {
+  it("does not store a Podscan transcript", async () => {
     seedLine();
     const fetchMock = mockNetwork({
       episodes: [
@@ -211,17 +211,17 @@ describe("transcribeIoLine", () => {
 
     const row = await transcribeIoLine("li_1");
 
-    expect(row.status).toBe("transcribed");
-    expect(row.transcript_text).toBe("Host read the mid-roll for the brand.");
-    expect(row.provider).toBe("podscan");
+    expect(row.status).toBe("failed");
+    expect(row.transcript_text).toBeNull();
+    expect(row.provider).toBeNull();
     expect(row.audio_url).toBe("https://cdn.example.com/ep42.mp3");
-    expect(row.episode_identifier).toBe("https://startupstack.co/episodes/42");
-    expect(row.error).toBeNull();
+    expect(JSON.stringify(row)).not.toContain("Host read the mid-roll");
     expect(tables.airchecks).toHaveLength(1);
     const podscanCall = fetchMock.mock.calls
       .map((call) => requestUrl(call[0]))
       .find((url) => url.includes("podscan.fm"));
     expect(podscanCall).toContain("enclosure_url=");
+    expect(podscanCall).toContain("exclude_transcript=true");
     expect(decodeURIComponent(podscanCall ?? "")).toContain(
       "https://cdn.example.com/ep42.mp3"
     );
@@ -248,18 +248,26 @@ describe("transcribeIoLine", () => {
 
   it("does not insert a second row when the line is already transcribed", async () => {
     seedLine();
+    tables.airchecks.push({
+      id: "ac_1",
+      io_line_item_id: "li_1",
+      status: "transcribed",
+      transcript_text: "Our own transcript of the read.",
+      provider: "whisper",
+      audio_url: "https://cdn.example.com/ep42.mp3",
+      episode_identifier: "https://startupstack.co/episodes/42",
+      error: null,
+    });
     const fetchMock = mockNetwork({
       episodes: [{ transcription: "The read is in the episode." }],
     });
 
-    const first = await transcribeIoLine("li_1");
-    const callsAfterFirst = fetchMock.mock.calls.length;
-    const second = await transcribeIoLine("li_1");
+    const row = await transcribeIoLine("li_1");
 
-    expect(second.id).toBe(first.id);
-    expect(second.transcript_text).toBe("The read is in the episode.");
+    expect(row.id).toBe("ac_1");
+    expect(row.transcript_text).toBe("Our own transcript of the read.");
     expect(tables.airchecks).toHaveLength(1);
-    expect(fetchMock.mock.calls.length).toBe(callsAfterFirst);
+    expect(fetchMock.mock.calls).toHaveLength(0);
   });
 
   it("records the fallback provider when Podscan has no transcript", async () => {

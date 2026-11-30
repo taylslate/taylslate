@@ -15,6 +15,7 @@ import {
   type YouTubeChannelDetails,
   type YouTubeRecentStats,
 } from "@/lib/enrichment/youtube";
+import { rememberLiveAudience } from "@/lib/podscan/live";
 
 /**
  * Decode HTML entities that Podscan returns in podcast names/descriptions.
@@ -84,6 +85,7 @@ export function podscanPodcastToShow(
   sponsors?: string[]
 ): Show {
   const audienceSize = extractAudienceSize(podcast.reach);
+  rememberLiveAudience(podcast.podcast_id, audienceSize);
   const now = new Date().toISOString();
 
   return {

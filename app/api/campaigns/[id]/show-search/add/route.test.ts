@@ -445,7 +445,10 @@ describe("POST /api/campaigns/[id]/show-search/add", () => {
     expect(saved.data_sources).toEqual(["direct_search"]);
     expect(saved).not.toHaveProperty("actor");
     expect(saved).not.toHaveProperty("id");
-    expect((saved.contact as { email: string }).email).toBe("host@podscan.test");
+    expect(saved).not.toHaveProperty("contact");
+    expect(saved).not.toHaveProperty("audience_size");
+    expect(saved).not.toHaveProperty("description");
+    expect(saved).not.toHaveProperty("current_sponsors");
     expect(saved.podscan_id).toBe(PODSCAN);
     const scored = lastUpdate?.payload.scored_shows as Array<Record<string, unknown>>;
     expect(scored[0].podcastId).toBe(NEW_ID);
@@ -455,6 +458,7 @@ describe("POST /api/campaigns/[id]/show-search/add", () => {
     expect(scored[0].audienceIsEstimate).toBe(true);
     expect(scored[0]).not.toHaveProperty("contactEmail");
     expect(scored[0].description).toBe("");
+    expect(scored[0].audienceSize).toBe(0);
     expect(JSON.stringify(lastUpdate?.payload)).not.toContain("discovered-podscan");
     expect(JSON.stringify(lastUpdate?.payload)).not.toContain("secret-db-text");
     expect(JSON.stringify(lastUpdate?.payload)).not.toContain("host@podscan.test");

@@ -1,13 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getUser, canEditShow, getShowsNeedingEnrichment, updateShowEnrichment } = vi.hoisted(
-  () => ({
-    getUser: vi.fn(),
-    canEditShow: vi.fn(),
-    getShowsNeedingEnrichment: vi.fn(),
-    updateShowEnrichment: vi.fn(),
-  })
-);
+const {
+  getUser,
+  canEditShow,
+  getShowsNeedingEnrichment,
+  updateShowEnrichment,
+  backfillShowPodscanData,
+  getPodscanClientSafe,
+  getPodcastDetails,
+  isVerifiedPodcastMatch,
+} = vi.hoisted(() => ({
+  getUser: vi.fn(),
+  canEditShow: vi.fn(),
+  getShowsNeedingEnrichment: vi.fn(),
+  updateShowEnrichment: vi.fn(),
+  backfillShowPodscanData: vi.fn(),
+  getPodscanClientSafe: vi.fn(),
+  getPodcastDetails: vi.fn(),
+  isVerifiedPodcastMatch: vi.fn(),
+}));
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({ auth: { getUser } }),
@@ -16,6 +27,7 @@ vi.mock("@/lib/supabase/server", () => ({
 vi.mock("@/lib/data/queries", () => ({
   getShowsNeedingEnrichment,
   updateShowEnrichment,
+  backfillShowPodscanData,
 }));
 
 vi.mock("@/lib/shows/can-edit-show", () => ({
@@ -23,8 +35,12 @@ vi.mock("@/lib/shows/can-edit-show", () => ({
 }));
 
 vi.mock("@/lib/enrichment/podscan", () => ({
-  getPodscanClientSafe: () => null,
-  getPodcastDetails: vi.fn(),
+  getPodscanClientSafe: () => getPodscanClientSafe(),
+  getPodcastDetails: (...args: unknown[]) => getPodcastDetails(...args),
+}));
+
+vi.mock("@/lib/enrichment/podscan-match", () => ({
+  isVerifiedPodcastMatch: (...args: unknown[]) => isVerifiedPodcastMatch(...args),
 }));
 
 vi.mock("@/lib/enrichment/youtube", () => ({
@@ -37,6 +53,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   getUser.mockResolvedValue({ data: { user: { id: "agent-1" } } });
   canEditShow.mockResolvedValue(true);
+  getPodscanClientSafe.mockReturnValue(null);
+  getPodcastDetails.mockResolvedValue({ podcast: null, sponsors: [], hosts: [] });
+  isVerifiedPodcastMatch.mockReturnValue(false);
+  backfillShowPodscanData.mockResolvedValue(true);
   getShowsNeedingEnrichment.mockResolvedValue([
     { id: "show-1", name: "Night Desk", platform: "podcast" },
   ]);
@@ -95,4 +115,36 @@ describe("POST /api/shows/enrich-batch", () => {
     ]);
     expect(updateShowEnrichment).not.toHaveBeenCalled();
   });
+
+  it("does not write Podscan audience, sponsors, or description", async () => {
+    getPodscanClientSafe.mockReturnValue({});
+    isVerifiedPodcastMatch.mockReturnValue(true);
+    getPodcastDetails.mockResolvedValue({
+      podcast: {
+        podcast_id: "pd_night",
+        podcast_name: "Night Desk",
+        podcast_description: "A Podscan blurb",
+        podcast_categories: ["Society"],
+        rss_url: "https://feeds.example/night.xml",
+        reach: { audience_size: 44000 },
+      },
+      sponsors: [{ name: "LMNT" }],
+      hosts: [],
+    });
+    getShowsNeedingEnrichment.mockResolvedValue([
+      { id: "show-1", name: "Night Desk", platform: "podcast", rss_url: null, podscan_id: null },
+    ]);
+
+    const res = await POST();
+    expect(res.status).toBe(200);
+    expect(updateShowEnrichment).toHaveBeenCalledTimes(1);
+    expect(updateShowEnrichment.mock.calls[0]?.[1]).toEqual({
+      rss_url: "https://feeds.example/night.xml",
+    });
+    expect(backfillShowPodscanData).toHaveBeenCalledWith("show-1", { podscan_id: "pd_night" });
+    const body = await res.json();
+    expect(body.enriched).toBe(1);
+    expect(JSON.stringify(body)).not.toContain("LMNT");
+    expect(JSON.stringify(body)).not.toContain("44000");
+  }, 15000);
 });

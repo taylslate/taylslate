@@ -6,12 +6,12 @@
 // never reach the scorer on their own. This step fills candidate.demographics
 // in place, right before scoring:
 //
-//   1. DB-first: one batched slug lookup (the createShow dedup key) copies
-//      stored demographics + podscan_id + current_sponsors onto matching
-//      candidates — zero API spend. This is how backfilled shows reach the
-//      scorer (sponsors are prompt/display data only, never scored).
+//   1. One batched slug lookup copies podscan_id onto a candidate that
+//      lacks one, and stamps ownership. Stored demographics and sponsor
+//      lists are Podscan copies and are not read back onto the candidate.
 //   2. Podscan fetch (GET /podcasts/{id}/demographics, Premium+) for podcast
 //      candidates that have a podscan_id and still-empty demographics.
+//      That payload stays on the in-memory candidate for this request.
 //
 // Fail-soft like tierPortfolio: collects its own error notes, never throws.
 // Any candidate left unhydrated scores audience fit exactly as today
@@ -162,19 +162,8 @@ export async function hydrateCandidateDemographics(
     if (!row) continue;
     ownershipPairs.push({ candidate: c, stored: row });
     if (!c.podscan_id && row.podscan_id) c.podscan_id = row.podscan_id;
-    if (!hasDemographics(c.demographics) && hasDemographics(row.demographics)) {
-      c.demographics = row.demographics;
-      result.fromDb++;
-    }
-    // Sponsors ride the same DB-first pass (candidates are built with []).
-    // Not a scoring input — this feeds the Layer 4 prompt + outreach only.
-    if (
-      (c.current_sponsors?.length ?? 0) === 0 &&
-      (row.current_sponsors?.length ?? 0) > 0
-    ) {
-      c.current_sponsors = row.current_sponsors;
-      result.sponsorsFromDb++;
-    }
+    // Stored demographics and current_sponsors are Podscan copies. Scoring
+    // uses a live fetch below. fromDb and sponsorsFromDb stay 0.
   }
 
   await deps.stampOwnership(

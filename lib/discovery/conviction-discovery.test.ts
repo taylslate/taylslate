@@ -973,8 +973,12 @@ describe("runConvictionDiscovery", () => {
     for (const call of h.recordCalls) {
       expect(call.audienceFitScore).toBeGreaterThan(50);
     }
-    // Hydrated demographics also ride into the persisted row.
-    expect(h.persistCalls[0].demographics).toEqual(demographics);
+    // Demographics stay on the in-memory candidate for scoring. They are
+    // not written onto the show row.
+    expect(h.persistCalls[0].demographics).toBeUndefined();
+    expect(h.persistCalls[0].audience_size).toBeUndefined();
+    expect(h.persistCalls[0].current_sponsors).toBeUndefined();
+    expect(h.persistCalls[0].podscan_id).toBeUndefined();
   });
 
   it("fail-soft: a throwing hydrator never aborts the run (neutral audience fit)", async () => {
@@ -1046,11 +1050,15 @@ describe("runConvictionDiscovery", () => {
     });
     await runConvictionDiscovery("camp-1", h.deps);
     expect(h.persistCalls[0].podscan_id).toBe("pd_rec1");
-    // Fresh insert already carries podscan_id/demographics → no write-back.
+    expect(h.persistCalls[0].audience_size).toBeUndefined();
+    expect(h.persistCalls[0].demographics).toBeUndefined();
+    expect(h.persistCalls[0].description).toBeUndefined();
+    expect(h.persistCalls[0].current_sponsors).toBeUndefined();
+    // Fresh insert already carries podscan_id. No demographics write-back.
     expect(h.backfillCalls).toHaveLength(0);
   });
 
-  it("slug collision: fills podscan_id + demographics onto a stale existing row", async () => {
+  it("slug collision: fills podscan_id only onto a stale existing row", async () => {
     const demographics = { age_25_34: 80, male: 60, female: 40 };
     const h = makeDeps({
       discovered: [
@@ -1058,7 +1066,7 @@ describe("runConvictionDiscovery", () => {
       ],
       rings: [makeRing()],
       // Simulate createShow's collision branch: an existing row without
-      // podscan_id or demographics comes back unmodified.
+      // podscan_id comes back unmodified.
       persistShow: async (input) =>
         ({
           ...(input as Show),
@@ -1071,7 +1079,7 @@ describe("runConvictionDiscovery", () => {
     expect(h.backfillCalls).toEqual([
       {
         id: "uuid-existing",
-        input: { podscan_id: "pd_rec1", demographics },
+        input: { podscan_id: "pd_rec1" },
       },
     ]);
   });

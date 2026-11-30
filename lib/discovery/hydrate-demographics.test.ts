@@ -137,7 +137,7 @@ describe("hasDemographics", () => {
 // ---- hydrateCandidateDemographics ----
 
 describe("hydrateCandidateDemographics", () => {
-  it("DB-first: a slug-matched row with demographics fills the candidate, no API call", async () => {
+  it("does not copy stored demographics onto the candidate", async () => {
     const candidate = makeShow({ name: "Recovery Lab", podscan_id: "pd_1" });
     const { deps, fetchCalls } = makeDeps({
       rows: [
@@ -148,10 +148,11 @@ describe("hydrateCandidateDemographics", () => {
       ],
     });
     const result = await hydrateCandidateDemographics([candidate], deps);
-    expect(candidate.demographics).toEqual(STORED_DEMO);
-    expect(result.fromDb).toBe(1);
-    expect(result.fromApi).toBe(0);
-    expect(fetchCalls).toHaveLength(0);
+    expect(candidate.demographics).not.toEqual(STORED_DEMO);
+    expect(result.fromDb).toBe(0);
+    expect(result.sponsorsFromDb).toBe(0);
+    expect(fetchCalls).toEqual(["pd_1"]);
+    expect(result.fromApi).toBe(1);
   });
 
   it("copies a stored podscan_id onto a candidate that lacks one", async () => {
@@ -172,7 +173,7 @@ describe("hydrateCandidateDemographics", () => {
     expect(candidate.podscan_id).toBe("pd_stored");
   });
 
-  it("copies stored current_sponsors onto a candidate with an empty list (DB-only, no API pass)", async () => {
+  it("does not copy stored Podscan sponsors onto the candidate", async () => {
     const candidate = makeShow({ name: "Recovery Lab", podscan_id: "pd_1" });
     const { deps } = makeDeps({
       rows: [
@@ -187,8 +188,8 @@ describe("hydrateCandidateDemographics", () => {
       ],
     });
     const result = await hydrateCandidateDemographics([candidate], deps);
-    expect(candidate.current_sponsors).toEqual(["Shimmer", "LMNT"]);
-    expect(result.sponsorsFromDb).toBe(1);
+    expect(candidate.current_sponsors).toEqual([]);
+    expect(result.sponsorsFromDb).toBe(0);
   });
 
   it("does NOT overwrite a candidate that already has sponsors", async () => {
