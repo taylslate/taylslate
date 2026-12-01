@@ -140,7 +140,13 @@ export class PodscanClient {
   async get<T>(
     path: string,
     params?: Record<string, string | number | boolean | undefined>,
-    options?: { revalidate?: number; retries?: number; timeoutMs?: number }
+    options?: {
+      revalidate?: number;
+      retries?: number;
+      timeoutMs?: number;
+      /** Skip the Next data cache. Live reads use this so Podscan bodies stay in process memory. */
+      cache?: "no-store";
+    }
   ): Promise<T> {
     const url = new URL(`${PODSCAN_BASE_URL}${path}`);
     if (params) {
@@ -157,6 +163,7 @@ export class PodscanClient {
       retries: options?.retries ?? 2,
       timeoutMs: resolvePodscanTimeoutMs(options?.timeoutMs),
       sleptMs: 0,
+      cache: options?.cache,
     });
   }
 
@@ -190,6 +197,7 @@ export class PodscanClient {
       retries: number;
       timeoutMs: number;
       sleptMs: number;
+      cache?: "no-store";
     }
   ): Promise<T> {
     const fetchOptions: RequestInit & { next?: { revalidate: number } } = {
@@ -198,9 +206,13 @@ export class PodscanClient {
         Authorization: `Bearer ${this.apiKey}`,
         "Content-Type": "application/json",
       },
-      next: { revalidate: options.revalidate },
       signal: AbortSignal.timeout(options.timeoutMs),
     };
+    if (options.cache === "no-store") {
+      fetchOptions.cache = "no-store";
+    } else {
+      fetchOptions.next = { revalidate: options.revalidate };
+    }
 
     if (options.body) {
       fetchOptions.body = options.body;

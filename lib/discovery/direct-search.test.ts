@@ -363,6 +363,9 @@ describe("toSearchedScoredShowRecord", () => {
     expect(record.estimatedCpm).toBe(28);
     expect(record.costIsEstimate).toBe(true);
     expect(record.audienceIsEstimate).toBe(true);
+    expect(record.audienceSize).toBe(0);
+    expect(record.categories).toEqual([]);
+    expect(record.imageUrl).toBeNull();
     expect(record).not.toHaveProperty("contactEmail");
     expect(JSON.stringify(record)).not.toContain("secret-db-text");
   });

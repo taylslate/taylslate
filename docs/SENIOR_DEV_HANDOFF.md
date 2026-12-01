@@ -1,5 +1,39 @@
 # Senior dev handoff
 
+## PODSCAN-OWN1 (2026-11-30)
+
+### What was built
+
+Podscan payload is no longer written. The only Podscan field new writes store is `podscan_id`. Audience, demographics, sponsor lists, descriptions, artwork, categories, engagement, and ranking scores stay on a live lookup.
+
+`lib/podscan/live.ts` fetches by `podscan_id` into process memory. The cache is at most 24 hours and at most 400 ids. The fetch uses `cache: "no-store"`, so the Next data cache is not a second copy. A failure or an empty audience is null. Nothing is invented.
+
+Audience order for scoring and the media plan: show-claimed or self-reported, then the live Podscan value, then a non-Podscan measurement (YouTube, or a row that was not filled from Podscan), else unknown. The CPM formula is unchanged. Unknown audience does not become a fake download count.
+
+Discovery persist, direct-search create, both show enrich routes, and show-profile lookup follow that write rule. YouTube enrichment and YouTube measurements still save. A verified enrich match still stores `podscan_id`. Plan snapshots built from a Podscan podcast omit that payload.
+
+Airchecks do not store Podscan transcript text. The enclosure lookup returns `transcript: null` and does not ask for the transcript. A line that already has our own transcript is unchanged. The TODO in `lib/airchecks/podscan-transcript.ts` is the hook for our own transcription.
+
+No migration. No update or delete of existing rows. No column drop. `podscan_catalog`, the importer, `lib/catalog`, `lib/stripe`, `lib/payouts`, `lib/billing`, and `plans.ts` were not edited.
+
+### Where
+
+- `lib/podscan/live.ts`, `lib/podscan/client.ts` (`cache: "no-store"` on a live get)
+- `lib/discovery/podscan-persist.ts`, conviction persist, direct search, scored-show adapter, hydrate (stops copying stored demographics and sponsors), tier pricing, plan audience
+- `app/api/shows/[id]/enrich`, `app/api/shows/enrich-batch`, `app/api/show-profile/lookup`
+- Tests that locked the old writes: `app/api/show-profile/route.test.ts`, `app/api/campaigns/[id]/show-search/add/route.test.ts`, `lib/airchecks/transcribe.test.ts`
+- `lib/airchecks/podscan-transcript.ts` only under `lib/airchecks` production code
+- `lib/scoring/index.ts` audience selection
+- Media plan page and builder, so an unknown audience reads as unknown
+- `docs/PODSCAN_DATA_POLICY.md`, `docs/jobs/PODSCAN-OWN1.md`
+
+### Known gaps
+
+- Existing rows still hold old Podscan copies. Columns: `shows.audience_size`, `shows.demographics`, `shows.description`, `shows.image_url`, `shows.categories`, `shows.audience_interests`, `shows.current_sponsors`, `shows.past_sponsors`, `shows.network`, `shows.contact_name`, `shows.contact_email`, `show_profiles.show_description`, `show_profiles.show_image_url`, `show_profiles.show_categories`, `show_profiles.episode_count`, `show_profiles.audience_size`, `campaigns.scored_shows` (audienceSize, description, categories, image, demographics, sponsors), and `airchecks.transcript_text` where `provider` is `podscan`. Clearing them waits for a step Chris names.
+- `createShow` in `lib/data/queries.ts` still fills `audience_purchase_power` from categories when the caller omits it. A new Podscan podcast is inserted without categories, so that helper stores the empty-category default. That file is outside this lane.
+- IO generation still reads stored audience on `lib/pdf/io-generator.ts`, `app/api/campaigns/plan/generate-ios/route.ts`, and `app/api/campaigns/deals/route.ts`. Those files are outside this lane.
+- `podscan_catalog` is the other lane's store and was not changed.
+
 ## PODSCAN-IMPORT2
 
 ### What was built
@@ -4349,3 +4383,71 @@ The action tests assert the two select strings, assert the JSON lacks the fixtur
 - `app/outreach/[token]/page.tsx` already uses a narrow brand summary. It is outside this job and was not changed.
 - `profiles` has no phone column. These routes do not read `brand_show_contacts`.
 - This PR does not merge.
+
+## OPEN-CATALOG1 (November 30, 2026)
+
+### What was built
+
+A local importer builds Taylslate's own show catalog from the Podcast Index public dump, each show's RSS feed, and targeted iTunes Lookup calls. Podscan is not an input. The default run prints filter counts and does not open the database. `--commit` writes only when `--confirm` equals the kept count.
+
+Filters, counted once in this order: flagged duplicate, dead, not English, fewer than 10 episodes, newest episode older than 90 days, no categories. Text is stripped of U+0000 and lone surrogates. Logs are counts and fixed refusal lines. A line containing `@` is dropped.
+
+RSS (`--rss`) fetches the show's own feed with concurrency 4, a 10 second timeout, and a refusal of private and loopback hosts. It stores the `itunes:owner` email, episodes per week over the last 90 days, and the last 20 episode titles and descriptions. Apple (`--apple`) looks up ids from the dump at about 20 requests per minute and stores only the returned `feedUrl`.
+
+`estimateAudienceRange` returns `{ low, high, confidence }` or null. It is not wired into the UI or pricing. Audience columns on the new table stay null because there is no terms-compliant review count.
+
+Migration `104_open_catalog.sql` is in the repo and is not applied. RLS is on. `service_role` has select, insert, update, and delete. `authenticated` and `anon` have none. No policy.
+
+Data from Podcast Index (podcastindex.org). No screen was changed.
+
+### Where
+
+- `lib/catalog/**`
+- `scripts/open-catalog/import.ts`
+- `package.json` script `open-catalog:import` only
+- `supabase/migrations/104_open_catalog.sql`
+- `.gitignore` line `/.open-catalog/`
+- `docs/OPEN_CATALOG.md`
+- `docs/jobs/OPEN-CATALOG1.md`
+
+`lib/stripe`, `lib/payouts`, `lib/billing`, `lib/airchecks`, `plans.ts`, `lib/discovery`, and the Podscan importer were not edited. No dependency was added. `node:sqlite` is the reader, and it is built into Node 22. No Vercel env change. The migration was not applied. The importer was not pointed at the live database.
+
+### How to run
+
+```
+npm run open-catalog:import -- --dump /path/to/podcastindex_feeds.db
+npm run open-catalog:import -- --dump /path/to/podcastindex_feeds.db --commit --confirm=<Kept count>
+```
+
+Apply 104 only after Chris names it, and before a commit. `--rss` and `--apple` are optional. Checkpoint files are in `.open-catalog/` (mode 0600).
+
+### Tests
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run`: 514 files, 4111 passed, 41 skipped.
+
+`npx eslint` on `lib/catalog` and `scripts/open-catalog/import.ts`: 0 errors.
+
+`npx next build` compiled successfully and generated 149 pages.
+
+A dry run of the public dump (archive member dated 2026-11-28) printed:
+
+```
+Scanned: 4773746
+Kept: 233210
+Dropped duplicate: 4803
+Dropped dead: 0
+Dropped not English: 2124867
+Dropped episode count under 10: 1538092
+Dropped newest episode older than 90 days: 870610
+Dropped no categories: 2164
+```
+
+### Known gaps
+
+- Migration 104 is not applied. A commit without it will fail at the database, and this lane did not run one.
+- `public.show_contacts` is Podscan-specific, so owner email is on `open_catalog.owner_email`.
+- Apple Lookup does not return a podcast rating count. Audience columns stay null.
+- The published dump had `dead = 0` on every row in this file. The dead filter is still applied.
+- `node:sqlite` prints an experimental warning. No package was added.

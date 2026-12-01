@@ -13,11 +13,13 @@ import { createClient } from "@/lib/supabase/server";
 import {
   getShowsNeedingEnrichment,
   updateShowEnrichment,
+  backfillShowPodscanData,
 } from "@/lib/data/queries";
 import {
   getPodscanClientSafe,
   getPodcastDetails,
 } from "@/lib/enrichment/podscan";
+import { isVerifiedPodcastMatch } from "@/lib/enrichment/podscan-match";
 import { getYouTubeClientSafe } from "@/lib/enrichment/youtube";
 import { canEditShow } from "@/lib/shows/can-edit-show";
 
@@ -78,7 +80,7 @@ export async function POST() {
             continue;
           }
 
-          const { podcast, sponsors, hosts } = await getPodcastDetails(podscan, show.name);
+          const { podcast } = await getPodcastDetails(podscan, show.name);
 
           if (!podcast) {
             skipped++;
@@ -90,18 +92,20 @@ export async function POST() {
           }
 
           const enrichmentData: Record<string, unknown> = {};
-          const audienceSize = typeof podcast.reach === "object" ? podcast.reach?.audience_size : podcast.reach;
-          if (audienceSize && audienceSize > 0) enrichmentData.audience_size = audienceSize;
-          if (podcast.podcast_categories?.length) enrichmentData.categories = podcast.podcast_categories;
-          if (podcast.podcast_description) enrichmentData.description = podcast.podcast_description;
-          if (podcast.podcast_image_url) enrichmentData.image_url = podcast.podcast_image_url;
-          if (podcast.rss_url) enrichmentData.rss_url = podcast.rss_url;
-          if (sponsors.length > 0) enrichmentData.current_sponsors = sponsors.map((s) => s.name);
-          if (hosts[0]?.name) enrichmentData.contact_name = hosts[0].name;
-          if (podcast.publisher_name) enrichmentData.network = podcast.publisher_name;
-          enrichmentData.data_sources = ["podscan"];
-
-          await updateShowEnrichment(show.id, enrichmentData);
+          if (podcast.rss_url && !show.rss_url) enrichmentData.rss_url = podcast.rss_url;
+          if (Object.keys(enrichmentData).length > 0) {
+            await updateShowEnrichment(show.id, enrichmentData);
+          }
+          if (
+            podcast.podcast_id &&
+            !show.podscan_id &&
+            isVerifiedPodcastMatch(
+              { name: show.name, rss_url: show.rss_url ?? null },
+              podcast
+            )
+          ) {
+            await backfillShowPodscanData(show.id, { podscan_id: podcast.podcast_id });
+          }
           enriched++;
           details.push({ show_id: show.id, name: show.name, status: "enriched", source: "podscan" });
 
@@ -155,9 +159,8 @@ export async function POST() {
         }
       } catch (err) {
         errorCount++;
-        const message = err instanceof Error ? err.message : "Unknown error";
-        details.push({ show_id: show.id, name: show.name, status: `error: ${message}` });
         console.error(`[enrich-batch] Error enriching ${show.name}:`, err);
+        details.push({ show_id: show.id, name: show.name, status: "error" });
       }
     }
 

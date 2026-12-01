@@ -23,11 +23,11 @@ import type {
   PodscanPodcast,
   PodscanCategoryLeaderPodcast,
   PodscanDemographics,
-  PodscanAnalysisResponse,
   PodscanBrandSafetyResponse,
   PodscanPodcastEngagement,
 } from "@/lib/podscan/types";
 import { mapInterestsToPodscanCategoryIds } from "@/lib/discovery/category-mapping";
+import { selectAudience } from "@/lib/podscan/live";
 import { DEFAULT_WEIGHTS, redistributeWeights, type ScoringWeights } from "./weights";
 import { scoreAudienceFit } from "./dimensions/audience-fit";
 import { scoreAdEngagement } from "./dimensions/ad-engagement";
@@ -484,7 +484,12 @@ function podcastToCandidate(
     episodeCount: p.episode_count ?? 0,
     lastPostedAt: p.last_posted_at ?? null,
     contactEmail: p.reach?.email ?? null,
-    audienceSize: p.reach?.audience_size ?? 0,
+    audienceSize:
+      selectAudience({
+        claimed: null,
+        live: p.reach?.audience_size ?? null,
+        owned: null,
+      }) ?? 0,
     prsScore: p.podcast_reach_score ?? null,
     engagement: p.listener_engagement ?? null,
     source,
@@ -507,7 +512,12 @@ function categoryLeaderToCandidate(
     episodeCount: p.episode_count ?? 0,
     lastPostedAt: p.last_posted_at ?? null,
     contactEmail: p.email ?? null,
-    audienceSize: p.audience_size ?? 0,
+    audienceSize:
+      selectAudience({
+        claimed: null,
+        live: p.audience_size ?? null,
+        owned: null,
+      }) ?? 0,
     prsScore: p.prs_score ?? null,
     engagement: null,
     source: "category_leaders",

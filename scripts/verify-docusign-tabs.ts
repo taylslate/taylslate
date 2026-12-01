@@ -179,7 +179,7 @@ async function runCase(
   createdEnvelopeIds: string[]
 ): Promise<CaseResult> {
   console.log(`\n================ ${label} ================`);
-  const rendered = generateIoPdfFromDeal({
+  const rendered = await generateIoPdfFromDeal({
     deal,
     brandProfile: baseBrand,
     showProfile: baseShow,

@@ -93,50 +93,24 @@ async function enrichPodcast(
   // Try Podscan first
   const podscan = getPodscanClientSafe();
   if (podscan) {
-    const { podcast, sponsors, hosts } = await getPodcastDetails(
+    const { podcast, sponsors } = await getPodcastDetails(
       podscan,
       show.name as string
     );
 
     if (podcast) {
+      // RSS URL is the show's feed, not a Podscan metric. Nothing else from
+      // this payload is stored. Audience, demographics, sponsors, art, and
+      // description stay on the live lookup.
       const enrichmentData: Record<string, unknown> = {};
-
-      const audienceSize = typeof podcast.reach === "object" ? podcast.reach?.audience_size : podcast.reach;
-      if (audienceSize && audienceSize > 0) {
-        enrichmentData.audience_size = audienceSize;
-      }
-      if (podcast.podcast_categories?.length) {
-        enrichmentData.categories = podcast.podcast_categories;
-      }
-      if (podcast.podcast_description) {
-        enrichmentData.description = podcast.podcast_description;
-      }
-      if (podcast.podcast_image_url) {
-        enrichmentData.image_url = podcast.podcast_image_url;
-      }
-      if (podcast.rss_url) {
+      if (podcast.rss_url && !show.rss_url) {
         enrichmentData.rss_url = podcast.rss_url;
       }
-      if (sponsors.length > 0) {
-        enrichmentData.current_sponsors = sponsors.map((s) => s.name);
-      }
-      if (hosts[0]?.name) {
-        enrichmentData.contact_name = hosts[0].name;
-      }
-      if (podcast.publisher_name) {
-        // Set network only if publisher isn't a host name
-        const hostNames = hosts.map((h) => h.name.toLowerCase());
-        const pubLower = podcast.publisher_name.toLowerCase();
-        const isNetwork = !hostNames.some(
-          (h) => pubLower.includes(h) || h.includes(pubLower)
-        );
-        if (isNetwork) {
-          enrichmentData.network = podcast.publisher_name;
-        }
-      }
-      enrichmentData.data_sources = ["podscan"];
 
-      const enrichedShow = await updateShowEnrichment(showId, enrichmentData);
+      const enrichedShow =
+        Object.keys(enrichmentData).length > 0
+          ? await updateShowEnrichment(showId, enrichmentData)
+          : null;
 
       // Persist podscan_id only on a VERIFIED match (rss/name equality) —
       // getPodcastDetails matches by name search with a first-result
