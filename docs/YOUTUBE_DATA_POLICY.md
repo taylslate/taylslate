@@ -10,6 +10,10 @@ Statistics are Authorized Data. A write sets `subscriber_count`, `video_count`, 
 
 `keywords`, `topic_categories`, and `niche_tags` are derived from API text. New unconnected writes do not set them. An existing row keeps the tags it already has.
 
+`stats_refreshed_at` does not move on an unconnected write while old statistics or API-text tags are still on the row. It moves when that row has none of those values left, or when an authorized channel's statistics were actually refreshed.
+
+Discovery applies the video and view floor to live `channels.list` counts before it decides the library is large enough to skip `search.list`. Those counts stay in memory. They are not written for an unconnected channel.
+
 `youtube_channel_emails` is not written. The table stays until Chris names a cleanup.
 
 OAuth tokens stay encrypted in `youtube_oauth_connections`. Connected channels may keep their statistics while the grant is active.

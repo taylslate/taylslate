@@ -105,6 +105,7 @@ describe("LibraryCreatorPage", () => {
     expect(screen.getByText("40 videos")).toBeInTheDocument();
     expect(screen.getByText("22,000 recent views")).toBeInTheDocument();
     expect(screen.getByText("Health, Home")).toBeInTheDocument();
+    expect(screen.getByText(/not from YouTube/)).toBeInTheDocument();
     expect(screen.getByText("A".repeat(300))).toBeInTheDocument();
     expect(view.container.innerHTML).not.toContain("SECRET_TAIL");
     expect(view.container.querySelector("img")).toHaveAttribute(

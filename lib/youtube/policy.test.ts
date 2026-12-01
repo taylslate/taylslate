@@ -67,6 +67,27 @@ describe("non-authorized writes", () => {
     expect(stored.avg_recent_views).toBe(8);
     expect(stored.avg_views_method).toBe("estimated");
     expect(stored.niche_tags).toEqual(existing.niche_tags);
+    expect(stored.stats_refreshed_at).toBe(existing.stats_refreshed_at);
+  });
+
+  it("moves the refresh stamp only when the row has no leftover API stats or tags", () => {
+    const empty = fields({
+      subscriber_count: null,
+      video_count: null,
+      total_view_count: null,
+      avg_recent_views: null,
+      avg_views_method: null,
+      topic_categories: [],
+      keywords: [],
+      niche_tags: [],
+      stats_refreshed_at: "2026-01-01T00:00:00.000Z",
+    });
+    const next = fields({
+      subscriber_count: 9,
+      stats_refreshed_at: "2026-11-30T00:00:00.000Z",
+    });
+    expect(holdNonAuthorizedChannel(next, empty).stats_refreshed_at).toBe("2026-11-30T00:00:00.000Z");
+    expect(holdNonAuthorizedChannel(next, fields()).stats_refreshed_at).toBe("2026-01-01T00:00:00.000Z");
   });
 });
 

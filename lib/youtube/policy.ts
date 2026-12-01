@@ -40,6 +40,18 @@ export interface ChannelStatFields {
   stats_refreshed_at: string;
 }
 
+function retainsNonAuthorizedData(row: ChannelStatFields): boolean {
+  if (row.subscriber_count != null) return true;
+  if (row.video_count != null) return true;
+  if (row.total_view_count != null) return true;
+  if (row.avg_recent_views != null) return true;
+  if (row.avg_views_method != null) return true;
+  if (row.topic_categories.length > 0) return true;
+  if (row.keywords.length > 0) return true;
+  if (row.niche_tags.length > 0) return true;
+  return false;
+}
+
 function enabled(raw: string | undefined): boolean {
   return raw === "1" || raw === "true";
 }
@@ -62,7 +74,8 @@ export function clampLiveTtl(ttlMs: number | undefined): number {
  * New rows do not receive API statistics or API-text tags.
  * An existing row keeps the statistic and tag values already stored.
  * This job does not clear them. Chris names that cleanup separately.
- * stats_refreshed_at moves forward so a later pass can tell the row was seen.
+ * stats_refreshed_at stays put while those old values remain. It moves
+ * only when the row has no Non-Authorized stats or tags left.
  */
 export function holdNonAuthorizedChannel<T extends ChannelStatFields>(next: T, existing: T | null): T {
   const kept: Pick<T, StatKey | "topic_categories" | "keywords" | "niche_tags" | "niche_tags_version" | "tagged_at" | "stats_refreshed_at"> =
@@ -78,7 +91,9 @@ export function holdNonAuthorizedChannel<T extends ChannelStatFields>(next: T, e
           niche_tags: [...existing.niche_tags],
           niche_tags_version: existing.niche_tags_version,
           tagged_at: existing.tagged_at,
-          stats_refreshed_at: next.stats_refreshed_at,
+          stats_refreshed_at: retainsNonAuthorizedData(existing)
+            ? existing.stats_refreshed_at
+            : next.stats_refreshed_at,
         }
       : {
           subscriber_count: null,

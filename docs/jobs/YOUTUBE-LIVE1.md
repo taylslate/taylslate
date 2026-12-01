@@ -39,6 +39,10 @@ Non-Authorized YouTube statistics and the reusable channel email list are no lon
 - `app/(dashboard)/shows/search/search-client.tsx`, `app/(dashboard)/shows/search/youtube/[channelId]/page.tsx`, and `app/api/library/creators/route.ts` are outside this job's file list. The read model now includes `viewCount` and `ownSignalDisclosure`. Those three files do not render them. `averageViews` is null, so the current screens say views are not listed instead of showing a derived average. Subscriber and video counts on those screens are the live values when the API returns them.
 - No migration. No update or delete of the existing 15,706 channel rows or 5,238 email rows. No Stripe, payout, billing, aircheck, or `plans.ts` edits. No Vercel env change and no deploy.
 
+## Review fix (2026-12-01)
+
+Library matches are kept only after a live `channels.list` size check. `search.list` runs when fewer than 10 channels survive that check, even if the raw library query was longer. Those live counts are not written. `stats_refreshed_at` stays put while old Non-Authorized stats or tags remain on the row. The search list and the channel page render the III.E.4.h disclosure next to Taylslate tags.
+
 ## Open decisions
 
 - Stored statistic columns and `youtube_channel_emails` rows need a cleanup Chris names. This job does not null or delete them.

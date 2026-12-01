@@ -11,6 +11,7 @@ import type { Show } from "@/lib/data/types";
 import type { YouTubeChannelDetails, YouTubeRecentStats } from "@/lib/enrichment/youtube";
 import { youtubeChannelToShow } from "@/lib/discovery/format-discovered-show";
 import { loadActiveAuthorizedChannelIds } from "@/lib/youtube/authorized";
+import { fetchLiveChannelStats, type LiveChannelStats } from "@/lib/youtube/live";
 import {
   channelLibraryCategories,
   mapRingToCategories,
@@ -114,8 +115,72 @@ function recentStats(row: YoutubeChannelRecord): YouTubeRecentStats | undefined 
   };
 }
 
-export function libraryRowToShow(row: YoutubeChannelRecord, authorized = false): Show {
-  return youtubeChannelToShow(recordToDetails(row, authorized), authorized ? recentStats(row) : undefined);
+export function libraryRowToShow(
+  row: YoutubeChannelRecord,
+  authorized = false,
+  live?: LiveChannelStats
+): Show {
+  const details = recordToDetails(row, authorized);
+  if (!authorized && live) {
+    details.subscriberCount = live.subscriberCount ?? 0;
+    details.videoCount = live.videoCount ?? 0;
+    details.totalViewCount = live.viewCount ?? 0;
+  }
+  return youtubeChannelToShow(details, authorized ? recentStats(row) : undefined);
+}
+
+/**
+ * Active/size floor for a live channels.list response.
+ * Uses videoCount and viewCount only. Nothing is written to the database.
+ * The per-video figure is the same fallback floor discovery already uses.
+ */
+export function passesLiveSizeFloor(stats: LiveChannelStats | undefined): boolean {
+  if (!stats) return false;
+  const videos = stats.videoCount;
+  const views = stats.viewCount;
+  if (videos == null || views == null) return false;
+  if (videos < LIBRARY_FLOOR.videoCount) return false;
+  return Math.round(views / videos) >= LIBRARY_FLOOR.fallbackViews;
+}
+
+export type LiveStatsLoader = (ids: string[]) => Promise<Map<string, LiveChannelStats>>;
+
+async function resolveLiveFloor(
+  ids: string[],
+  liveStats?: LiveStatsLoader
+): Promise<{ available: boolean; stats: Map<string, LiveChannelStats> }> {
+  if (ids.length === 0) return { available: false, stats: new Map() };
+  if (liveStats) return { available: true, stats: await liveStats(ids) };
+  if (!process.env.YOUTUBE_API_KEY) return { available: false, stats: new Map() };
+  try {
+    const result = await fetchLiveChannelStats(ids);
+    return { available: true, stats: result.stats };
+  } catch {
+    return { available: false, stats: new Map() };
+  }
+}
+
+function applyLiveFloor(
+  matches: RankedLibraryMatch[],
+  authorizedIds: ReadonlySet<string>,
+  live: { available: boolean; stats: Map<string, LiveChannelStats> }
+): RankedLibraryMatch[] {
+  if (!live.available) return matches;
+  const kept: RankedLibraryMatch[] = [];
+  for (const match of matches) {
+    if (authorizedIds.has(match.row.channel_id)) {
+      kept.push(match);
+      continue;
+    }
+    const stats = live.stats.get(match.row.channel_id);
+    if (!passesLiveSizeFloor(stats)) continue;
+    kept.push({
+      ...match,
+      views: 0,
+      show: libraryRowToShow(match.row, false, stats),
+    });
+  }
+  return kept;
 }
 
 export interface LibraryRingInput {
@@ -288,6 +353,7 @@ async function resolveStore(store?: YoutubeLibraryStore): Promise<YoutubeLibrary
 export async function readYoutubeLibraryMatches(input: LibraryBrief & {
   store?: YoutubeLibraryStore;
   now?: Date;
+  liveStats?: LiveStatsLoader;
 }): Promise<RankedLibraryMatch[]> {
   const store = await resolveStore(input.store);
   if (!store) return [];
@@ -295,7 +361,12 @@ export async function readYoutubeLibraryMatches(input: LibraryBrief & {
     const cutoff = statsFreshCutoff(input.now ?? new Date());
     const rows = await store.listEligible(cutoff);
     const authorizedIds = await loadActiveAuthorizedChannelIds(rows.map((row) => row.channel_id));
-    return rankLibraryMatches(rows, input, YOUTUBE_LIBRARY_CAP, authorizedIds);
+    const ranked = rankLibraryMatches(rows, input, YOUTUBE_LIBRARY_CAP, authorizedIds);
+    const unconnected = ranked
+      .filter((match) => !authorizedIds.has(match.row.channel_id))
+      .map((match) => match.row.channel_id);
+    const live = await resolveLiveFloor(unconnected, input.liveStats);
+    return applyLiveFloor(ranked, authorizedIds, live);
   } catch (err) {
     if (!isMissingLibraryTable(err)) {
       console.warn("[youtube-library] read failed");
@@ -344,12 +415,14 @@ export async function absorbDiscoveredChannels(
 }
 
 /**
- * Library matches first. The live search runs only when the combined
- * library total is under 10.
+ * Library matches first. The live search runs when fewer than 10
+ * channels survive the live size floor, not when the raw library
+ * query is already that long.
  */
 export async function takeLibraryThenLive(input: LibraryBrief & {
   store?: YoutubeLibraryStore;
   now?: Date;
+  liveStats?: LiveStatsLoader;
   mapShow?: (match: RankedLibraryMatch) => Show;
   live: () => Promise<Show[]>;
 }): Promise<Show[]> {

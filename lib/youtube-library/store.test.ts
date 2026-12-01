@@ -130,6 +130,7 @@ describe("avg views method", () => {
     expect(next.avg_views_method).toBe("recent");
     expect(next.subscriber_count).toBe(prior.subscriber_count);
     expect(next.niche_tags).toEqual(prior.niche_tags);
+    expect(next.stats_refreshed_at).toBe(prior.stats_refreshed_at);
   });
 
   it("records recent for an authorized playlist measurement and estimated for the fallback", () => {
