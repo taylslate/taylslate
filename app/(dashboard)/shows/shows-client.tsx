@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
+import { formatAudienceRange } from "@/lib/catalog/format-audience-range";
 import type { Show, Platform, PriceType } from "@/lib/data/types";
 import {
   parseCSV,
@@ -475,6 +476,11 @@ export default function ShowsClient({ initialShows }: { initialShows?: AgentShow
               : show.rate_card.flat_rate ? `$${show.rate_card.flat_rate.toLocaleString()}` : "\u2014";
             const rateLabel = isPodcast ? "mid-roll CPM" : "flat rate";
             const audienceLabel = isPodcast ? "downloads/ep" : "avg views";
+            const audienceRange = formatAudienceRange(show.audience_low, show.audience_high);
+            const audienceCount =
+              show.audience_size >= 1000
+                ? `${(show.audience_size / 1000).toFixed(show.audience_size >= 10000 ? 0 : 1)}K`
+                : show.audience_size;
             const enrichStatus = getEnrichStatus(show);
             const enrichInfo = enrichColors[enrichStatus];
 
@@ -512,9 +518,7 @@ export default function ShowsClient({ initialShows }: { initialShows?: AgentShow
                     </div>
                     <div className="flex items-center gap-3 mt-1 flex-wrap">
                       <span className="text-xs text-[var(--ts-ink-muted-on-paper)]">
-                        {show.audience_size >= 1000
-                          ? `${(show.audience_size / 1000).toFixed(show.audience_size >= 10000 ? 0 : 1)}K`
-                          : show.audience_size} {audienceLabel}
+                        {audienceRange ?? audienceCount} {audienceLabel}
                       </span>
                       {show.categories.length > 0 && (
                         <span className="text-xs text-[var(--ts-ink-muted-on-paper)]">

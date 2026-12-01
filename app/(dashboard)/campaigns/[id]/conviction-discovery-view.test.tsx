@@ -245,6 +245,32 @@ describe("ConvictionDiscoveryView — tiered dual output", () => {
       screen.getByRole("button", { name: /Other matches \(1\)/ })
     );
     expect(screen.getByText("Bench Show")).toBeInTheDocument();
+    expect(screen.queryByTestId("audience-range")).not.toBeInTheDocument();
+  });
+
+  it("shows a stored audience range on a card and hides it when the range is absent", async () => {
+    renderTiered({
+      test: [
+        tieredShow({
+          showId: "t1",
+          show: show({
+            id: "t1",
+            name: "Ranged Show",
+            platform: "podcast",
+            audience_low: 5_000,
+            audience_high: 25_000,
+          }),
+        }),
+        tieredShow({
+          showId: "t2",
+          show: show({ id: "t2", name: "Plain Show", audience_low: null, audience_high: null }),
+        }),
+      ],
+    });
+
+    expect(screen.getByText("5k\u201325k / ep")).toBeInTheDocument();
+    const plain = screen.getByText("Plain Show").closest("[data-testid='test-show-card']");
+    expect(plain?.querySelector("[data-testid='audience-range']")).toBeNull();
   });
 
   it("shows a Verified badge only on shows the server marked verified", async () => {

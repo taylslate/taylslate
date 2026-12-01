@@ -5,6 +5,8 @@
 // Slower shows stay on the weekly divisor so this does not inflate them.
 // Null when a required input is missing or not usable.
 // This module is not wired into the UI or into pricing.
+// A stored range is formatted by formatAudienceRange. That helper does
+// not call estimateAudienceRange.
 
 export const AUDIENCE_WEEKLY_LOW = 40;
 export const AUDIENCE_WEEKLY_HIGH = 400;

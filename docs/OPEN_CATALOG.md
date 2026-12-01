@@ -69,7 +69,7 @@ From the show's RSS: owner email (`itunes:owner` / `itunes:email`), episodes per
 
 From iTunes Lookup: the `feedUrl` only, in `apple_feed_url`, plus `apple_fetched_at`. See the Apple section below.
 
-Audience columns (`audience_low`, `audience_high`, `audience_confidence`) stay null. The estimator is not called from the importer, the UI, or pricing.
+Audience columns (`audience_low`, `audience_high`, `audience_confidence`) stay null. The estimator is not called from the importer, the UI, or pricing. A range that is already stored on a show is formatted for display. See Display below.
 
 ## Audience range
 
@@ -82,6 +82,18 @@ The show age is turned into years, with a floor of 0.25 years so a brand new sho
 Confidence is `high` only for a weekly show with at least 100 reviews and an age of at least 365 days. `medium` is at least 25 reviews and 180 days. Everything else that still returns a range is `low`.
 
 `cadenceFromEpisodesPerWeek` maps a rate: 5 or more is daily, 2 or more is multi-weekly, 0.75 or more is weekly, and below that is slower.
+
+## Display
+
+`formatAudienceRange` in `lib/catalog/format-audience-range.ts` formats a range that is already stored. It does not call `estimateAudienceRange`. It does not scrape, and it does not fill a missing count.
+
+A positive low and a higher positive high render as compact numbers with an en dash, such as `5k–25k`. Equal ends render as one value, such as `5k`. A low end alone renders as `10k+`. A high end alone renders as `≤25k`. Zero, negative, non-finite, and non-numeric ends are ignored. When both ends are missing or unusable, the function returns null and the screen keeps its existing single-number label or `Unknown`.
+
+`formatAudienceRangeOr` is that same choice with the caller's existing label as the fallback.
+
+Show, discovery, and plan reads copy `audience_low` / `audience_high` (or `audienceLow` / `audienceHigh`) only when the value is a positive finite number. The copy is display-only. Spot price, line total, and discovery totals still use the single `audience_size` / `audienceSize`. Direct show search adds `audienceLow` and `audienceHigh` to a result only when those ends exist, so a row with no range keeps the previous key list.
+
+Open-catalog audience columns are still null. Nothing on these screens invents a range for them.
 
 ## Apple storage
 

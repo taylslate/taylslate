@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { formatAudienceRange } from "@/lib/catalog/format-audience-range";
 import { tokens } from "@/lib/brand/tokens";
 
 const radiusStyle = { borderRadius: tokens.radius };
@@ -33,6 +34,8 @@ interface SearchHit {
   name: string;
   platform: Platform;
   audienceSize: number;
+  audienceLow?: number | null;
+  audienceHigh?: number | null;
   categories: string[];
   imageUrl: string | null;
   origin: Origin;
@@ -198,7 +201,8 @@ export default function DirectShowSearch({ campaignId }: { campaignId: string })
                     <div className={`mt-0.5 text-xs ${mutedText}`}>
                       {platformLabel(row.platform)}
                       {", "}
-                      {row.audienceSize.toLocaleString("en-US")}
+                      {formatAudienceRange(row.audienceLow, row.audienceHigh) ??
+                        row.audienceSize.toLocaleString("en-US")}
                       {row.origin === "podscan" ? " est." : ""}
                       {row.categories.length > 0 ? `, ${row.categories.join(", ")}` : ""}
                     </div>

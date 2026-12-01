@@ -1,8 +1,10 @@
 // GET /api/campaigns/[id]/show-search?q=
 // Brand or agency name search over the catalog and Podscan.
 // The body is a fixed public shape. Contact, rates, and descriptions stay off it.
+// audienceLow and audienceHigh are added only when a positive stored range is already on the row.
 
 import { NextRequest, NextResponse } from "next/server";
+import { audienceRangeProps } from "@/lib/catalog/format-audience-range";
 import {
   DIRECT_SEARCH_MAX,
   DIRECT_SEARCH_MIN,
@@ -89,6 +91,7 @@ export async function GET(
         imageUrl: hit.imageUrl,
         origin: hit.origin,
         inPlan: inPlan(hit, selected),
+        ...audienceRangeProps(hit),
       })),
       podscanAvailable: found.podscanAvailable,
     });

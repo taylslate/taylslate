@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { audienceRangeProps, formatAudienceRange } from "@/lib/catalog/format-audience-range";
 import VerifiedBadge from "@/components/shows/VerifiedBadge";
 import { OWN_SIGNAL_DISCLOSURE } from "@/lib/youtube/policy";
 
@@ -17,6 +18,8 @@ export type PublicShow = {
   name: string;
   platform: "podcast" | "youtube";
   audienceSize: number;
+  audienceLow?: number | null;
+  audienceHigh?: number | null;
   categories: string[];
   verified: boolean;
 };
@@ -127,13 +130,16 @@ export function toPublicShow(row: unknown): PublicShow | null {
     name: show.name.trim(),
     platform: show.platform,
     audienceSize,
+    ...audienceRangeProps(show),
     categories,
     verified: show.verified === true,
   };
 }
 
 function formatAudience(show: PublicShow): string {
-  const count = show.audienceSize.toLocaleString("en-US");
+  const count =
+    formatAudienceRange(show.audienceLow, show.audienceHigh) ??
+    show.audienceSize.toLocaleString("en-US");
   return show.platform === "podcast" ? `${count} downloads` : `${count} views`;
 }
 

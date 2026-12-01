@@ -19,6 +19,7 @@ import {
   spotPrice,
   totalImpressions,
 } from "@/lib/utils/pricing";
+import { formatAudienceRange } from "@/lib/catalog/format-audience-range";
 import { tokens } from "@/lib/brand/tokens";
 import {
   addonSpend,
@@ -539,6 +540,8 @@ export default function MediaPlanBuilder({
                 {visibleItems.map((li) => {
                   const show = showById.get(li.podcast_id)!;
                   const audience = knownPlanAudience(show);
+                  // Display only. Spot price and line total stay on audienceSize.
+                  const audienceRange = formatAudienceRange(show.audienceLow, show.audienceHigh);
                   const adj = adjustedCpm(show.estimatedCpm, li.placement);
                   const spot =
                     audience == null ? null : spotPrice(audience, show.estimatedCpm, li.placement);
@@ -568,7 +571,7 @@ export default function MediaPlanBuilder({
                       </td>
                       <td className={`px-4 py-3 text-right tabular-nums ${mutedText}`}>
                         <span className="inline-flex items-center justify-end gap-1.5">
-                          {audience == null ? "Unknown" : formatImpressions(audience)}
+                          {audienceRange ?? (audience == null ? "Unknown" : formatImpressions(audience))}
                           {show.audienceIsEstimate && <EstTag />}
                         </span>
                       </td>
