@@ -333,7 +333,9 @@ describe("discoverShows YouTube rings", () => {
       ],
     ]);
 
-    const searchVideos = vi.fn(async (query: string) => {
+    const searchVideos = vi.fn(async (query: string, maxResults?: number, order?: string) => {
+      void maxResults;
+      void order;
       if (query === "endurance athletes") {
         return [
           { channelId: "US1", title: "US One", description: "a" },
@@ -412,7 +414,8 @@ describe("discoverShows YouTube rings", () => {
 
   it("turns 4 queries of 50 videos into deduped channel ids and holds the 4-search cap", async () => {
     const queries = ["endurance athletes", "busy parents", "strength training", "home cooking"];
-    const searchVideos = vi.fn(async (query: string) => {
+    const searchVideos = vi.fn(async (query: string, maxResults?: number) => {
+      void maxResults;
       const queryIndex = queries.indexOf(query);
       return Array.from({ length: 50 }, (_, i) => {
         const channelId =
@@ -426,7 +429,10 @@ describe("discoverShows YouTube rings", () => {
       });
     });
     const searchChannels = vi.fn();
-    const getMultipleChannelDetails = vi.fn(async () => [] as YouTubeChannelDetails[]);
+    const getMultipleChannelDetails = vi.fn(async (ids: string[]) => {
+      void ids;
+      return [] as YouTubeChannelDetails[];
+    });
     vi.mocked(getYouTubeClientSafe).mockReturnValue({
       searchVideos,
       searchChannels,
@@ -477,7 +483,10 @@ describe("discoverShows YouTube rings", () => {
     const searchVideos = vi.fn(async () =>
       ids.map((channelId) => ({ channelId, title: "T", description: "" }))
     );
-    const getMultipleChannelDetails = vi.fn(async () => [] as YouTubeChannelDetails[]);
+    const getMultipleChannelDetails = vi.fn(async (ids: string[]) => {
+      void ids;
+      return [] as YouTubeChannelDetails[];
+    });
     vi.mocked(getYouTubeClientSafe).mockReturnValue({
       searchVideos,
       getMultipleChannelDetails,
@@ -541,7 +550,11 @@ describe("discoverShows YouTube rings", () => {
   });
 
   it("searches the normalized label, the interest query, and the shorter tail for one ring", async () => {
-    const searchVideos = vi.fn(async () => []);
+    const searchVideos = vi.fn(async (query: string, maxResults?: number) => {
+      void query;
+      void maxResults;
+      return [];
+    });
     vi.mocked(getYouTubeClientSafe).mockReturnValue({
       searchVideos,
       getMultipleChannelDetails: vi.fn(),
@@ -568,7 +581,11 @@ describe("discoverShows YouTube rings", () => {
   });
 
   it("does not add a fifth search when 4 ring searches all return 0 channels", async () => {
-    const searchVideos = vi.fn(async () => []);
+    const searchVideos = vi.fn(async (query: string, maxResults?: number) => {
+      void query;
+      void maxResults;
+      return [];
+    });
     vi.mocked(getYouTubeClientSafe).mockReturnValue({
       searchVideos,
       getMultipleChannelDetails: vi.fn(),
@@ -607,7 +624,11 @@ describe("YouTube interest retry on empty", () => {
   });
 
   it("runs the interest fallback once when every search returns 0 and the cap has room", async () => {
-    const searchVideos = vi.fn(async () => []);
+    const searchVideos = vi.fn(async (query: string, maxResults?: number) => {
+      void query;
+      void maxResults;
+      return [];
+    });
     const getMultipleChannelDetails = vi.fn();
     vi.mocked(getYouTubeClientSafe).mockReturnValue({
       searchVideos,
@@ -681,9 +702,11 @@ describe("YouTube interest retry on empty", () => {
   });
 
   it("does not retry when a planned search already returned channels", async () => {
-    const searchVideos = vi.fn(async () => [
-      { channelId: "US1", title: "US One", description: "a" },
-    ]);
+    const searchVideos = vi.fn(async (query: string, maxResults?: number) => {
+      void query;
+      void maxResults;
+      return [{ channelId: "US1", title: "US One", description: "a" }];
+    });
     vi.mocked(getYouTubeClientSafe).mockReturnValue({
       searchVideos,
       getMultipleChannelDetails: vi.fn(async (ids: string[]) =>
@@ -1224,6 +1247,49 @@ describe("YouTube post-filter stage logs", () => {
     } finally {
       log.mockRestore();
     }
+  });
+
+  it("keeps a review or podcast title when the description says buy now", async () => {
+    const now = new Date("2026-12-01T00:00:00.000Z");
+    const channels = [
+      detail({
+        channelId: "PODCAST",
+        title: "The Cold Plunge Podcast",
+        description: "buy now",
+        subscriberCount: 40_000,
+      }),
+      detail({
+        channelId: "REVIEW",
+        title: "Home Sauna Reviews",
+        description: "buy now",
+        subscriberCount: 30_000,
+      }),
+    ];
+    vi.mocked(getYouTubeClientSafe).mockReturnValue({
+      searchVideos: vi.fn(async (query: string, maxResults?: number, order?: string) => {
+        void query;
+        void maxResults;
+        void order;
+        return channels.map((channel) => ({
+          channelId: channel.channelId,
+          videoId: channel.channelId,
+          title: channel.title,
+          description: channel.description,
+          publishedAt: "2026-11-01T00:00:00.000Z",
+        }));
+      }),
+      getMultipleChannelDetails: vi.fn(async (ids: string[]) => {
+        void ids;
+        return channels;
+      }),
+      recentUploadsStats: vi.fn(async (channelId: string) => {
+        void channelId;
+        return { ...recentStats(40_000), latestPublishedAt: "2026-11-01T00:00:00.000Z" };
+      }),
+    } as never);
+
+    const result = await discoverFromYoutube(["sauna"], [], "", [], { now });
+    expect(result.map((show) => show.youtube_channel_id)).toEqual(["PODCAST", "REVIEW"]);
   });
 });
 

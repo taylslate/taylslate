@@ -78,6 +78,20 @@ describe("isLikelyBrandChannel", () => {
 
     expect(
       isLikelyBrandChannel({
+        title: "The Cold Plunge Podcast",
+        description: "buy now",
+      })
+    ).toEqual({ brand: false, reason: null });
+
+    expect(
+      isLikelyBrandChannel({
+        title: "Home Sauna Reviews",
+        description: "buy now",
+      })
+    ).toEqual({ brand: false, reason: null });
+
+    expect(
+      isLikelyBrandChannel({
         title: "Home Sauna Reviews",
         description: "Honest review of Sun Home Saunas. I tried the barrel for 30 days and compared it with two other brands.",
       })

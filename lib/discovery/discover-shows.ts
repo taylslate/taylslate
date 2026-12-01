@@ -589,14 +589,13 @@ async function discoverFromYoutubeLive(
         continue;
       }
 
-      const matchedKeyword =
-        isLikelyBrandChannel({
-          title: ch.title,
-          description: ch.description,
-          customUrl: ch.customUrl,
-          brandName: filter.brandName,
-          brandDomain: filter.brandDomain,
-        }).reason ?? youtubeBrandMatch(ch);
+      const matchedKeyword = isLikelyBrandChannel({
+        title: ch.title,
+        description: ch.description,
+        customUrl: ch.customUrl,
+        brandName: filter.brandName,
+        brandDomain: filter.brandDomain,
+      }).reason;
       if (matchedKeyword) {
         droppedBrandKeyword++;
         if (brandKeywordMatches.length < 5) {

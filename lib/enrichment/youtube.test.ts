@@ -14,7 +14,8 @@ import {
 } from "./youtube";
 
 function stubFetch(body: unknown) {
-  const fetchMock = vi.fn(async () => {
+  const fetchMock = vi.fn(async (input: string | URL | Request) => {
+    void input;
     return new Response(JSON.stringify(body), {
       status: 200,
       headers: { "content-type": "application/json" },
@@ -539,7 +540,8 @@ describe("batched id calls", () => {
   it("uses one channels.list call for 50 ids and two for 51", async () => {
     expect(chunk(Array.from({ length: 50 }, (_, index) => index), YOUTUBE_IDS_PER_CALL)).toHaveLength(1);
     expect(chunk(Array.from({ length: 51 }, (_, index) => index), YOUTUBE_IDS_PER_CALL)).toHaveLength(2);
-    const fetchMock = vi.fn(async () => {
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      void input;
       return new Response(JSON.stringify({ items: [] }), {
         status: 200,
         headers: { "content-type": "application/json" },
