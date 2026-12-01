@@ -1,39 +1,5 @@
 # Senior dev handoff
 
-## PODSCAN-OWN1 (2026-11-30)
-
-### What was built
-
-Podscan payload is no longer written. The only Podscan field new writes store is `podscan_id`. Audience, demographics, sponsor lists, descriptions, artwork, categories, engagement, and ranking scores stay on a live lookup.
-
-`lib/podscan/live.ts` fetches by `podscan_id` into process memory. The cache is at most 24 hours and at most 400 ids. The fetch uses `cache: "no-store"`, so the Next data cache is not a second copy. A failure or an empty audience is null. Nothing is invented.
-
-Audience order for scoring and the media plan: show-claimed or self-reported, then the live Podscan value, then a non-Podscan measurement (YouTube, or a row that was not filled from Podscan), else unknown. The CPM formula is unchanged. Unknown audience does not become a fake download count.
-
-Discovery persist, direct-search create, both show enrich routes, and show-profile lookup follow that write rule. YouTube enrichment and YouTube measurements still save. A verified enrich match still stores `podscan_id`. Plan snapshots built from a Podscan podcast omit that payload.
-
-Airchecks do not store Podscan transcript text. The enclosure lookup returns `transcript: null` and does not ask for the transcript. A line that already has our own transcript is unchanged. The TODO in `lib/airchecks/podscan-transcript.ts` is the hook for our own transcription.
-
-No migration. No update or delete of existing rows. No column drop. `podscan_catalog`, the importer, `lib/catalog`, `lib/stripe`, `lib/payouts`, `lib/billing`, and `plans.ts` were not edited.
-
-### Where
-
-- `lib/podscan/live.ts`, `lib/podscan/client.ts` (`cache: "no-store"` on a live get)
-- `lib/discovery/podscan-persist.ts`, conviction persist, direct search, scored-show adapter, hydrate (stops copying stored demographics and sponsors), tier pricing, plan audience
-- `app/api/shows/[id]/enrich`, `app/api/shows/enrich-batch`, `app/api/show-profile/lookup`
-- Tests that locked the old writes: `app/api/show-profile/route.test.ts`, `app/api/campaigns/[id]/show-search/add/route.test.ts`, `lib/airchecks/transcribe.test.ts`
-- `lib/airchecks/podscan-transcript.ts` only under `lib/airchecks` production code
-- `lib/scoring/index.ts` audience selection
-- Media plan page and builder, so an unknown audience reads as unknown
-- `docs/PODSCAN_DATA_POLICY.md`, `docs/jobs/PODSCAN-OWN1.md`
-
-### Known gaps
-
-- Existing rows still hold old Podscan copies. Columns: `shows.audience_size`, `shows.demographics`, `shows.description`, `shows.image_url`, `shows.categories`, `shows.audience_interests`, `shows.current_sponsors`, `shows.past_sponsors`, `shows.network`, `shows.contact_name`, `shows.contact_email`, `show_profiles.show_description`, `show_profiles.show_image_url`, `show_profiles.show_categories`, `show_profiles.episode_count`, `show_profiles.audience_size`, `campaigns.scored_shows` (audienceSize, description, categories, image, demographics, sponsors), and `airchecks.transcript_text` where `provider` is `podscan`. Clearing them waits for a step Chris names.
-- `createShow` in `lib/data/queries.ts` still fills `audience_purchase_power` from categories when the caller omits it. A new Podscan podcast is inserted without categories, so that helper stores the empty-category default. That file is outside this lane.
-- IO generation still reads stored audience on `lib/pdf/io-generator.ts`, `app/api/campaigns/plan/generate-ios/route.ts`, and `app/api/campaigns/deals/route.ts`. Those files are outside this lane.
-- `podscan_catalog` is the other lane's store and was not changed.
-
 ## PODSCAN-IMPORT2
 
 ### What was built
@@ -4342,6 +4308,36 @@ New tests cover a chunk that times out and splits, a 5xx split, a single id kept
 - A dropped connection that is not a timeout and not a 5xx still stops the run.
 - This PR does not run the importer. The checkpoint on disk is unchanged until the same command is re-run.
 
+## ERR-LEAK1: stop raw error text on plan IO generate (2026-11-27)
+
+### What was built
+
+`POST /api/campaigns/plan/generate-ios` no longer returns `err.message`. Both catch blocks push `Could not create the IO for "<show name>"` and `console.error` still logs the real message. A non-Error throw is logged as `Unknown error`. The `errors` array, the 500 when nothing is created, and the 200 when at least one IO is created are the same shape. Auth and the campaign ownership check are unchanged.
+
+No page, style, or migration. `lib/stripe`, `lib/payouts`, `lib/billing`, `lib/airchecks`, and `plans.ts` were not edited.
+
+### Where
+
+- `app/api/campaigns/plan/generate-ios/route.ts`
+- `app/api/campaigns/plan/generate-ios/route.test.ts`
+- `docs/jobs/ERR-LEAK1.md`
+
+### Tests
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run`: 500 files, 4060 passed, 41 skipped.
+
+`npx eslint` on the two changed TypeScript files: 0 errors, 0 warnings.
+
+`npx next build` compiled successfully and generated 149 pages.
+
+### Known gaps
+
+- Other API routes still put `err.message`, provider text, or Supabase `error.message` in JSON. The list is in `docs/jobs/ERR-LEAK1.md`. This lane did not change them.
+- `app/api/io/generate/**` does not exist. The unused `agent` binding is in `app/api/deals/[id]/io/generate/route.ts`, which is outside Owns. ESLint warns (`@typescript-eslint/no-unused-vars`) and reports 0 errors. It was left in place. Deleting it would skip `getProfileById(deal.agent_id)`. The response does not use that profile.
+- This PR does not merge.
+
 ## RELAY1b: narrow public outreach profile reads (2026-11-27)
 
 ### What was built
@@ -4383,6 +4379,40 @@ The action tests assert the two select strings, assert the JSON lacks the fixtur
 - `app/outreach/[token]/page.tsx` already uses a narrow brand summary. It is outside this job and was not changed.
 - `profiles` has no phone column. These routes do not read `brand_show_contacts`.
 - This PR does not merge.
+
+## PODSCAN-OWN1 (2026-11-30)
+
+### What was built
+
+Podscan payload is no longer written. The only Podscan field new writes store is `podscan_id`. Audience, demographics, sponsor lists, descriptions, artwork, categories, engagement, and ranking scores stay on a live lookup.
+
+`lib/podscan/live.ts` fetches by `podscan_id` into process memory. The cache is at most 24 hours and at most 400 ids. The fetch uses `cache: "no-store"`, so the Next data cache is not a second copy. A failure or an empty audience is null. Nothing is invented.
+
+Audience order for scoring and the media plan: show-claimed or self-reported, then the live Podscan value, then a non-Podscan measurement (YouTube, or a row that was not filled from Podscan), else unknown. The CPM formula is unchanged. Unknown audience does not become a fake download count.
+
+Discovery persist, direct-search create, both show enrich routes, and show-profile lookup follow that write rule. YouTube enrichment and YouTube measurements still save. A verified enrich match still stores `podscan_id`. Plan snapshots built from a Podscan podcast omit that payload.
+
+Airchecks do not store Podscan transcript text. The enclosure lookup returns `transcript: null` and does not ask for the transcript. A line that already has our own transcript is unchanged. The TODO in `lib/airchecks/podscan-transcript.ts` is the hook for our own transcription.
+
+No migration. No update or delete of existing rows. No column drop. `podscan_catalog`, the importer, `lib/catalog`, `lib/stripe`, `lib/payouts`, `lib/billing`, and `plans.ts` were not edited.
+
+### Where
+
+- `lib/podscan/live.ts`, `lib/podscan/client.ts` (`cache: "no-store"` on a live get)
+- `lib/discovery/podscan-persist.ts`, conviction persist, direct search, scored-show adapter, hydrate (stops copying stored demographics and sponsors), tier pricing, plan audience
+- `app/api/shows/[id]/enrich`, `app/api/shows/enrich-batch`, `app/api/show-profile/lookup`
+- Tests that locked the old writes: `app/api/show-profile/route.test.ts`, `app/api/campaigns/[id]/show-search/add/route.test.ts`, `lib/airchecks/transcribe.test.ts`
+- `lib/airchecks/podscan-transcript.ts` only under `lib/airchecks` production code
+- `lib/scoring/index.ts` audience selection
+- Media plan page and builder, so an unknown audience reads as unknown
+- `docs/PODSCAN_DATA_POLICY.md`, `docs/jobs/PODSCAN-OWN1.md`
+
+### Known gaps
+
+- Existing rows still hold old Podscan copies. Columns: `shows.audience_size`, `shows.demographics`, `shows.description`, `shows.image_url`, `shows.categories`, `shows.audience_interests`, `shows.current_sponsors`, `shows.past_sponsors`, `shows.network`, `shows.contact_name`, `shows.contact_email`, `show_profiles.show_description`, `show_profiles.show_image_url`, `show_profiles.show_categories`, `show_profiles.episode_count`, `show_profiles.audience_size`, `campaigns.scored_shows` (audienceSize, description, categories, image, demographics, sponsors), and `airchecks.transcript_text` where `provider` is `podscan`. Clearing them waits for a step Chris names.
+- `createShow` in `lib/data/queries.ts` still fills `audience_purchase_power` from categories when the caller omits it. A new Podscan podcast is inserted without categories, so that helper stores the empty-category default. That file is outside this lane.
+- IO generation still reads stored audience on `lib/pdf/io-generator.ts`, `app/api/campaigns/plan/generate-ios/route.ts`, and `app/api/campaigns/deals/route.ts`. Those files are outside this lane.
+- `podscan_catalog` is the other lane's store and was not changed.
 
 ## OPEN-CATALOG1 (November 30, 2026)
 
