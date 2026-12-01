@@ -67,9 +67,10 @@ export async function lookupPodscanTranscript(
 
   const url = new URL(PODSCAN_ENCLOSURE_URL);
   url.searchParams.set("enclosure_url", enclosureUrl);
-  url.searchParams.set("exclude_transcript", "false");
-  url.searchParams.set("transcript_formatter", "paragraph");
-  url.searchParams.set("remove_timestamps", "true");
+  // TODO: our own transcription writes airchecks.transcript_text.
+  // Do not request or return Podscan transcript text. The caller stores
+  // whatever this function puts on `transcript`.
+  url.searchParams.set("exclude_transcript", "true");
 
   let res: Response;
   try {
@@ -96,11 +97,7 @@ export async function lookupPodscanTranscript(
   const hit = firstEpisode(body);
   if (!hit) return empty;
   return {
-    transcript: stringField(hit, [
-      "transcription",
-      "transcript",
-      "episode_transcript",
-    ]),
+    transcript: null,
     audioUrl: audioFromHit(hit),
     episodeGuid: stringField(hit, ["episode_guid"]),
     error: null,

@@ -28,16 +28,27 @@ export function profilePatchFromLookup(podcast: {
   show_name: string;
   show_description: string | null;
   show_image_url: string | null;
-  show_categories: string[];
+  show_categories?: string[];
   episode_count: number | null;
   audience_size: number | null;
 } {
-  return {
+  const patch: {
+    show_name: string;
+    show_description: string | null;
+    show_image_url: string | null;
+    show_categories?: string[];
+    episode_count: number | null;
+    audience_size: number | null;
+  } = {
     show_name: podcast.show_name,
     show_description: podcast.show_description,
     show_image_url: podcast.show_image_url,
-    show_categories: podcast.show_categories,
     episode_count: podcast.episode_count,
     audience_size: podcast.audience_size,
   };
+  // An empty list would wipe categories a returning show already saved.
+  if (podcast.show_categories.length > 0) {
+    patch.show_categories = podcast.show_categories;
+  }
+  return patch;
 }
