@@ -12,7 +12,7 @@ Statistics are Authorized Data. A write sets `subscriber_count`, `video_count`, 
 
 `stats_refreshed_at` does not move on an unconnected write while old statistics or API-text tags are still on the row. It moves when that row has none of those values left, or when an authorized channel's statistics were actually refreshed.
 
-Discovery applies the video and view floor to live `channels.list` counts before it decides the library is large enough to skip `search.list`. Those counts stay in memory. They are not written for an unconnected channel.
+Discovery applies the video and view floor to live `channels.list` counts before it decides the library is large enough to skip `search.list`. Those counts stay in memory. They are not written for an unconnected channel. The same live call asks for `snippet` (still 1 unit per 50 channels). `snippet.country`, language, title, and description sit in that memory cache so the filters below can run. They are not written for an unconnected channel.
 
 `youtube_channel_emails` is not written. The table stays until Chris names a cleanup.
 
@@ -26,7 +26,17 @@ Brand search reads channel statistics with `channels.list` at the moment of the 
 
 `avg_recent_views` is not computed for an unconnected channel. The brand read leaves `averageViews` null because the Data API does not return an average. `viewCount` is `statistics.viewCount` unchanged.
 
-The live cache is process memory only. Its TTL is at most 24 hours (`LIVE_CACHE_MAX_MS`). It is not written to Postgres. A cache hit does not spend quota.
+The live cache is process memory only. Its TTL is at most 24 hours (`LIVE_CACHE_MAX_MS`). It is not written to Postgres. A cache hit does not spend quota. Upload dates used for the 180-day check are not put in that cache and are not written to Postgres.
+
+## Live discovery filters
+
+`search.list` `regionCode=US` only biases ranking. After `channels.list`, live discovery keeps a channel whose `snippet.country` is in the brief's market. A brief that names no market uses `US`. A brief that names the United Kingdom uses `GB` (YouTube's code). An explicit code outside that list (`GB`, `AU`, `NZ`, `IN`, and the rest) is dropped even when the title is English. A missing country stays only when `defaultLanguage` or the title and description read as English.
+
+`isLikelyBrandChannel` in `lib/youtube/brand-channel.ts` drops a product-brand or competitor storefront. It flags the searching brand's own title, one strong storefront phrase with no creator-media signal, company voice plus a commercial token with no creator-media signal, or a title that ends in Inc, LLC, Official, Store, Shop, or Co. A podcast, a review, or a creator line (`I`, `my`, `host`, `podcast`, `review`, `merch`, `favorite`) blocks the phrase and the company-voice rules. A bare link to the brand's domain does not drop a channel. The exact phrases are in that file.
+
+Live discovery also drops a channel whose newest known upload is older than 180 days. The date is the newest `publishedAt` from the uploads playlist when that call returned one, otherwise the newest `search.list` `publishedAt` for that channel. A missing date does not invent a drop. The date is not stored.
+
+`passesLiveSizeFloor` is still video count at least 10 and views per video at least 5,000. It does not have an upload date. The 180-day check runs on the live search, where those timestamps exist. An explicit non-US `snippet.country` on the live lookup also drops a library row before it can skip `search.list`. That country is not written back onto the row.
 
 A YouTube description used for outreach is fetched once for that send, with `part=snippet`. It is not cached and it is not inserted into `youtube_channel_emails`. The address is returned to the outreach creator, which stores it on `outreaches.sent_to_email` for that thread.
 
@@ -56,4 +66,4 @@ Unconnected YouTube channels are not scored or ordered with API statistics. Libr
 
 ## Disclosure
 
-`OWN_SIGNAL_DISCLOSURE` is the III.E.4.h sentence: Taylslate notes shown next to API counts are not from YouTube. Brand reads attach it on `ownSignalDisclosure`. The search screen and the channel page do not render that field yet. See the open decisions in `docs/jobs/YOUTUBE-LIVE1.md`.
+`OWN_SIGNAL_DISCLOSURE` is the III.E.4.h sentence: Taylslate notes shown next to API counts are not from YouTube. Brand reads attach it on `ownSignalDisclosure`. The search list (`app/(dashboard)/shows/search/search-client.tsx`) and the channel page (`app/(dashboard)/shows/search/youtube/[channelId]/page.tsx`) render that sentence next to Taylslate niche tags. `app/api/library/creators/route.ts` fills the same field when the read model omits it.

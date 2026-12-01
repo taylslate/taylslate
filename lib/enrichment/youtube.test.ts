@@ -14,7 +14,7 @@ import {
 } from "./youtube";
 
 function stubFetch(body: unknown) {
-  const fetchMock = vi.fn(async (_input: string | URL | Request) => {
+  const fetchMock = vi.fn(async () => {
     return new Response(JSON.stringify(body), {
       status: 200,
       headers: { "content-type": "application/json" },
@@ -95,18 +95,21 @@ describe("YouTube search market filters", () => {
           videoId: "vid-high",
           title: "Most watched",
           description: "A home workout",
+          publishedAt: "",
         },
         {
           channelId: "UC-first",
           videoId: "vid-second",
           title: "Also watched",
           description: "Same channel",
+          publishedAt: "",
         },
         {
           channelId: "UC-second",
           videoId: "vid-next",
           title: "Next",
           description: "Another creator",
+          publishedAt: "",
         },
       ]);
       expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -142,7 +145,7 @@ describe("YouTube search market filters", () => {
     expect(url.searchParams.get("key")).toBe("test-key");
     expect(page.nextPageToken).toBe("RAWTOKEN");
     expect(page.hits).toEqual([
-      { channelId: "UCpage", videoId: "vid-1", title: "Page", description: "desc" },
+      { channelId: "UCpage", videoId: "vid-1", title: "Page", description: "desc", publishedAt: "" },
     ]);
     expect(JSON.stringify(page)).not.toContain("test-key");
   });
@@ -536,7 +539,7 @@ describe("batched id calls", () => {
   it("uses one channels.list call for 50 ids and two for 51", async () => {
     expect(chunk(Array.from({ length: 50 }, (_, index) => index), YOUTUBE_IDS_PER_CALL)).toHaveLength(1);
     expect(chunk(Array.from({ length: 51 }, (_, index) => index), YOUTUBE_IDS_PER_CALL)).toHaveLength(2);
-    const fetchMock = vi.fn(async (_input: string | URL | Request) => {
+    const fetchMock = vi.fn(async () => {
       return new Response(JSON.stringify({ items: [] }), {
         status: 200,
         headers: { "content-type": "application/json" },

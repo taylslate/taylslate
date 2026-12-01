@@ -1,5 +1,37 @@
 # Senior dev handoff
 
+## YOUTUBE-LIVE2 (2026-12-01)
+
+### What was built
+
+Live YouTube discovery now drops three kinds of channels that `regionCode=US` and `passesLiveSizeFloor` were letting through.
+
+`snippet.country` is read on the same `channels.list` call as statistics (still 1 unit per 50 ids). A US brief keeps `US` and a missing country whose text is English. It drops an explicit other code (`GB`, `AU`, `NZ`, `IN`, and the rest). A brief that names another market keeps that market. `United Kingdom` is `GB`. The live library floor uses the same country check and does not write the live country back onto the row.
+
+`isLikelyBrandChannel` drops the searching brand's own channel, a storefront phrase or company-voice product channel with no creator-media signal, and a title ending in Inc, LLC, Official, Store, Shop, or Co. Podcasts, reviews, and creator lines stay. The phrase list is in `lib/youtube/brand-channel.ts`.
+
+A channel whose newest known upload is older than 180 days is dropped. The date is the uploads playlist `publishedAt` when that call returned one, otherwise the newest `search.list` `publishedAt`. A missing date does not drop the channel. The date is not stored.
+
+Counts, snippet fields, and upload dates stay in process memory for at most 24 hours. They are not written to Postgres for an unconnected channel. The outreach description fetch is still uncached. The III.E.4.h disclosure already renders on the search list and the channel page, next to Taylslate niche tags.
+
+### Where
+
+- `lib/youtube/country.ts`, `lib/youtube/brand-channel.ts`, `lib/youtube/recency.ts`, `lib/youtube/live.ts`
+- `lib/enrichment/youtube.ts` (`publishedAt` on search hits, `latestPublishedAt` on uploads stats)
+- `lib/discovery/discover-shows.ts`, `lib/discovery/conviction-discovery.ts` (brand name, domain, market on the brief)
+- `lib/youtube-library/read.ts` (explicit non-target country on the live size check)
+- `docs/YOUTUBE_DATA_POLICY.md`, `docs/jobs/YOUTUBE-LIVE2.md`
+
+### Known gaps
+
+- `passesLiveSizeFloor` still has no upload date. The 180-day check runs on the live search, where `search.list` or the uploads playlist provides one. Library rows are not given a second playlist call.
+- A channel with an active OAuth connection skips the live country check, the same way it skips the size floor.
+- A missing upload date does not drop a channel. An API response with no `publishedAt` can still include an abandoned channel.
+- A title that ends in Co, Inc, LLC, Official, Store, or Shop is still dropped when the description is a creator. That rule was already in `youtubeBrandMatch`.
+- A product channel with no storefront sentence and a title that is not the searching brand still gets through. Sun Home and BlueCube are dropped from the copy those channels actually use (customer service, shop, warranty, we offer).
+- Stored statistic columns and `youtube_channel_emails` are still waiting on a cleanup Chris names. This change does not null or delete them.
+- No migration. No Stripe, payout, billing, aircheck, or `plans.ts` edits. No Vercel env change.
+
 ## PODSCAN-OWN1 (2026-11-30)
 
 ### What was built

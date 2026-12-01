@@ -21,13 +21,9 @@ import {
   type YouTubeChannelDetails,
   type YouTubeUploadsStats,
 } from "@/lib/enrichment/youtube";
-import {
-  buildYouTubeQueries,
-  buildYouTubeQuery,
-  buildDiscoveryQueries,
-  MAX_YOUTUBE_SEARCHES,
-} from "./category-mapping";
-import { podscanPodcastToShow, youtubeChannelToShow } from "./format-discovered-show";
+import { isLikelyBrandChannel } from "@/lib/youtube/brand-channel";
+import { countryMatchesLiveMarket } from "@/lib/youtube/country";
+import { LIVE_UPLOAD_RECENCY_DAYS, newestPublishedAt, passesLiveUploadRecency } from "@/lib/youtube/recency";
 import { channelIsMadeForKids } from "@/lib/youtube-library/kids";
 import {
   absorbDiscoveredChannels,
@@ -35,6 +31,13 @@ import {
   type LibraryRingInput,
   type RankedLibraryMatch,
 } from "@/lib/youtube-library/read";
+import {
+  buildYouTubeQueries,
+  buildYouTubeQuery,
+  buildDiscoveryQueries,
+  MAX_YOUTUBE_SEARCHES,
+} from "./category-mapping";
+import { podscanPodcastToShow, youtubeChannelToShow } from "./format-discovered-show";
 import { redactSecretParams } from "./redact-secrets";
 import {
   mediumPriorsForShow,
@@ -56,6 +59,15 @@ export interface DiscoveryBrief {
    * with no labels get one interest/keyword search.
    */
   ring_terms?: string[];
+  /** Searching brand. Used only to drop that brand's own channel. */
+  brand_name?: string;
+  /** Host or URL of the searching brand. A bare link does not drop a creator. */
+  brand_domain?: string;
+  /**
+   * ISO country codes the brief targets. Omitted means US.
+   * Explicit snippet.country values outside this list are dropped.
+   */
+  market?: string[];
 }
 
 export interface DiscoveryResult {
@@ -178,6 +190,9 @@ export async function discoverShows(brief: DiscoveryBrief): Promise<DiscoveryRes
               .filter(Boolean)
               .map((term) => ({ id: term, terms: [term] })),
             category: brief.keywords.filter((keyword) => keyword.trim()).join(" "),
+            brandName: brief.brand_name,
+            brandDomain: brief.brand_domain,
+            market: brief.market,
           }
         )
       : Promise.resolve([]),
@@ -301,6 +316,10 @@ export interface DiscoverYoutubeOptions {
   rings?: YoutubeLibraryRing[];
   /** Brief product category, used when a ring matches no library category. */
   category?: string;
+  brandName?: string;
+  brandDomain?: string;
+  /** ISO codes. Omitted means the US live market. */
+  market?: readonly string[];
 }
 
 /**
@@ -410,10 +429,17 @@ export async function discoverFromYoutube(
     rings,
     interests,
     category: options?.category ?? "",
+    market: options?.market,
     store: options?.store,
     now: options?.now,
     mapShow: stampLibraryTopical,
-    live: () => discoverFromYoutubeLive(queries, errors, interestFallback),
+    live: () =>
+      discoverFromYoutubeLive(queries, errors, interestFallback, {
+        brandName: options?.brandName,
+        brandDomain: options?.brandDomain,
+        market: options?.market,
+        now: options?.now,
+      }),
   });
 }
 
@@ -438,10 +464,18 @@ function libraryRingsForDiscovery(
     .map((query) => ({ id: query, terms: [query], interests, category }));
 }
 
+interface LiveYoutubeFilter {
+  brandName?: string;
+  brandDomain?: string;
+  market?: readonly string[];
+  now?: Date;
+}
+
 async function discoverFromYoutubeLive(
   queries: string[],
   errors: string[],
-  interestFallback = ""
+  interestFallback = "",
+  filter: LiveYoutubeFilter = {}
 ): Promise<Show[]> {
   const client = getYouTubeClientSafe();
   if (!client) return [];
@@ -484,8 +518,14 @@ async function discoverFromYoutubeLive(
 
     const orderedIds: string[] = [];
     const seen = new Set<string>();
+    const searchPublishedAt = new Map<string, string>();
     for (const hits of batches) {
-      for (const channelId of uniqueChannelIds(hits)) {
+      for (const hit of hits) {
+        const channelId = hit.channelId?.trim() ?? "";
+        if (!channelId) continue;
+        const publishedAt = "publishedAt" in hit ? hit.publishedAt : undefined;
+        const newest = newestPublishedAt([searchPublishedAt.get(channelId), publishedAt]);
+        if (newest) searchPublishedAt.set(channelId, newest);
         if (seen.has(channelId)) continue;
         seen.add(channelId);
         orderedIds.push(channelId);
@@ -508,7 +548,7 @@ async function discoverFromYoutubeLive(
       .filter((ch): ch is NonNullable<typeof ch> => !!ch);
 
     // Hard market filter before the view/video filters and before scoring.
-    const inMarket = ordered.filter((ch) => passesYouTubeMarketFilter(ch));
+    const inMarket = ordered.filter((ch) => passesYouTubeMarketFilter(ch, filter.market));
     console.log(
       `[discovery] YouTube after market filter: ${inMarket.length} of ${ordered.length}`
     );
@@ -535,6 +575,7 @@ async function discoverFromYoutubeLive(
     let droppedVideoCount = 0;
     let droppedBrandKeyword = 0;
     const brandKeywordMatches: string[] = [];
+    let droppedStale = 0;
     let droppedAvgViews = 0;
     let droppedRecentViews = 0;
     let droppedFallbackViews = 0;
@@ -548,7 +589,14 @@ async function discoverFromYoutubeLive(
         continue;
       }
 
-      const matchedKeyword = youtubeBrandMatch(ch);
+      const matchedKeyword =
+        isLikelyBrandChannel({
+          title: ch.title,
+          description: ch.description,
+          customUrl: ch.customUrl,
+          brandName: filter.brandName,
+          brandDomain: filter.brandDomain,
+        }).reason ?? youtubeBrandMatch(ch);
       if (matchedKeyword) {
         droppedBrandKeyword++;
         if (brandKeywordMatches.length < 5) {
@@ -558,6 +606,15 @@ async function discoverFromYoutubeLive(
       }
 
       const stats = statsMap.get(ch.channelId);
+      const activityAt = newestPublishedAt([
+        stats?.latestPublishedAt,
+        searchPublishedAt.get(ch.channelId),
+      ]);
+      if (!passesLiveUploadRecency(activityAt, filter.now ?? new Date())) {
+        droppedStale++;
+        continue;
+      }
+
       const avgViews = stats
         ? stats.averageViews
         : Math.round(ch.totalViewCount / Math.max(ch.videoCount, 1));
@@ -584,6 +641,9 @@ async function discoverFromYoutubeLive(
         (brandKeywordMatches.length > 0
           ? `; first ${brandKeywordMatches.length}: ${brandKeywordMatches.join("; ")}`
           : "")
+    );
+    console.log(
+      `[discovery] YouTube dropped upload older than ${LIVE_UPLOAD_RECENCY_DAYS} days: ${droppedStale}`
     );
     console.log(
       `[discovery] YouTube dropped avgViews: ${droppedAvgViews} (recent < ${MIN_YOUTUBE_AVG_VIEWS}: ${droppedRecentViews}, fallback < ${MIN_YOUTUBE_AVG_VIEWS_FALLBACK}: ${droppedFallbackViews})`
@@ -749,20 +809,25 @@ function textReadsAsEnglish(title: string, description: string): boolean {
 }
 
 /**
- * Keep a channel when snippet.country is US, or when country is missing and
- * either defaultLanguage or the title/description reads as English.
- * A set country other than US (IN, GB, ...) is dropped even if the copy is
- * English. Runs on channel details, before scoring.
+ * Keep a channel when snippet.country is in the brief's market (US when the
+ * brief names none), or when country is missing and either defaultLanguage
+ * or the title/description reads as English. An explicit code outside that
+ * market (GB, AU, NZ, IN, ...) is dropped even if the copy is English.
+ * Runs on channel details, before scoring. regionCode on search.list is only
+ * a bias, so this is the hard check.
  */
-export function passesYouTubeMarketFilter(channel: {
-  country?: string | null;
-  defaultLanguage?: string | null;
-  title?: string | null;
-  description?: string | null;
-  madeForKids?: boolean | null;
-  topicCategories?: readonly string[] | null;
-  nicheTags?: readonly string[] | null;
-}): boolean {
+export function passesYouTubeMarketFilter(
+  channel: {
+    country?: string | null;
+    defaultLanguage?: string | null;
+    title?: string | null;
+    description?: string | null;
+    madeForKids?: boolean | null;
+    topicCategories?: readonly string[] | null;
+    nicheTags?: readonly string[] | null;
+  },
+  market?: string | readonly string[] | null
+): boolean {
   if (
     channelIsMadeForKids({
       madeForKids: channel.madeForKids,
@@ -772,9 +837,9 @@ export function passesYouTubeMarketFilter(channel: {
   ) {
     return false;
   }
-  const country = (channel.country ?? "").trim().toUpperCase();
-  if (country === "US") return true;
-  if (country) return false;
+  const country = countryMatchesLiveMarket(channel.country, market);
+  if (country === "match") return true;
+  if (country === "other") return false;
   if (languageTagIsEnglish(channel.defaultLanguage)) return true;
   return textReadsAsEnglish(channel.title ?? "", channel.description ?? "");
 }
