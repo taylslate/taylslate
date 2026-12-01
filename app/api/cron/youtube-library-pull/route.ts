@@ -1,6 +1,6 @@
 // GET /api/cron/youtube-library-pull
-// Vercel Cron, daily. Seeds the category and CSV queue, then spends
-// the 8,000 unit pull budget. Pending rows resume the next day.
+// Vercel Cron, daily. The bulk category pull is off unless
+// YOUTUBE_BULK_DISCOVERY is 1 or true. The queue and this route stay.
 //
 // Auth: Vercel Cron sends `Authorization: Bearer <CRON_SECRET>`.
 // A missing secret, or a request without that bearer token, is 401.

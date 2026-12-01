@@ -13,6 +13,8 @@ import {
 } from "@/lib/data/queries";
 import { transformShow } from "@/lib/data/show-transform";
 import { podscanPodcastToShow } from "@/lib/discovery/format-discovered-show";
+import { persistPayloadForShow } from "@/lib/discovery/podscan-persist";
+import { isPodscanPayloadShow } from "@/lib/podscan/live";
 import type { PodscanPodcast as DiscoveryPodcast } from "@/lib/enrichment/podscan";
 import { isBrandSide } from "@/lib/nav/items";
 import { getPodscanClientSafe } from "@/lib/podscan/client";
@@ -185,17 +187,21 @@ export async function searchShowsByName(
 }
 
 export function toSearchedScoredShowRecord(show: Show): ScoredShowRecord {
-  const audience = finiteNumber(show.audience_size);
+  const measured = finiteNumber(show.audience_size);
   const onboarded = hasOnboardedRateCard(show);
+  const podscanCopy = isPodscanPayloadShow(show);
+  // Podscan audience is not stored on the plan. CPM math still sees the
+  // live number for this request so the band does not change.
+  const audience = podscanCopy ? 0 : measured;
   return {
     podcastId: show.id,
     name: show.name,
     description: "",
-    imageUrl: nonEmpty(show.image_url) ?? null,
+    imageUrl: podscanCopy ? null : (nonEmpty(show.image_url) ?? null),
     websiteUrl: null,
-    rssUrl: null,
-    categories: stringList(show.categories).slice(0, 5),
-    publisherName: nonEmpty(show.network) ?? null,
+    rssUrl: show.rss_url && !podscanCopy ? show.rss_url : null,
+    categories: podscanCopy ? [] : stringList(show.categories).slice(0, 5),
+    publisherName: podscanCopy ? null : (nonEmpty(show.network) ?? null),
     language: null,
     episodeCount: 0,
     lastPostedAt: null,
@@ -208,9 +214,9 @@ export function toSearchedScoredShowRecord(show: Show): ScoredShowRecord {
       sponsorRetention: null,
       reach: 0,
     },
-    estimatedCpm: baseCpm(show, audience),
+    estimatedCpm: baseCpm(show, measured),
     demographics: null,
-    sponsorCount: 0,
+    sponsorCount: podscanCopy ? 0 : (show.current_sponsors?.length ?? 0),
     adEngagementRate: null,
     brandSafety: null,
     source: "search",
@@ -364,34 +370,8 @@ async function findDiscoverableShow(filter: {
 
 async function persistPodscanShow(podcast: PodscanPodcast): Promise<Show | null> {
   const draft = podscanPodcastToShow(toDiscoveryPodcast(podcast));
-  const saved = await createShow({
-    name: draft.name,
-    platform: draft.platform,
-    description: draft.description,
-    image_url: draft.image_url,
-    categories: draft.categories ?? [],
-    audience_interests: draft.audience_interests ?? [],
-    tags: draft.tags ?? [],
-    network: draft.network,
-    contact: draft.contact,
-    audience_size: draft.audience_size,
-    demographics: draft.demographics,
-    audience_purchase_power: draft.audience_purchase_power,
-    rate_card: draft.rate_card,
-    price_type: draft.price_type,
-    ad_formats: draft.ad_formats,
-    current_sponsors: draft.current_sponsors ?? [],
-    podscan_id: draft.podscan_id,
-    apple_id: draft.apple_id,
-    spotify_id: draft.spotify_id,
-    youtube_channel_id: draft.youtube_channel_id,
-    rss_url: draft.rss_url,
-    surfaces: draft.surfaces,
-    medium_priors: draft.medium_priors,
-    data_sources: ["direct_search"],
-    is_claimed: false,
-    is_verified: false,
-  });
+  draft.data_sources = ["direct_search"];
+  const saved = await createShow(persistPayloadForShow(draft));
   return saved;
 }
 

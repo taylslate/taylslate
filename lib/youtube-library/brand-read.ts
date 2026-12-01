@@ -4,9 +4,10 @@
 // text or a row.
 
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { fetchLiveChannelStats, type LiveChannelStats } from "@/lib/youtube/live";
+import { OWN_SIGNAL_DISCLOSURE } from "@/lib/youtube/policy";
 import { libraryRowIsMadeForKids } from "./kids";
-import { channelPassesLibraryFloors } from "./read";
-import { isMissingLibraryTable, isMissingMadeForKidsColumn, statsFreshCutoff } from "./store";
+import { isMissingLibraryTable, isMissingMadeForKidsColumn } from "./store";
 
 export const LIBRARY_CREATOR_LIMIT = 20;
 export const LIBRARY_CREATOR_FETCH = 60;
@@ -38,9 +39,13 @@ export interface LibraryCreator {
   country: string | null;
   subscriberCount: number | null;
   videoCount: number | null;
+  /** channels.list statistics.viewCount, unmodified. Optional so older callers still typecheck. */
+  viewCount?: number | null;
+  /** The Data API does not return an average. Brand reads leave this null. */
   averageViews: number | null;
   averageViewsLabel: "recent" | "average";
   nicheTags: string[];
+  ownSignalDisclosure?: string;
   youtubeUrl: string;
 }
 
@@ -71,15 +76,6 @@ type DbError = { message?: string; code?: string } | null;
 
 function failRead(): never {
   throw new Error("Could not read library creators.");
-}
-
-function asNumber(value: unknown): number | null {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "string" && value.trim() !== "") {
-    const parsed = Number(value);
-    if (Number.isFinite(parsed)) return parsed;
-  }
-  return null;
 }
 
 function asText(value: unknown): string | null {
@@ -149,37 +145,45 @@ function excludedAsKids(row: LibraryRow): boolean {
   });
 }
 
-function passesFloors(row: LibraryRow): boolean {
-  const channelId = typeof row.channel_id === "string" ? row.channel_id : "";
-  if (!CHANNEL_ID.test(channelId)) return false;
-  return channelPassesLibraryFloors({
-    video_count: asNumber(row.video_count),
-    total_view_count: asNumber(row.total_view_count),
-    avg_recent_views: asNumber(row.avg_recent_views),
-    avg_views_method: typeof row.avg_views_method === "string" ? row.avg_views_method : null,
-  });
+function hasChannelId(row: LibraryRow): boolean {
+  return typeof row.channel_id === "string" && CHANNEL_ID.test(row.channel_id);
 }
 
-function toCreator(row: LibraryRow): LibraryCreator {
+function toCreator(row: LibraryRow, live: LiveChannelStats | undefined): LibraryCreator {
   const channelId = String(row.channel_id);
   return {
     channelId,
     title: asText(row.title) ?? "",
     thumbnailUrl: asHttpUrl(row.thumbnail_url),
     country: asText(row.country),
-    subscriberCount: asNumber(row.subscriber_count),
-    videoCount: asNumber(row.video_count),
-    averageViews: asNumber(row.avg_recent_views),
-    averageViewsLabel: row.avg_views_method === "recent" ? "recent" : "average",
+    subscriberCount: live?.subscriberCount ?? null,
+    videoCount: live?.videoCount ?? null,
+    viewCount: live?.viewCount ?? null,
+    averageViews: null,
+    averageViewsLabel: "average",
     nicheTags: asTags(row.niche_tags),
+    ownSignalDisclosure: OWN_SIGNAL_DISCLOSURE,
     youtubeUrl: `https://www.youtube.com/channel/${channelId}`,
   };
 }
 
-function toProfile(row: LibraryRow): LibraryCreatorProfile {
+type LiveLoader = (ids: string[]) => Promise<Map<string, LiveChannelStats>>;
+
+async function loadLive(ids: string[], liveStats?: LiveLoader): Promise<Map<string, LiveChannelStats>> {
+  if (ids.length === 0) return new Map();
+  try {
+    if (liveStats) return await liveStats(ids);
+    const result = await fetchLiveChannelStats(ids);
+    return result.stats;
+  } catch {
+    return new Map();
+  }
+}
+
+function toProfile(row: LibraryRow, live: LiveChannelStats | undefined): LibraryCreatorProfile {
   const description = typeof row.description === "string" ? row.description : "";
   return {
-    ...toCreator(row),
+    ...toCreator(row, live),
     description: cutText(description, DESCRIPTION_MAX),
   };
 }
@@ -241,50 +245,52 @@ export async function searchLibraryCreators(input: {
   query: string;
   limit?: number;
   now?: Date;
+  liveStats?: LiveLoader;
 }): Promise<LibraryCreator[]> {
   const limit = clampLimit(input.limit);
   if (limit < 1) return [];
   const escaped = escapeLibrarySearch(input.query ?? "");
   if (!escaped) return [];
 
-  const cutoff = statsFreshCutoff(input.now ?? new Date());
   const loaded = await loadBrandRows(async (columns, filterKids) => {
     const query = startBrandQuery(columns, filterKids)
       .eq("passed_market_filter", true)
       .is("brand_flag", null)
       .is("show_id", null)
-      .gte("stats_refreshed_at", cutoff)
       .ilike("title", `%${escaped}%`)
-      .order("avg_recent_views", { ascending: false, nullsFirst: false })
+      .order("title", { ascending: true })
       .limit(LIBRARY_CREATOR_FETCH);
     return query;
   });
   if (loaded === "missing") return [];
-  const rows = ((loaded ?? []) as LibraryRow[]).filter((row) => passesFloors(row) && !excludedAsKids(row));
+  const rows = ((loaded ?? []) as LibraryRow[]).filter((row) => hasChannelId(row) && !excludedAsKids(row));
   const open = await excludeLinked(rows);
-  return open.slice(0, limit).map(toCreator);
+  const page = open.slice(0, limit);
+  const live = await loadLive(page.map((row) => String(row.channel_id)), input.liveStats);
+  return page.map((row) => toCreator(row, live.get(String(row.channel_id))));
 }
 
 export async function getLibraryCreator(
   channelId: string,
-  now: Date = new Date()
+  now: Date = new Date(),
+  liveStats?: LiveLoader
 ): Promise<LibraryCreatorProfile | null> {
+  void now;
   if (!CHANNEL_ID.test(channelId)) return null;
 
-  const cutoff = statsFreshCutoff(now);
   const loaded = await loadBrandRows(async (columns, filterKids) => {
     const query = startBrandQuery(columns, filterKids)
       .eq("channel_id", channelId)
       .eq("passed_market_filter", true)
       .is("brand_flag", null)
-      .is("show_id", null)
-      .gte("stats_refreshed_at", cutoff);
+      .is("show_id", null);
     return query.maybeSingle();
   });
   if (loaded === "missing") return null;
   const row = loaded as LibraryRow | null;
-  if (!row || !passesFloors(row) || excludedAsKids(row)) return null;
+  if (!row || !hasChannelId(row) || excludedAsKids(row)) return null;
   const open = await excludeLinked([row]);
   if (open.length === 0) return null;
-  return toProfile(open[0]);
+  const live = await loadLive([channelId], liveStats);
+  return toProfile(open[0], live.get(channelId));
 }

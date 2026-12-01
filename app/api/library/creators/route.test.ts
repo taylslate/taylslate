@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { OWN_SIGNAL_DISCLOSURE } from "@/lib/youtube/policy";
 import { NextRequest, NextResponse } from "next/server";
 
 const CREATOR_KEYS = [
@@ -11,6 +12,7 @@ const CREATOR_KEYS = [
   "averageViews",
   "averageViewsLabel",
   "nicheTags",
+  "ownSignalDisclosure",
   "youtubeUrl",
 ];
 
@@ -137,10 +139,12 @@ describe("GET /api/library/creators", () => {
       averageViews: 22000,
       averageViewsLabel: "recent",
       nicheTags: ["Health"],
+      ownSignalDisclosure: OWN_SIGNAL_DISCLOSURE,
       youtubeUrl: `https://www.youtube.com/channel/${CHANNEL}`,
     });
     expect(JSON.stringify(body)).not.toContain("hidden@creator.test");
-    expect(JSON.stringify(body)).not.toContain("description");
+    expect(JSON.stringify(body)).not.toContain("\"description\"");
+    expect(JSON.stringify(body)).not.toContain("This stays off the search response.");
     expect(mocks.enforceRules).toHaveBeenCalledWith({
       failureMode: "closed",
       rules: [

@@ -101,7 +101,7 @@ export default function WelcomeForm({ initialValue }: { initialValue: string }) 
       continueDisabled={!valid || submitting}
     >
       <div className="mb-6 space-y-4 rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] p-6">
-        <Bullet num={1} title="Drop in your RSS or Apple Podcasts link" body="We'll pull your show details automatically." />
+        <Bullet num={1} title="Drop in your RSS or Apple Podcasts link" body="You confirm the show name, categories, and audience yourself." />
         <Bullet num={2} title="Confirm what we found" body="Show name, image, categories, audience — edit anything that's off." />
         <Bullet num={3} title="A few quick questions" body="How often you publish, what ad formats you offer, and what you want to avoid." />
         <Bullet num={4} title="Ready for deals" body="Your profile goes live. Brands can match with you and we generate IOs and invoices automatically." />
@@ -120,7 +120,7 @@ export default function WelcomeForm({ initialValue }: { initialValue: string }) 
         className="w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-3 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:outline-none disabled:opacity-60"
       />
       <p className="mt-2 text-xs text-[var(--ts-ink-muted-on-paper)]">
-        We&apos;ll pull your show details, episode count, and audience data automatically.
+        You add the show name, categories, and audience on the next steps.
       </p>
       {error && (
         <p className="mt-2 text-xs text-[var(--ts-accent-text)]">{error}</p>

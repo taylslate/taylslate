@@ -1,5 +1,15 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { derivePostDates, generateIoPdfFromDeal, type IoLineItemDraft } from "./io-generator";
+import { clearLivePodscanCache } from "@/lib/podscan/live";
+
+const { podscanGet, podscanOn } = vi.hoisted(() => ({
+  podscanGet: vi.fn(),
+  podscanOn: { on: false },
+}));
+
+vi.mock("@/lib/podscan/client", () => ({
+  getPodscanClientSafe: () => (podscanOn.on ? { get: podscanGet } : null),
+}));
 import type { IoPdfSaved } from "./io-terms";
 import { formatDateOnly } from "@/lib/format/date-only";
 import { SIGNATURE_ANCHORS } from "@/lib/docusign/anchors";
@@ -76,26 +86,26 @@ const baseOutreach: Outreach = {
 };
 
 describe("derivePostDates", () => {
-  it("emits the requested number of dates", () => {
+  it("emits the requested number of dates", async () => {
     const dates = derivePostDates("2026-05-01", "2026-05-31", 4, "weekly");
     expect(dates).toHaveLength(4);
   });
 
-  it("uses cadence spacing when it fits", () => {
+  it("uses cadence spacing when it fits", async () => {
     const dates = derivePostDates("2026-05-01", "2026-06-30", 4, "weekly");
     const days = (a: string, b: string) =>
       Math.round((new Date(b).getTime() - new Date(a).getTime()) / 86_400_000);
     expect(days(dates[0], dates[1])).toBe(7);
   });
 
-  it("compresses when cadence × episodes overflows the flight", () => {
+  it("compresses when cadence × episodes overflows the flight", async () => {
     const dates = derivePostDates("2026-05-01", "2026-05-15", 5, "weekly");
     const last = new Date(dates[dates.length - 1]).getTime();
     const end = new Date("2026-05-15").getTime();
     expect(last).toBeLessThanOrEqual(end);
   });
 
-  it("returns empty array for invalid inputs", () => {
+  it("returns empty array for invalid inputs", async () => {
     expect(derivePostDates("nope", "2026-01-01", 1, "weekly")).toEqual([]);
     expect(derivePostDates("2026-01-01", "2026-01-10", 0, "weekly")).toEqual([]);
   });
@@ -111,7 +121,7 @@ describe("derivePostDates", () => {
     ]);
   });
 
-  it("uses 3-day spacing for the multiple_weekly cadence", () => {
+  it("uses 3-day spacing for the multiple_weekly cadence", async () => {
     expect(derivePostDates("2026-05-01", "2026-05-31", 4, "multiple_weekly")).toEqual([
       "2026-05-01",
       "2026-05-04",
@@ -122,8 +132,8 @@ describe("derivePostDates", () => {
 });
 
 describe("generateIoPdfFromDeal", () => {
-  it("returns a non-trivial PDF buffer with computed totals", () => {
-    const out = generateIoPdfFromDeal({
+  it("returns a non-trivial PDF buffer with computed totals", async () => {
+    const out = await generateIoPdfFromDeal({
       deal: baseDeal,
       brandProfile: baseBrand,
       showProfile: baseShow,
@@ -140,8 +150,8 @@ describe("generateIoPdfFromDeal", () => {
     expect(out.postDates.length).toBe(4);
   });
 
-  it("uses a deterministic IO number derived from the deal id", () => {
-    const a = generateIoPdfFromDeal({
+  it("uses a deterministic IO number derived from the deal id", async () => {
+    const a = await generateIoPdfFromDeal({
       deal: baseDeal,
       brandProfile: baseBrand,
       showProfile: baseShow,
@@ -149,7 +159,7 @@ describe("generateIoPdfFromDeal", () => {
       brandSigningEmail: "x",
       showSigningEmail: "y",
     });
-    const b = generateIoPdfFromDeal({
+    const b = await generateIoPdfFromDeal({
       deal: baseDeal,
       brandProfile: baseBrand,
       showProfile: baseShow,
@@ -160,8 +170,30 @@ describe("generateIoPdfFromDeal", () => {
     expect(a.ioNumber).toBe(b.ioNumber);
   });
 
-  it("falls back when audience size is missing", () => {
-    const out = generateIoPdfFromDeal({
+  it("prices a Podscan show from the live audience when the profile stores 0", async () => {
+    clearLivePodscanCache();
+    podscanOn.on = true;
+    podscanGet.mockImplementation(async (path: string) => {
+      if (path.includes("/demographics") || path.includes("/analysis")) return null;
+      return { podcast_id: "pd_night", reach: { audience_size: 40000 } };
+    });
+    const out = await generateIoPdfFromDeal({
+      deal: baseDeal,
+      brandProfile: baseBrand,
+      showProfile: { ...baseShow, audience_size: 0, podscan_id: "pd_night" },
+      outreach: baseOutreach,
+      brandSigningEmail: "x",
+      showSigningEmail: "y",
+    });
+    podscanOn.on = false;
+    clearLivePodscanCache();
+    expect(out.lineItems[0].guaranteed_downloads).toBe(40000);
+    expect(out.lineItems[0].gross_rate).toBeGreaterThan(0);
+    expect(out.totalDownloads).toBeGreaterThan(0);
+  });
+
+  it("falls back when audience size is missing", async () => {
+    const out = await generateIoPdfFromDeal({
       deal: baseDeal,
       brandProfile: baseBrand,
       showProfile: { ...baseShow, audience_size: null as never },
@@ -181,8 +213,8 @@ describe("generateIoPdfFromDeal", () => {
 describe("IO PDF date-only rendering (matches pitch/deal/email)", () => {
   // jsPDF is created without compression, so drawn text lands in the content
   // stream as readable bytes we can search.
-  const pdfText = () => {
-    const out = generateIoPdfFromDeal({
+  const pdfText = async () => {
+    const out = await generateIoPdfFromDeal({
       deal: baseDeal, // flight 2026-05-01 → 2026-05-31, weekly, 4 eps
       brandProfile: baseBrand,
       showProfile: baseShow,
@@ -193,8 +225,8 @@ describe("IO PDF date-only rendering (matches pitch/deal/email)", () => {
     return { text: out.pdfBuffer.toString("latin1"), postDates: out.postDates };
   };
 
-  it("renders flight dates in UTC (day-correct), independent of the runner timezone", () => {
-    const { text } = pdfText();
+  it("renders flight dates in UTC (day-correct), independent of the runner timezone", async () => {
+    const { text } = await pdfText();
     // formatDateOnly is UTC-pinned, so these strings are stable everywhere.
     expect(formatDateOnly("2026-05-01")).toBe("May 1, 2026");
     expect(formatDateOnly("2026-05-31")).toBe("May 31, 2026");
@@ -204,8 +236,8 @@ describe("IO PDF date-only rendering (matches pitch/deal/email)", () => {
     expect(text).not.toContain("Apr 30, 2026");
   });
 
-  it("renders each line-item post date through the same UTC helper", () => {
-    const { text, postDates } = pdfText();
+  it("renders each line-item post date through the same UTC helper", async () => {
+    const { text, postDates } = await pdfText();
     expect(postDates.length).toBe(4);
     for (const iso of postDates) {
       expect(text).toContain(formatDateOnly(iso));
@@ -244,8 +276,8 @@ describe("io-generator date-formatter split", () => {
 // failure is invisible without this test. Same source of truth as envelope.ts:
 // lib/docusign/anchors.ts.
 describe("io-generator renders DocuSign signature anchors", () => {
-  it("embeds all SIGNATURE_ANCHORS strings (SignHere + DateSigned) in the PDF content stream", () => {
-    const out = generateIoPdfFromDeal({
+  it("embeds all SIGNATURE_ANCHORS strings (SignHere + DateSigned) in the PDF content stream", async () => {
+    const out = await generateIoPdfFromDeal({
       deal: baseDeal,
       brandProfile: baseBrand,
       showProfile: baseShow,
@@ -267,8 +299,8 @@ describe("io-generator renders DocuSign signature anchors", () => {
 // the DB rows, the PDF table, and the eventual chargeForEpisode amount must
 // all come from these exact values.
 describe("generateIoPdfFromDeal lineItems (persistence source of truth)", () => {
-  const render = (showOverrides: Partial<ShowProfile> = {}) =>
-    generateIoPdfFromDeal({
+  const render = async (showOverrides: Partial<ShowProfile> = {}) =>
+    await generateIoPdfFromDeal({
       deal: baseDeal,
       brandProfile: baseBrand,
       showProfile: { ...baseShow, ...showOverrides } as ShowProfile,
@@ -277,11 +309,11 @@ describe("generateIoPdfFromDeal lineItems (persistence source of truth)", () => 
       showSigningEmail: "y",
     });
 
-  it("emits one draft per episode with cents-rounded economics the PDF also renders", () => {
+  it("emits one draft per episode with cents-rounded economics the PDF also renders", async () => {
     // 12,345 downloads × $28.50 CPM = $351.8325 → must round to $351.83 in
     // the drafts, and totals must derive from the ROUNDED items (DECIMAL(10,2)
     // would otherwise round on insert and drift from the PDF).
-    const out = render({ audience_size: 12_345 });
+    const out = await render({ audience_size: 12_345 });
     expect(out.lineItems).toHaveLength(4);
     for (const li of out.lineItems) {
       expect(li.gross_rate).toBe(351.83);
@@ -301,8 +333,8 @@ describe("generateIoPdfFromDeal lineItems (persistence source of truth)", () => 
     expect(text).toContain("platform fee on top");
   });
 
-  it("carries post dates, placement, and show name into every draft", () => {
-    const out = render();
+  it("carries post dates, placement, and show name into every draft", async () => {
+    const out = await render();
     expect(out.lineItems.map((li) => li.post_date)).toEqual(out.postDates);
     for (const li of out.lineItems) {
       expect(li.placement).toBe("mid-roll");
@@ -312,41 +344,41 @@ describe("generateIoPdfFromDeal lineItems (persistence source of truth)", () => 
     }
   });
 
-  it("maps platform to the io_line_items format CHECK ('both' → podcast)", () => {
-    expect(render({ platform: "podcast" }).lineItems[0].format).toBe("podcast");
-    expect(render({ platform: "youtube" }).lineItems[0].format).toBe("youtube");
-    expect(render({ platform: "both" as never }).lineItems[0].format).toBe("podcast");
-    expect(render({ platform: null as never }).lineItems[0].format).toBe("podcast");
+  it("maps platform to the io_line_items format CHECK ('both' → podcast)", async () => {
+    expect((await render({ platform: "podcast" })).lineItems[0].format).toBe("podcast");
+    expect((await render({ platform: "youtube" })).lineItems[0].format).toBe("youtube");
+    expect((await render({ platform: "both" as never })).lineItems[0].format).toBe("podcast");
+    expect((await render({ platform: null as never })).lineItems[0].format).toBe("podcast");
   });
 
-  it("derives reader flags from ad_read_types (row matches the printed details line)", () => {
-    const personal = render(); // baseShow: ["personal_experience"]
+  it("derives reader flags from ad_read_types (row matches the printed details line)", async () => {
+    const personal = await render(); // baseShow: ["personal_experience"]
     expect(personal.lineItems[0].is_personal_experience).toBe(true);
     expect(personal.lineItems[0].is_scripted).toBe(false);
     expect(personal.lineItems[0].reader_type).toBe("host_read");
 
-    const scripted = render({ ad_read_types: ["scripted"] });
+    const scripted = await render({ ad_read_types: ["scripted"] });
     expect(scripted.lineItems[0].is_scripted).toBe(true);
     expect(scripted.lineItems[0].is_personal_experience).toBe(false);
 
-    const none = render({ ad_read_types: undefined as never });
+    const none = await render({ ad_read_types: undefined as never });
     expect(none.lineItems[0].is_scripted).toBe(false);
     expect(none.lineItems[0].is_personal_experience).toBe(false);
   });
 
-  it("zero audience produces $0 drafts (persistence layer must reject these)", () => {
-    const out = render({ audience_size: null as never });
+  it("zero audience produces $0 drafts (persistence layer must reject these)", async () => {
+    const out = await render({ audience_size: null as never });
     expect(out.lineItems).toHaveLength(4);
     expect(out.lineItems[0].gross_rate).toBe(0);
     expect(out.totalGross).toBe(0);
   });
 });
 
-function dealPdf(
+async function dealPdf(
   saved?: IoPdfSaved,
   opts?: { showContactVisible?: boolean; brandContactVisible?: boolean }
-): string {
-  return generateIoPdfFromDeal({
+): Promise<string> {
+  const rendered = await generateIoPdfFromDeal({
     deal: baseDeal,
     brandProfile: baseBrand,
     showProfile: baseShow,
@@ -355,7 +387,8 @@ function dealPdf(
     showSigningEmail: "y",
     saved,
     ...opts,
-  }).pdfBuffer.toString("latin1");
+  });
+  return rendered.pdfBuffer.toString("latin1");
 }
 
 function savedLine(overrides: Partial<IoLineItemDraft> = {}): IoLineItemDraft {
@@ -381,8 +414,8 @@ function savedLine(overrides: Partial<IoLineItemDraft> = {}): IoLineItemDraft {
 }
 
 describe("negotiated IO terms on the DocuSign PDF", () => {
-  it("renders an unedited IO the way it does today, in calendar days", () => {
-    const text = dealPdf();
+  it("renders an unedited IO the way it does today, in calendar days", async () => {
+    const text = await dealPdf();
     expect(text).toContain("Pay-as-delivers via Taylslate");
     expect(text).toContain("platform fee on top");
     expect(text).toContain("billing@taylslate.com");
@@ -400,8 +433,8 @@ describe("negotiated IO terms on the DocuSign PDF", () => {
     expect(text).toContain(SIGNATURE_ANCHORS.publisher);
   });
 
-  it("prints the free-text payment term and drops Taylslate fee wording when off-platform", () => {
-    const text = dealPdf({
+  it("prints the free-text payment term and drops Taylslate fee wording when off-platform", async () => {
+    const text = await dealPdf({
       payment_off_platform: true,
       payment_terms: "Net 30 via ACH",
     });
@@ -413,8 +446,8 @@ describe("negotiated IO terms on the DocuSign PDF", () => {
     expect(text.split("Sent through Taylslate").join("")).not.toContain("Taylslate");
   });
 
-  it("prices a flat line per spot and leaves CPM and downloads blank", () => {
-    const out = generateIoPdfFromDeal({
+  it("prices a flat line per spot and leaves CPM and downloads blank", async () => {
+    const out = await generateIoPdfFromDeal({
       deal: baseDeal,
       brandProfile: baseBrand,
       showProfile: baseShow,
@@ -443,9 +476,9 @@ describe("negotiated IO terms on the DocuSign PDF", () => {
     expect(out.totalDownloads).toBe(0);
   });
 
-  it("prints a creator surface add-on on the PDF DocuSign attaches", () => {
+  it("prints a creator surface add-on on the PDF DocuSign attaches", async () => {
     const surfaceId = "11111111-1111-4111-8111-111111111111";
-    const out = generateIoPdfFromDeal({
+    const out = await generateIoPdfFromDeal({
       deal: baseDeal,
       brandProfile: baseBrand,
       showProfile: baseShow,
@@ -478,8 +511,8 @@ describe("negotiated IO terms on the DocuSign PDF", () => {
     expect(attached).toContain(SIGNATURE_ANCHORS.publisher);
   });
 
-  it("uses each line's placement and format", () => {
-    const text = dealPdf({
+  it("uses each line's placement and format", async () => {
+    const text = await dealPdf({
       lineItems: [
         savedLine({ placement: "pre-roll", spot_format: "Host-read" }),
         savedLine({
@@ -496,8 +529,8 @@ describe("negotiated IO terms on the DocuSign PDF", () => {
     expect(text).not.toContain("Mid-roll");
   });
 
-  it("names the agency of record, states who pays, and keeps both signature anchors", () => {
-    const text = dealPdf({
+  it("names the agency of record, states who pays, and keeps both signature anchors", async () => {
+    const text = await dealPdf({
       agency_name: "Left Field",
       agency_contact_name: "Alex Rivera",
       agency_contact_email: "alex@leftfield.example",
@@ -514,18 +547,18 @@ describe("negotiated IO terms on the DocuSign PDF", () => {
     expect(text).toContain(SIGNATURE_ANCHORS.publisherDate);
   });
 
-  it("leaves a switched-off term out and keeps the others", () => {
-    const rofrOff = dealPdf({ rofr_enabled: false });
+  it("leaves a switched-off term out and keeps the others", async () => {
+    const rofrOff = await dealPdf({ rofr_enabled: false });
     expect(rofrOff).not.toContain("right of first refusal");
     expect(rofrOff).toContain("tracking window");
     expect(rofrOff).toContain("Make-Good:");
 
-    const trackingOff = dealPdf({ download_tracking_enabled: false });
+    const trackingOff = await dealPdf({ download_tracking_enabled: false });
     expect(trackingOff).not.toContain("tracking window");
     expect(trackingOff).toContain("right of first refusal");
     expect(trackingOff).toContain("Make-Good:");
 
-    const makeGoodOff = dealPdf({ make_good_enabled: false });
+    const makeGoodOff = await dealPdf({ make_good_enabled: false });
     expect(makeGoodOff).not.toContain("Make-Good:");
     expect(makeGoodOff).toContain("tracking window");
     expect(makeGoodOff).toContain("right of first refusal");
@@ -537,8 +570,8 @@ describe("IO contact masking on the Wave 12 PDF", () => {
   const showCopy = "ads@daily.fm";
   const showBill = "money@daily.fm";
 
-  function render(opts?: { showContactVisible?: boolean; brandContactVisible?: boolean }) {
-    return generateIoPdfFromDeal({
+  async function render(opts?: { showContactVisible?: boolean; brandContactVisible?: boolean }) {
+    const rendered = await generateIoPdfFromDeal({
       deal: baseDeal,
       brandProfile: baseBrand,
       showProfile: baseShow,
@@ -552,11 +585,12 @@ describe("IO contact masking on the Wave 12 PDF", () => {
         payer: "brand",
       },
       ...opts,
-    }).pdfBuffer.toString("latin1");
+    });
+    return rendered.pdfBuffer.toString("latin1");
   }
 
-  it("masks both sides by default and keeps the anchors", () => {
-    const text = render();
+  it("masks both sides by default and keeps the anchors", async () => {
+    const text = await render();
     expect(text).toContain("Sent through Taylslate");
     expect(text).not.toContain(brandEmail);
     expect(text).not.toContain(showCopy);
@@ -572,8 +606,8 @@ describe("IO contact masking on the Wave 12 PDF", () => {
     expect(text).toContain("INSERTION ORDER");
   });
 
-  it("reveals only the show when that option is set", () => {
-    const text = render({ showContactVisible: true });
+  it("reveals only the show when that option is set", async () => {
+    const text = await render({ showContactVisible: true });
     expect(text).toContain(showCopy);
     expect(text).toContain(showBill);
     expect(text).not.toContain(brandEmail);
@@ -581,8 +615,8 @@ describe("IO contact masking on the Wave 12 PDF", () => {
     expect(text).toContain("Sent through Taylslate");
   });
 
-  it("reveals only the brand when that option is set", () => {
-    const text = render({ brandContactVisible: true });
+  it("reveals only the brand when that option is set", async () => {
+    const text = await render({ brandContactVisible: true });
     expect(text).toContain(brandEmail);
     expect(text).toContain("Alex Rivera, alex@leftfield.example");
     expect(text).not.toContain(showCopy);

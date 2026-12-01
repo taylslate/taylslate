@@ -62,6 +62,16 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 import { POST } from "./route";
+import { clearLivePodscanCache } from "@/lib/podscan/live";
+
+const { podscanGet, podscanOn } = vi.hoisted(() => ({
+  podscanGet: vi.fn(),
+  podscanOn: { on: false },
+}));
+
+vi.mock("@/lib/podscan/client", () => ({
+  getPodscanClientSafe: () => (podscanOn.on ? { get: podscanGet } : null),
+}));
 
 function campaign(brief: unknown) {
   return {
@@ -122,6 +132,8 @@ beforeEach(() => {
   getNextIONumber.mockResolvedValue("IO-2026-0009");
   createIO.mockResolvedValue({ id: "io-1" });
   fetchSurfaceAttachment.mockResolvedValue({ ok: true, surfaces: [], shows: [] });
+  podscanOn.on = false;
+  clearLivePodscanCache();
 });
 
 afterEach(() => {
@@ -153,6 +165,41 @@ describe("POST /api/campaigns/plan/generate-ios", () => {
       "2026-09-15",
     ]);
     expect(updateDeal).not.toHaveBeenCalled();
+  });
+
+  it("prices a Podscan show from the live audience when scored audienceSize is 0", async () => {
+    podscanOn.on = true;
+    podscanGet.mockImplementation(async (path: string) => {
+      if (String(path).includes("/demographics") || String(path).includes("/analysis")) return null;
+      return { podcast_id: "pd_night", reach: { audience_size: 40000 } };
+    });
+    getShowBySlug.mockResolvedValue({
+      id: "show-1",
+      name: "Daily Briefing",
+      platform: "podcast",
+      audience_size: 0,
+      podscan_id: "pd_night",
+      is_claimed: false,
+      data_sources: ["discovery"],
+      contact: { name: "Host", email: "" },
+    });
+    const row = campaign({
+      version: 2,
+      flight: { mode: "dates", start_date: "2026-09-01", end_date: "2026-10-15" },
+    });
+    row.scored_shows[0].audienceSize = 0;
+    row.scored_shows[0].estimatedCpm = 25;
+    getCampaignById.mockResolvedValue(row);
+
+    const res = await POST(post() as never);
+    expect(res.status).toBe(200);
+    const deal = createDeal.mock.calls[0][0];
+    expect(deal.guaranteed_downloads).toBe(40000);
+    expect(deal.net_per_episode).toBe(1000);
+    const [, lineItems] = createIO.mock.calls[0];
+    expect(lineItems[0].guaranteed_downloads).toBe(40000);
+    expect(lineItems[0].gross_rate).toBe(1000);
+    expect(createIO.mock.calls[0][0].total_downloads).toBe(120000);
   });
 
   it("falls back to today+30 and a cadence-derived end when the campaign has no start", async () => {

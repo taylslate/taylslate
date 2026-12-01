@@ -16,6 +16,8 @@ import {
 } from "@/lib/enrichment/youtube";
 import { passesYouTubeMarketFilter, youtubeBrandMatch } from "@/lib/discovery/discover-shows";
 import { redactSecretParams } from "@/lib/discovery/redact-secrets";
+import { loadActiveAuthorizedChannelIds } from "@/lib/youtube/authorized";
+import { bulkDiscoveryEnabled } from "@/lib/youtube/policy";
 import { categoryQueueValues } from "./categories";
 import { encodeNextPageToken, decodeLibrarySearchPage } from "./page-token";
 import { openLibraryQuota, quotaLogLine, type QuotaSpend } from "./quota";
@@ -93,7 +95,7 @@ export interface LibraryYoutubeApi {
 
 export interface YoutubePullReport {
   skipped: boolean;
-  reason?: "missing_table" | "no_api_key";
+  reason?: "missing_table" | "no_api_key" | "bulk_disabled";
   seeded: number;
   units: number;
   upserted: number;
@@ -428,6 +430,8 @@ async function processChunk(input: {
   log: (line: string) => void;
   deadlineMs: number;
   unitsLimit?: "budget" | "cap";
+  /** Active OAuth channel ids. Absent means none of this chunk is authorized. */
+  authorizedIds?: ReadonlySet<string>;
 }): Promise<{ upserted: number; units: number; stopped: "budget" | "cap" | null }> {
   const unitsLimit = input.unitsLimit ?? "budget";
   if (input.found.length === 0) return { upserted: 0, units: 0, stopped: null };
@@ -436,7 +440,10 @@ async function processChunk(input: {
   const existingRows = await input.store.getChannels(ids);
   const existingById = new Map(existingRows.map((row) => [row.channel_id, row]));
   const nowMs = input.clock();
-  const needsStats = input.found.filter((details) => !statsAreFresh(existingById.get(details.channelId), nowMs));
+  const authorized = input.authorizedIds ?? new Set<string>();
+  const needsStats = input.found.filter(
+    (details) => authorized.has(details.channelId) && !statsAreFresh(existingById.get(details.channelId), nowMs)
+  );
   const canStats = typeof input.api.recentUploadsBatch === "function";
   const worst = canStats ? uploadsBatchWorstCaseUnits(needsStats.length) : 0;
   if (worst > 0 && input.unitsLeft < worst) {
@@ -495,6 +502,7 @@ async function processChunk(input: {
       brandFlag: youtubeBrandMatch(details),
       source: input.source,
       sourceQuery: input.sourceQuery,
+      authorized: authorized.has(details.channelId),
       now: input.now,
     };
     const stats = statsById.get(details.channelId);
@@ -546,6 +554,8 @@ export async function runPullQueue(input: {
   refill?: boolean;
   /** Save next page tokens. Set only when migration 076 is present. */
   yt2?: boolean;
+  /** Active OAuth channel ids. When omitted, the connections table is read. */
+  authorizedIds?: ReadonlySet<string>;
 }): Promise<YoutubePullReport> {
   const budget = input.budget ?? YOUTUBE_LIBRARY_PULL_BUDGET;
   const clock = input.clock ?? Date.now;
@@ -568,6 +578,17 @@ export async function runPullQueue(input: {
   let refilled = 0;
   let stopped: YoutubePullReport["stopped"] = null;
   const left = () => budget - units;
+
+  async function authorizedFor(ids: string[]): Promise<Set<string>> {
+    if (input.authorizedIds) {
+      const picked = new Set<string>();
+      for (const id of ids) {
+        if (input.authorizedIds.has(id)) picked.add(id);
+      }
+      return picked;
+    }
+    return loadActiveAuthorizedChannelIds(ids);
+  }
 
   async function room(): Promise<{ unitsLeft: number; limit: "budget" | "cap" }> {
     const runLeft = left();
@@ -672,6 +693,7 @@ export async function runPullQueue(input: {
               found: group,
               source: "category",
               sourceQuery: item.value,
+              authorizedIds: await authorizedFor(group.map((details) => details.channelId)),
               now: recordNow,
               clock,
               unitsLeft: available.unitsLeft,
@@ -779,6 +801,7 @@ export async function runPullQueue(input: {
           found: group,
           source: "seed",
           sourceQuery: item.value,
+          authorizedIds: await authorizedFor(group.map((details) => details.channelId)),
           now: recordNow,
           clock,
           unitsLeft: available.unitsLeft,
@@ -837,7 +860,7 @@ export async function runPullQueue(input: {
 }
 
 function skippedReport(
-  reason: "missing_table" | "no_api_key",
+  reason: "missing_table" | "no_api_key" | "bulk_disabled",
   extra: { seeded?: number; pending?: number; elapsedMs: number }
 ): YoutubePullReport {
   return {
@@ -864,8 +887,12 @@ export async function runYoutubeLibraryPull(input?: {
   deadlineMs?: number;
   clock?: () => number;
 }): Promise<YoutubePullReport> {
-  const store = input?.store ?? getYoutubeLibraryStore();
   const log = input?.log ?? ((line: string) => console.log(line));
+  if (!bulkDiscoveryEnabled()) {
+    log("[youtube-library] pull skipped: bulk_disabled");
+    return skippedReport("bulk_disabled", { elapsedMs: 0 });
+  }
+  const store = input?.store ?? getYoutubeLibraryStore();
   const clock = input?.clock ?? Date.now;
   const startedMs = clock();
   const elapsed = () => Math.max(0, clock() - startedMs);

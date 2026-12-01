@@ -94,7 +94,7 @@ export async function GET(
     brand: ownsAsBrand,
     show: ownsAsShow,
   });
-  const rendered = generateIoPdfFromDeal({
+  const rendered = await generateIoPdfFromDeal({
     deal,
     brandProfile: bp as BrandProfile,
     showProfile: sp as ShowProfile,

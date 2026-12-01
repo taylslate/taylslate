@@ -282,6 +282,7 @@ describe("ShowSearchClient", () => {
     expect(screen.getByText("YouTube")).toBeInTheDocument();
     expect(screen.getByText(/22,000 recent views/)).toBeInTheDocument();
     expect(screen.getByText(/Health/)).toBeInTheDocument();
+    expect(screen.getByText(/not from YouTube/)).toBeInTheDocument();
     expect(screen.queryByText("Home")).not.toBeInTheDocument();
     expect(screen.queryByText("hidden@creator.test")).not.toBeInTheDocument();
     expect(screen.queryByText("host@show.test")).not.toBeInTheDocument();

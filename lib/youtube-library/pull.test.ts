@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setAuthorizedChannelOverride } from "@/lib/youtube/authorized";
 import { YouTubeClient, type YouTubeChannelDetails } from "@/lib/enrichment/youtube";
 import { createMemoryYoutubeStore, draftToRecord } from "./store";
 import { categoryQueueValues } from "./categories";
@@ -7,6 +8,7 @@ import {
   createLibraryYoutubeApi,
   mapLimit,
   runPullQueue,
+  runYoutubeLibraryPull,
   scrubYoutubeError,
   SEARCH_UNITS,
   seedQueueItems,
@@ -33,7 +35,12 @@ function details(channelId: string, overrides: Partial<YouTubeChannelDetails> = 
   };
 }
 
+beforeEach(() => {
+  setAuthorizedChannelOverride("all");
+});
+
 afterEach(() => {
+  setAuthorizedChannelOverride(null);
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
@@ -385,6 +392,7 @@ describe("time budget", () => {
         brandFlag: null,
         source: "seed",
         sourceQuery: "https://www.youtube.com/channel/fresh",
+        authorized: true,
         averageViews: 15000,
         viewsMethod: "recent",
         now: new Date(start - 23 * 60 * 60 * 1000).toISOString(),
@@ -399,6 +407,7 @@ describe("time budget", () => {
         brandFlag: null,
         source: "seed",
         sourceQuery: "old",
+        authorized: true,
         averageViews: 9000,
         viewsMethod: "recent",
         now: new Date(start - 25 * 60 * 60 * 1000).toISOString(),
@@ -862,5 +871,53 @@ describe("seed resolution", () => {
     expect(await store.enqueue(items)).toBe(categoryQueueValues().length + 1);
     expect(await store.enqueue(items)).toBe(0);
     expect(store.queue.filter((row) => row.kind === "seed_channel")).toHaveLength(1);
+  });
+});
+
+describe("unconnected pull", () => {
+  it("does not compute or store an average for a channel without OAuth", async () => {
+    setAuthorizedChannelOverride(null);
+    const store = createMemoryYoutubeStore();
+    await store.enqueue([{ kind: "category_query", value: "one" }]);
+    const recentUploadsBatch = vi.fn(async () => ({
+      results: [{ kind: "uploads" as const, averageViews: 12000 }],
+      playlistCalls: 1,
+      videoListCalls: 1,
+    }));
+    const report = await runPullQueue({
+      store,
+      api: {
+        search: async () => ["UCaaaaaaaaaaaaaaaaaaaaaa"],
+        list: async (ids: string[]) => ({
+          found: ids.map((id) => details(id)),
+          missing: [],
+        }),
+        seedLookupCost: () => 0,
+        lookupSeed: async () => ({ channelId: null, notFound: true }),
+        recentUploadsBatch,
+      },
+      budget: 8000,
+      seed: false,
+      log: () => {},
+    });
+    expect(report.upserted).toBe(1);
+    expect(recentUploadsBatch).not.toHaveBeenCalled();
+    const row = store.channels.get("UCaaaaaaaaaaaaaaaaaaaaaa");
+    expect(row?.subscriber_count).toBeNull();
+    expect(row?.video_count).toBeNull();
+    expect(row?.total_view_count).toBeNull();
+    expect(row?.avg_recent_views).toBeNull();
+    expect(row?.avg_views_method).toBeNull();
+    expect(row?.niche_tags).toEqual([]);
+    expect(row?.topic_categories).toEqual([]);
+    expect(row?.keywords).toEqual([]);
+    expect(row?.channel_id).toBe("UCaaaaaaaaaaaaaaaaaaaaaa");
+  });
+
+  it("leaves the daily bulk pull off unless YOUTUBE_BULK_DISCOVERY is set", async () => {
+    const report = await runYoutubeLibraryPull({ log: () => {} });
+    expect(report.skipped).toBe(true);
+    expect(report.reason).toBe("bulk_disabled");
+    expect(report.upserted).toBe(0);
   });
 });
