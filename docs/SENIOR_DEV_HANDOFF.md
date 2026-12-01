@@ -4307,3 +4307,71 @@ New tests cover a chunk that times out and splits, a 5xx split, a single id kept
 - The fallback reads `posted_at` on the latest sponsored episode. It does not repeat the 25-episode batch window. Those two answers can differ.
 - A dropped connection that is not a timeout and not a 5xx still stops the run.
 - This PR does not run the importer. The checkpoint on disk is unchanged until the same command is re-run.
+
+## OPEN-CATALOG1 (November 30, 2026)
+
+### What was built
+
+A local importer builds Taylslate's own show catalog from the Podcast Index public dump, each show's RSS feed, and targeted iTunes Lookup calls. Podscan is not an input. The default run prints filter counts and does not open the database. `--commit` writes only when `--confirm` equals the kept count.
+
+Filters, counted once in this order: flagged duplicate, dead, not English, fewer than 10 episodes, newest episode older than 90 days, no categories. Text is stripped of U+0000 and lone surrogates. Logs are counts and fixed refusal lines. A line containing `@` is dropped.
+
+RSS (`--rss`) fetches the show's own feed with concurrency 4, a 10 second timeout, and a refusal of private and loopback hosts. It stores the `itunes:owner` email, episodes per week over the last 90 days, and the last 20 episode titles and descriptions. Apple (`--apple`) looks up ids from the dump at about 20 requests per minute and stores only the returned `feedUrl`.
+
+`estimateAudienceRange` returns `{ low, high, confidence }` or null. It is not wired into the UI or pricing. Audience columns on the new table stay null because there is no terms-compliant review count.
+
+Migration `104_open_catalog.sql` is in the repo and is not applied. RLS is on. `service_role` has select, insert, update, and delete. `authenticated` and `anon` have none. No policy.
+
+Data from Podcast Index (podcastindex.org). No screen was changed.
+
+### Where
+
+- `lib/catalog/**`
+- `scripts/open-catalog/import.ts`
+- `package.json` script `open-catalog:import` only
+- `supabase/migrations/104_open_catalog.sql`
+- `.gitignore` line `/.open-catalog/`
+- `docs/OPEN_CATALOG.md`
+- `docs/jobs/OPEN-CATALOG1.md`
+
+`lib/stripe`, `lib/payouts`, `lib/billing`, `lib/airchecks`, `plans.ts`, `lib/discovery`, and the Podscan importer were not edited. No dependency was added. `node:sqlite` is the reader, and it is built into Node 22. No Vercel env change. The migration was not applied. The importer was not pointed at the live database.
+
+### How to run
+
+```
+npm run open-catalog:import -- --dump /path/to/podcastindex_feeds.db
+npm run open-catalog:import -- --dump /path/to/podcastindex_feeds.db --commit --confirm=<Kept count>
+```
+
+Apply 104 only after Chris names it, and before a commit. `--rss` and `--apple` are optional. Checkpoint files are in `.open-catalog/` (mode 0600).
+
+### Tests
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run`: 514 files, 4111 passed, 41 skipped.
+
+`npx eslint` on `lib/catalog` and `scripts/open-catalog/import.ts`: 0 errors.
+
+`npx next build` compiled successfully and generated 149 pages.
+
+A dry run of the public dump (archive member dated 2026-11-28) printed:
+
+```
+Scanned: 4773746
+Kept: 233210
+Dropped duplicate: 4803
+Dropped dead: 0
+Dropped not English: 2124867
+Dropped episode count under 10: 1538092
+Dropped newest episode older than 90 days: 870610
+Dropped no categories: 2164
+```
+
+### Known gaps
+
+- Migration 104 is not applied. A commit without it will fail at the database, and this lane did not run one.
+- `public.show_contacts` is Podscan-specific, so owner email is on `open_catalog.owner_email`.
+- Apple Lookup does not return a podcast rating count. Audience columns stay null.
+- The published dump had `dead = 0` on every row in this file. The dead filter is still applied.
+- `node:sqlite` prints an experimental warning. No package was added.
