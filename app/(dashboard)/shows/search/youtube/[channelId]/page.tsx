@@ -2,6 +2,7 @@ import { notFound, redirect } from "next/navigation";
 import { getAuthenticatedUser, getEffectiveRole } from "@/lib/data/queries";
 import { isBrandSide } from "@/lib/nav/items";
 import { getLibraryCreator } from "@/lib/youtube-library/brand-read";
+import { OWN_SIGNAL_DISCLOSURE } from "@/lib/youtube/policy";
 
 function countLine(value: number | null, singular: string, plural: string): string {
   if (value == null) return `${plural} not listed`;
@@ -74,6 +75,12 @@ export default async function LibraryCreatorPage({
       {creator.nicheTags.length > 0 ? (
         <p className="mt-4 text-sm text-[var(--ts-ink-muted-on-paper)]">
           {creator.nicheTags.join(", ")}
+        </p>
+      ) : null}
+
+      {creator.nicheTags.length > 0 ? (
+        <p className="mt-2 text-xs text-[var(--ts-ink-muted-on-paper)]">
+          {creator.ownSignalDisclosure?.trim() || OWN_SIGNAL_DISCLOSURE}
         </p>
       ) : null}
 

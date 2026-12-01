@@ -4,6 +4,7 @@
 // reads is marked checked. Email addresses are stored, not logged.
 
 import { YOUTUBE_CALL_TIMEOUT_MS } from "@/lib/enrichment/youtube";
+import { emailCaptureEnabled } from "@/lib/youtube/policy";
 import { extractChannelContactEmails, extractVideoContactEmails } from "./emails";
 import { createLibraryYoutubeApi, isQuotaError, type LibraryYoutubeApi } from "./pull";
 import { openLibraryQuota, quotaLogLine, type QuotaSpend } from "./quota";
@@ -26,7 +27,7 @@ export interface VideoDescriptionFetch {
 
 export interface YoutubeEmailReport {
   skipped: boolean;
-  reason?: "missing_table" | "missing_yt2" | "no_api_key";
+  reason?: "missing_table" | "missing_yt2" | "no_api_key" | "emails_disabled";
   descriptionsScanned: number;
   videosScanned: number;
   emailsStored: number;
@@ -69,10 +70,14 @@ export async function runYoutubeEmailBackfill(input?: {
   deadlineMs?: number;
   clock?: () => number;
 }): Promise<YoutubeEmailReport> {
-  const store = input?.store ?? getYoutubeLibraryStore();
   const log = input?.log ?? ((line: string) => console.log(line));
   const clock = input?.clock ?? Date.now;
   const startedMs = clock();
+  if (!emailCaptureEnabled()) {
+    log("[youtube-library] emails skipped: emails_disabled");
+    return skipped("emails_disabled", Math.max(0, clock() - startedMs));
+  }
+  const store = input?.store ?? getYoutubeLibraryStore();
   const elapsed = () => Math.max(0, clock() - startedMs);
   const deadlineMs = input?.deadlineMs ?? startedMs + YOUTUBE_LIBRARY_EMAIL_TIME_BUDGET_MS;
   const nowDate = input?.now ?? new Date(startedMs);

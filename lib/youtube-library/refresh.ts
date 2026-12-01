@@ -13,6 +13,9 @@
 import { chunk, type YouTubeChannelDetails } from "@/lib/enrichment/youtube";
 import { passesYouTubeMarketFilter, youtubeBrandMatch } from "@/lib/discovery/discover-shows";
 import { redactSecretParams } from "@/lib/discovery/redact-secrets";
+import { loadActiveAuthorizedChannelIds } from "@/lib/youtube/authorized";
+import { bulkDiscoveryEnabled } from "@/lib/youtube/policy";
+import { runLiveAuthorizedRetention } from "@/lib/youtube/retention";
 import {
   createLibraryYoutubeApi,
   isNotFoundError,
@@ -56,7 +59,7 @@ const TAG_MIN_REMAINING_MS = 15_000;
 
 export interface YoutubeRefreshReport {
   skipped: boolean;
-  reason?: "missing_table" | "no_api_key";
+  reason?: "missing_table" | "no_api_key" | "bulk_disabled";
   units: number;
   refreshed: number;
   deleted: number;
@@ -69,17 +72,19 @@ export interface YoutubeRefreshReport {
 
 type RefreshStop = YoutubeRefreshReport["stopped"];
 
-function measuredFrom(stats: UploadsStatsFetch | undefined): {
+function measuredFrom(stats: UploadsStatsFetch | undefined, authorized: boolean): {
   averageViews?: number;
   viewsMethod?: "recent" | "estimated";
   keepExistingStats?: boolean;
+  authorized: boolean;
 } {
-  if (!stats || stats.kind === "skip") return {};
-  if (stats.kind === "keep") return { keepExistingStats: true };
+  if (!authorized) return { authorized: false };
+  if (!stats || stats.kind === "skip") return { authorized: true };
+  if (stats.kind === "keep") return { keepExistingStats: true, authorized: true };
   if (stats.kind === "uploads") {
-    return { averageViews: stats.averageViews, viewsMethod: "recent" };
+    return { averageViews: stats.averageViews, viewsMethod: "recent", authorized: true };
   }
-  return { viewsMethod: "estimated" };
+  return { viewsMethod: "estimated", authorized: true };
 }
 
 async function refreshOne(
@@ -88,7 +93,12 @@ async function refreshOne(
   existing: YoutubeChannelRecord,
   showId: string | null,
   now: string,
-  measured?: { averageViews?: number; viewsMethod?: "recent" | "estimated"; keepExistingStats?: boolean }
+  measured?: {
+    averageViews?: number;
+    viewsMethod?: "recent" | "estimated";
+    keepExistingStats?: boolean;
+    authorized?: boolean;
+  }
 ): Promise<void> {
   const record = draftToRecord(
     existing,
@@ -101,6 +111,7 @@ async function refreshOne(
       averageViews: measured?.averageViews,
       viewsMethod: measured?.viewsMethod,
       keepExistingStats: measured?.keepExistingStats,
+      authorized: measured?.authorized === true,
       now,
     },
     showId
@@ -141,17 +152,21 @@ async function refreshChunk(input: {
     }
   });
 
+  const authorized = await loadActiveAuthorizedChannelIds(input.group.map((details) => details.channelId));
+  const statsTargets = input.group.filter((details) => authorized.has(details.channelId));
   const statsById = new Map<string, UploadsStatsFetch>();
   let units = 0;
   let stopped: RefreshStop = null;
 
-  if (hasBatch) {
+  if (statsTargets.length === 0) {
+    // Unconnected channels do not spend units on a derived average.
+  } else if (hasBatch) {
     const chunkStart = input.clock();
     const chunkBudgetMs = Math.min(
       Math.max(0, input.passDeadlineMs - chunkStart),
       YOUTUBE_LIBRARY_PULL_CHUNK_STATS_MS
     );
-    const ids = input.group.map((details) => details.channelId);
+    const ids = statsTargets.map((details) => details.channelId);
     if (chunkBudgetMs <= 0) {
       for (const details of input.group) statsById.set(details.channelId, { kind: "keep" });
       stopped = "time";
@@ -165,18 +180,18 @@ async function refreshChunk(input: {
           Math.min(CHUNK_STATS_BACKSTOP_MS, chunkBudgetMs + 5_000)
         );
         units += (batch.playlistCalls || 0) + (batch.videoListCalls || 0);
-        input.group.forEach((details, index) => {
+        statsTargets.forEach((details, index) => {
           statsById.set(details.channelId, batch.results[index] ?? { kind: "estimate" });
         });
       } catch (err) {
         logStatsFailure(input.log, err);
         units += uploadsBatchWorstCaseUnits(input.group.length);
-        for (const details of input.group) statsById.set(details.channelId, { kind: "keep" });
+        for (const details of statsTargets) statsById.set(details.channelId, { kind: "keep" });
         if (isQuotaError(err)) stopped = "quota";
       }
     }
   } else if (hasSingle) {
-    for (const details of input.group) {
+    for (const details of statsTargets) {
       if (input.clock() >= input.passDeadlineMs) {
         stopped = "time";
         break;
@@ -222,7 +237,7 @@ async function refreshChunk(input: {
       row.existing,
       row.showId,
       input.now,
-      measuredFrom(statsById.get(row.details.channelId))
+      measuredFrom(statsById.get(row.details.channelId), authorized.has(row.details.channelId))
     );
   });
 
@@ -328,13 +343,15 @@ export async function runRefreshQueue(input: {
     const found = ids
       .map((id) => foundById.get(id))
       .filter((row): row is YouTubeChannelDetails => Boolean(row));
+    const authorized = await loadActiveAuthorizedChannelIds(found.map((row) => row.channelId));
 
     for (const group of chunk(found, CHANNEL_CHUNK_SIZE)) {
       if (pastPass()) {
         stopped = "time";
         break;
       }
-      const worst = usesStats ? uploadsBatchWorstCaseUnits(group.length) : 0;
+      const measured = group.filter((details) => authorized.has(details.channelId)).length;
+      const worst = usesStats ? uploadsBatchWorstCaseUnits(measured) : 0;
       if (worst > 0 && (await overCap(worst))) {
         stopped = "cap";
         break;
@@ -407,7 +424,7 @@ export async function runRefreshQueue(input: {
 }
 
 function skippedReport(
-  reason: "missing_table" | "no_api_key",
+  reason: "missing_table" | "no_api_key" | "bulk_disabled",
   elapsedMs: number
 ): YoutubeRefreshReport {
   return {
@@ -435,11 +452,20 @@ export async function runYoutubeLibraryRefresh(input?: {
   clock?: () => number;
   completeTags?: (channels: { channel_id: string; title: string | null; description: string | null; topic_categories: string[]; keywords: string[] }[]) => Promise<string>;
 }): Promise<YoutubeRefreshReport> {
-  const store = input?.store ?? getYoutubeLibraryStore();
   const log = input?.log ?? ((line: string) => console.log(line));
   const clock = input?.clock ?? Date.now;
   const startedMs = clock();
   const elapsed = () => Math.max(0, clock() - startedMs);
+  if (!bulkDiscoveryEnabled()) {
+    try {
+      await runLiveAuthorizedRetention(input?.now ?? new Date(startedMs));
+    } catch (err) {
+      log(`[youtube-library] retention ${queueErrorText(err instanceof Error ? err.message : "failed")}`);
+    }
+    log("[youtube-library] refresh skipped: bulk_disabled");
+    return skippedReport("bulk_disabled", elapsed());
+  }
+  const store = input?.store ?? getYoutubeLibraryStore();
   const timeDeadlineMs = input?.deadlineMs ?? startedMs + YOUTUBE_LIBRARY_REFRESH_TIME_BUDGET_MS;
   const passDeadlineMs = Math.min(timeDeadlineMs, startedMs + YOUTUBE_LIBRARY_REFRESH_PASS_BUDGET_MS);
   try {

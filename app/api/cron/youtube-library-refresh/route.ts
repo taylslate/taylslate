@@ -1,7 +1,7 @@
 // GET /api/cron/youtube-library-refresh
-// Vercel Cron, daily. Refreshes the oldest channel stats within
-// 1,000 units, enforces the 30-day store rule, then batch-tags
-// up to 400 channels.
+// Vercel Cron, daily. While the bulk pull is off, this route only
+// re-verifies OAuth grants and clears Authorized stats 7 days after
+// revocation. It does not delete the stored channel library.
 //
 // Auth: Vercel Cron sends `Authorization: Bearer <CRON_SECRET>`.
 // A missing secret, or a request without that bearer token, is 401.

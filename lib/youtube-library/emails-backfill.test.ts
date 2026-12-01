@@ -22,7 +22,7 @@ function details(description: string): YouTubeChannelDetails {
 const NOW = new Date("2026-11-02T18:00:00.000Z");
 
 describe("email backfill", () => {
-  it("stores description emails with source and found_at and does not call YouTube", async () => {
+  it("does not scan or store addresses unless capture is enabled, and still stores none when it is", async () => {
     const store = createMemoryYoutubeStore();
     await store.saveChannel(
       draftToRecord(
@@ -47,25 +47,26 @@ describe("email backfill", () => {
       log: (line) => lines.push(line),
       clock: () => NOW.getTime(),
     });
-    expect(report.descriptionsScanned).toBe(1);
-    expect(report.emailsStored).toBe(2);
-    expect(store.emails).toEqual([
-      {
-        channel_id: "UCaaaaaaaaaaaaaaaaaaaaaa",
-        email: "booking@show.com",
-        source: "about_link",
-        found_at: NOW.toISOString(),
-      },
-      {
-        channel_id: "UCaaaaaaaaaaaaaaaaaaaaaa",
-        email: "ads@show.com",
-        source: "channel_description",
-        found_at: NOW.toISOString(),
-      },
-    ]);
+    expect(report.skipped).toBe(true);
+    expect(report.reason).toBe("emails_disabled");
+    expect(report.emailsStored).toBe(0);
+    expect(report.descriptionsScanned).toBe(0);
+    expect(recentVideoDescriptions).not.toHaveBeenCalled();
+    expect(store.emails).toEqual([]);
     expect(lines.join("\n")).not.toContain("ads@show.com");
     expect(lines.join("\n")).not.toContain("booking@show.com");
-    expect(lines.join("\n")).toContain("quota day=2026-11-02");
+
+    vi.stubEnv("YOUTUBE_EMAIL_CAPTURE", "1");
+    const enabled = await runYoutubeEmailBackfill({
+      store,
+      now: NOW,
+      api: { recentVideoDescriptions },
+      log: () => {},
+      clock: () => NOW.getTime(),
+    });
+    expect(enabled.emailsStored).toBe(0);
+    expect(store.emails).toEqual([]);
+    vi.unstubAllEnvs();
   });
 
   it("reads recent video descriptions inside the cap and resumes the next day", async () => {
@@ -94,7 +95,8 @@ describe("email backfill", () => {
       log: () => {},
       clock: () => NOW.getTime(),
     });
-    expect(stopped.stopped).toBe("cap");
+    expect(stopped.skipped).toBe(true);
+    expect(stopped.reason).toBe("emails_disabled");
     expect(stopped.videosScanned).toBe(0);
     expect(blocked).not.toHaveBeenCalled();
     expect(store.emails).toEqual([]);
@@ -111,28 +113,8 @@ describe("email backfill", () => {
       log: () => {},
       clock: () => next.getTime(),
     });
-    expect(resumed.stopped).toBeNull();
-    expect(resumed.videosScanned).toBe(1);
-    expect(resumed.units).toBe(2);
-    expect(called).toHaveBeenCalledWith("UCaaaaaaaaaaaaaaaaaaaaaa");
-    expect(store.emails).toEqual([
-      {
-        channel_id: "UCaaaaaaaaaaaaaaaaaaaaaa",
-        email: "deals@creator.com",
-        source: "video_description",
-        found_at: next.toISOString(),
-      },
-    ]);
-
-    const again = await runYoutubeEmailBackfill({
-      store,
-      now: next,
-      api: { recentVideoDescriptions: called },
-      log: () => {},
-      clock: () => next.getTime(),
-    });
-    expect(again.videosScanned).toBe(0);
-    expect(called).toHaveBeenCalledTimes(1);
-    expect(store.emails).toHaveLength(1);
+    expect(resumed.skipped).toBe(true);
+    expect(called).not.toHaveBeenCalled();
+    expect(store.emails).toEqual([]);
   });
 });
