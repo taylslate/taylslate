@@ -169,7 +169,7 @@ describe("tieredShowToScoredShowRecord", () => {
     // Discovery priced post-roll at $14 CPM on 50k downloads → $700/spot.
     const audience = 50_000;
     const discoveryPerSpotDollars = 700;
-    for (const [placement, w7, cpmCents] of [
+    for (const [placement, , cpmCents] of [
       ["postroll", "post-roll", 1400], // $14 post-roll
       ["preroll", "pre-roll", 1400],
       ["midroll", "mid-roll", 1400],

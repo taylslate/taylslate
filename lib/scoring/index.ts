@@ -23,7 +23,6 @@ import type {
   PodscanPodcast,
   PodscanCategoryLeaderPodcast,
   PodscanDemographics,
-  PodscanAnalysisResponse,
   PodscanBrandSafetyResponse,
   PodscanPodcastEngagement,
 } from "@/lib/podscan/types";

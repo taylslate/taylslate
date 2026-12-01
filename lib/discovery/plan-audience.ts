@@ -1,6 +1,6 @@
-// Media-plan audience. Claimed or self-reported first, then a live Podscan
-// value, then a non-Podscan measurement, else unknown. The stored
-// scored_shows audience is not treated as a Podscan measurement.
+// Media-plan audience. Same order as resolveAudienceSize: claimed or
+// self-reported, then a stored non-Podscan measurement, then a live
+// Podscan value, else unknown. Lookups run a few at a time.
 
 import type { ScoredShowRecord } from "@/lib/data/types";
 import {
@@ -47,31 +47,48 @@ export async function resolvePlanAudiences(
   if (rows == null) return records;
   const byId = new Map(rows.map((row) => [row.id, row]));
 
-  const next: ScoredShowRecord[] = [];
-  for (const record of records) {
+  const resolved = await mapBounded(records, 5, async (record) => {
     const show = byId.get(record.podcastId);
     if (!show) {
       // No row to tell claimed from a stored Podscan copy. An explicit
       // estimate flag means the snapshot was Podscan-derived: drop it.
       if (record.audienceIsEstimate) {
-        next.push({ ...record, audienceSize: 0, audienceIsEstimate: true });
-      } else {
-        next.push(record);
+        return { ...record, audienceSize: 0, audienceIsEstimate: true };
       }
-      continue;
+      return record;
     }
     const claimed = claimedAudienceSize(show);
     const audience = await resolveAudienceSize(show);
     if (audience == null) {
-      next.push({ ...record, audienceSize: 0, audienceIsEstimate: true });
-      continue;
+      return { ...record, audienceSize: 0, audienceIsEstimate: true };
     }
     const fromPodscan = claimed == null && show.platform !== "youtube";
-    next.push({
+    return {
       ...record,
       audienceSize: audience,
       audienceIsEstimate: fromPodscan ? true : record.audienceIsEstimate,
-    });
+    };
+  });
+  return resolved;
+}
+
+async function mapBounded<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>
+): Promise<R[]> {
+  if (items.length === 0) return [];
+  const out = new Array<R>(items.length);
+  let cursor = 0;
+  async function worker() {
+    for (;;) {
+      const index = cursor;
+      cursor += 1;
+      if (index >= items.length) return;
+      out[index] = await fn(items[index]);
+    }
   }
-  return next;
+  const workers = Math.min(limit, items.length);
+  await Promise.all(Array.from({ length: workers }, () => worker()));
+  return out;
 }

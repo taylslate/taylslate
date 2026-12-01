@@ -22,6 +22,16 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 import { POST } from "./route";
+import { clearLivePodscanCache } from "@/lib/podscan/live";
+
+const { podscanGet, podscanOn } = vi.hoisted(() => ({
+  podscanGet: vi.fn(),
+  podscanOn: { on: false },
+}));
+
+vi.mock("@/lib/podscan/client", () => ({
+  getPodscanClientSafe: () => (podscanOn.on ? { get: podscanGet } : null),
+}));
 
 const HIDDEN = "33333333-3333-4333-8333-333333333333";
 
@@ -75,6 +85,8 @@ beforeEach(() => {
   createCampaign.mockResolvedValue({ id: "camp-1" });
   addDeals.mockImplementation(async (rows: unknown[]) => rows);
   createShow.mockResolvedValue({ id: "made-1", name: "Discovered" });
+  podscanOn.on = false;
+  clearLivePodscanCache();
   from.mockImplementation((table: string) => {
     if (table === "shows") return chain({ id: HIDDEN, is_discoverable: false });
     return chain([]);
@@ -143,6 +155,42 @@ describe("POST /api/campaigns/deals flight dates", () => {
     expect(row.flight_start).toBe("2026-07-01");
     expect(row.flight_end).toBe("2026-07-15");
     expect(row.status).toBe("planning");
+  });
+
+  it("prices a Podscan show from the live audience when the recommendation stores 0", async () => {
+    podscanOn.on = true;
+    podscanGet.mockImplementation(async (path: string) => {
+      if (String(path).includes("/demographics") || String(path).includes("/analysis")) return null;
+      return { podcast_id: "pd_night", reach: { audience_size: 40000 } };
+    });
+    from.mockImplementation((table: string) => {
+      if (table === "shows") {
+        return chain({
+          audience_size: 0,
+          podscan_id: "pd_night",
+          platform: "podcast",
+          is_claimed: false,
+          data_sources: ["discovery"],
+          ownership_status: "unclaimed",
+          min_buy: null,
+        });
+      }
+      return chain([]);
+    });
+
+    const res = await POST(
+      post({
+        campaign_name: "Fall",
+        brief: { version: 2 },
+        recommendations: [podcast({ audience_size: 0, estimated_cpm: 25, num_episodes: 3 })],
+        youtube_recommendations: [],
+      }) as never
+    );
+    expect(res.status).toBe(200);
+    const row = addDeals.mock.calls[0][0][0];
+    expect(row.guaranteed_downloads).toBe(40000);
+    expect(row.net_per_episode).toBe(1000);
+    expect(row.total_net).toBe(3000);
   });
 
   it("does not plant a contact or a discoverable show, and skips a hidden uuid", async () => {

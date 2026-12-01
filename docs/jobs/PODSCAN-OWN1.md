@@ -11,7 +11,7 @@ Taylslate stores no Podscan-sourced data beyond `podscan_id`. Reads that need th
 
 ## Reads
 
-`resolveAudienceSize` is claimed or self-reported, then live Podscan, then a non-Podscan measurement, else null. Tier pricing and the media plan use it. The pricing formula is unchanged.
+`resolveAudienceSize` uses a claimed or self-reported number first, then a non-Podscan measurement already stored (YouTube, or a row that was never filled from Podscan), then a live Podscan value, else null. Tier pricing, the media plan, IO generation, and deal creation use that order. The pricing formula is unchanged. Lookups for a plan run a few at a time.
 
 Airchecks no longer store a Podscan transcript. The lookup returns `transcript: null` and does not request the transcript. A line that already has our own transcript is left as it was.
 
@@ -19,4 +19,4 @@ Airchecks no longer store a Podscan transcript. The lookup returns `transcript: 
 
 No migration. No update or delete of existing rows. `podscan_catalog`, the importer, and `lib/catalog` were not edited. `lib/stripe`, `lib/payouts`, `lib/billing`, and `plans.ts` were not edited.
 
-IO generation still reads `audience_size` / `audienceSize` from stored rows (`lib/pdf/io-generator.ts`, `app/api/campaigns/plan/generate-ios/route.ts`, `app/api/campaigns/deals/route.ts`). Those files are outside this lane.
+IO generation and deal creation resolve audience before `spotPrice` and guaranteed downloads. A stored `audienceSize` of 0 on a Podscan show is not the price.
