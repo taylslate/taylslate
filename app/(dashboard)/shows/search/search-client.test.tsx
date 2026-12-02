@@ -144,6 +144,22 @@ describe("toPublicShow", () => {
       "ownership_status"
     );
   });
+
+  it("keeps a stored audience range and leaves the single count when the range is absent", () => {
+    expect(
+      toPublicShow({ ...visibleShow, audience_low: 5_000, audience_high: 25_000 })
+    ).toMatchObject({
+      audienceSize: 12400,
+      audienceLow: 5_000,
+      audienceHigh: 25_000,
+    });
+    const plain = toPublicShow(visibleShow);
+    expect(plain).not.toHaveProperty("audienceLow");
+    expect(plain).not.toHaveProperty("audienceHigh");
+    expect(toPublicShow({ ...visibleShow, audience_low: null, audience_high: -4 })).not.toHaveProperty(
+      "audienceLow"
+    );
+  });
 });
 
 describe("ShowSearchPage", () => {
@@ -211,6 +227,29 @@ describe("ShowSearchClient", () => {
     const url = new URL(String(vi.mocked(fetch).mock.calls.at(-1)?.[0]), "http://localhost");
     expect(url.searchParams.get("search")).toBe("Acquired");
     expect(url.searchParams.get("limit")).toBe("50");
+  });
+
+  it("renders a stored audience range and keeps the download count when the range is absent", async () => {
+    vi.mocked(fetch).mockImplementation(() =>
+      jsonResponse([
+        { ...visibleShow, audience_low: 5_000, audience_high: 25_000 },
+        {
+          ...visibleShow,
+          id: "8f3c1a20-4b6e-4c11-9a2d-333333333333",
+          name: "Plain Show",
+          audience_low: null,
+          audience_high: null,
+        },
+      ])
+    );
+    const user = userEvent.setup();
+    const view = render(<ShowSearchClient />);
+    await user.type(screen.getByRole("searchbox", { name: "Search shows" }), "Acquired");
+
+    expect(await screen.findByText(/5k\u201325k downloads/)).toBeInTheDocument();
+    expect(screen.getByText(/12,400 downloads/)).toBeInTheDocument();
+    expect(screen.queryByText("host@show.test")).not.toBeInTheDocument();
+    expectNoEmDash(view.container);
   });
 
   it("escapes wildcards on the request a brand sends", async () => {

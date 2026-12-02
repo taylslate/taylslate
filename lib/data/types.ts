@@ -96,6 +96,13 @@ export interface Show {
 
   // Audience
   audience_size: number; // avg downloads/ep (podcast) or avg views (youtube)
+  /**
+   * Optional per-episode audience range. Display only. Pricing still uses
+   * audience_size. Left off until a stored range is on the row. Not filled
+   * by an estimate or a scrape.
+   */
+  audience_low?: number | null;
+  audience_high?: number | null;
   demographics: ShowDemographics;
   audience_interests: string[];
   /**
@@ -601,6 +608,12 @@ export interface ScoredShowRecord {
   lastPostedAt: string | null;
   contactEmail?: string | null;
   audienceSize: number;
+  /**
+   * Optional per-episode audience range for display. Pricing and totals
+   * keep using audienceSize. Omitted when the show has no stored range.
+   */
+  audienceLow?: number | null;
+  audienceHigh?: number | null;
   prsScore: number | null;
   compositeScore: number;
   dimensionScores: {

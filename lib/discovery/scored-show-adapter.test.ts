@@ -79,12 +79,26 @@ describe("tieredShowToScoredShowRecord", () => {
     expect(rec!.podcastId).toBe("show-1"); // showId becomes podcastId
     expect(rec!.name).toBe("The Recovery Lab");
     expect(rec!.audienceSize).toBe(40_000);
+    expect(rec).not.toHaveProperty("audienceLow");
+    expect(rec).not.toHaveProperty("audienceHigh");
     expect(rec!.compositeScore).toBe(67);
     expect(rec!.publisherName).toBe("Wellness Network");
     expect(rec).not.toHaveProperty("contactEmail");
     expect(JSON.stringify(rec)).not.toContain("host@example.test");
     expect(rec!.sponsorCount).toBe(2);
     expect(rec!.source).toBe("discover");
+  });
+
+  it("copies a stored audience range and leaves the priced audience alone", () => {
+    const rec = tieredShowToScoredShowRecord(
+      tiered({
+        show: show({ audience_low: 5_000, audience_high: 25_000, audience_size: 40_000 }),
+      })
+    );
+    expect(rec!.audienceSize).toBe(40_000);
+    expect(rec!.audienceLow).toBe(5_000);
+    expect(rec!.audienceHigh).toBe(25_000);
+    expect(rec!.estimatedCpm).toBe(22);
   });
 
   it("recovers estimatedCpm from cpmUsedCents (cents→dollars)", () => {

@@ -135,6 +135,31 @@ describe("toPublicShowFields", () => {
     expect(pub).not.toHaveProperty("description");
     expect(pub).not.toHaveProperty("rate_card");
     expect(pub).not.toHaveProperty("contact");
+    expect(pub).not.toHaveProperty("audience_low");
+    expect(pub).not.toHaveProperty("audience_high");
+  });
+
+  it("keeps a positive stored audience range and drops invalid ends", () => {
+    const pub = toPublicShowFields({
+      ...secretShow,
+      audience_low: 5_000,
+      audience_high: 25_000,
+    });
+    expect(pub.audience_low).toBe(5_000);
+    expect(pub.audience_high).toBe(25_000);
+    expect(JSON.stringify(pub)).not.toContain("host@show.test");
+
+    const partial = toPublicShowFields({
+      id: OTHER,
+      name: "Bare",
+      platform: "youtube",
+      audience_size: 40,
+      categories: [],
+      audience_low: null,
+      audience_high: 25_000,
+    });
+    expect(partial).not.toHaveProperty("audience_low");
+    expect(partial.audience_high).toBe(25_000);
   });
 });
 

@@ -3,6 +3,7 @@
 // beside them. The plan write touches scored_shows, selected_show_ids,
 // and updated_at only.
 
+import { audienceRangeProps } from "@/lib/catalog/format-audience-range";
 import type { Campaign, ScoredShowRecord, Show } from "@/lib/data/types";
 import {
   createShow,
@@ -50,6 +51,9 @@ export interface DirectSearchHit {
   name: string;
   platform: "podcast" | "youtube";
   audienceSize: number;
+  /** Set only when the catalog row already has a positive stored range. */
+  audienceLow?: number;
+  audienceHigh?: number;
   categories: string[];
   imageUrl: string | null;
   origin: "taylslate" | "podscan";
@@ -222,6 +226,7 @@ export function toSearchedScoredShowRecord(show: Show): ScoredShowRecord {
     source: "search",
     costIsEstimate: !onboarded,
     audienceIsEstimate: audienceFromPodscan(show, onboarded),
+    ...audienceRangeProps(show),
   };
 }
 
@@ -451,6 +456,7 @@ function catalogHit(row: unknown): DirectSearchHit | null {
     categories: stringList(show.categories).slice(0, 5),
     imageUrl: nonEmpty(show.image_url) ?? null,
     origin: "taylslate",
+    ...audienceRangeProps(show),
   };
 }
 

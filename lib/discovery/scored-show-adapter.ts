@@ -13,6 +13,7 @@
 // is DOLLARS (estimatedCpm like 22). cents→dollars is the single boundary here.
 // ============================================================
 
+import { audienceRangeProps } from "@/lib/catalog/format-audience-range";
 import type { Placement as MediaPlanPlacement, ScoredShowRecord } from "@/lib/data/types";
 import type { TieredShow } from "./tiered-universe";
 import type { Placement as DiscoveryPlacement } from "./spot-cost";
@@ -152,5 +153,6 @@ export function tieredShowToScoredShowRecord(
     // onboarding signal (see spot-cost.deriveSpotCost).
     costIsEstimate: entry.isEstimate,
     audienceIsEstimate: entry.costBasis !== "rate_card",
+    ...audienceRangeProps(show),
   };
 }

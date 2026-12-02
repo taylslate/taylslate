@@ -228,6 +228,44 @@ describe("MediaPlanBuilder — paper/ink", () => {
     expect(calls.some((c) => String(c[0]).includes("generate-ios"))).toBe(false);
   });
 
+  it("shows a stored audience range and leaves the priced line on audienceSize", () => {
+    renderPlan({
+      shows: [
+        show({
+          audienceLow: 5_000,
+          audienceHigh: 25_000,
+          audienceSize: 100_000,
+          audienceIsEstimate: false,
+        }),
+      ],
+    });
+    expect(screen.getByText("5k\u201325k")).toBeInTheDocument();
+    expect(screen.queryByText("100K")).not.toBeInTheDocument();
+    expect(screen.getAllByText(money(7500)).length).toBeGreaterThan(0);
+  });
+
+  it("keeps Unknown and the single-number audience when no range is stored", () => {
+    renderPlan({
+      shows: [
+        show({
+          podcastId: "pod-known",
+          name: "Known Reach",
+          audienceSize: 100_000,
+          audienceIsEstimate: false,
+        }),
+        show({
+          podcastId: "pod-unknown",
+          name: "No Reach",
+          audienceSize: 0,
+          audienceIsEstimate: false,
+        }),
+      ],
+    });
+    expect(screen.getByText("100K")).toBeInTheDocument();
+    expect(screen.getAllByText("Unknown").length).toBeGreaterThan(0);
+    expect(screen.queryByText("5k\u201325k")).not.toBeInTheDocument();
+  });
+
   it("adds a surface onto the show without removing the show when the minimum is high", async () => {
     renderPlan({
       surfacesByShowId: {
