@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { excludeDeadYouTube } from "@/lib/discovery/discover-shows";
 import type { LiveChannelStats } from "@/lib/youtube/live";
 import { setAuthorizedChannelOverride } from "@/lib/youtube/authorized";
@@ -19,6 +19,16 @@ import {
   readYoutubeLibraryForDiscovery,
   takeLibraryThenLive,
 } from "./read";
+
+// Live floor lookup runs whenever this key is set and the test did not inject liveStats.
+// Keep it absent so a developer or CI shell cannot change which rows survive.
+beforeEach(() => {
+  vi.stubEnv("YOUTUBE_API_KEY", "");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 function record(overrides: Partial<YoutubeChannelRecord> & { channel_id: string }): YoutubeChannelRecord {
   return {
