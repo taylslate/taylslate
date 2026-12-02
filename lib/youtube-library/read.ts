@@ -11,6 +11,7 @@ import type { Show } from "@/lib/data/types";
 import type { YouTubeChannelDetails, YouTubeRecentStats } from "@/lib/enrichment/youtube";
 import { youtubeChannelToShow } from "@/lib/discovery/format-discovered-show";
 import { loadActiveAuthorizedChannelIds } from "@/lib/youtube/authorized";
+import { countryMatchesLiveMarket } from "@/lib/youtube/country";
 import { fetchLiveChannelStats, type LiveChannelStats } from "@/lib/youtube/live";
 import {
   channelLibraryCategories,
@@ -133,6 +134,8 @@ export function libraryRowToShow(
  * Active/size floor for a live channels.list response.
  * Uses videoCount and viewCount only. Nothing is written to the database.
  * The per-video figure is the same fallback floor discovery already uses.
+ * Upload recency is a separate in-memory check on the live search path
+ * (passesLiveUploadRecency). This floor does not have an upload date.
  */
 export function passesLiveSizeFloor(stats: LiveChannelStats | undefined): boolean {
   if (!stats) return false;
@@ -163,7 +166,8 @@ async function resolveLiveFloor(
 function applyLiveFloor(
   matches: RankedLibraryMatch[],
   authorizedIds: ReadonlySet<string>,
-  live: { available: boolean; stats: Map<string, LiveChannelStats> }
+  live: { available: boolean; stats: Map<string, LiveChannelStats> },
+  market?: readonly string[]
 ): RankedLibraryMatch[] {
   if (!live.available) return matches;
   const kept: RankedLibraryMatch[] = [];
@@ -174,6 +178,7 @@ function applyLiveFloor(
     }
     const stats = live.stats.get(match.row.channel_id);
     if (!passesLiveSizeFloor(stats)) continue;
+    if (stats && countryMatchesLiveMarket(stats.country, market) === "other") continue;
     kept.push({
       ...match,
       views: 0,
@@ -212,6 +217,8 @@ export interface LibraryBrief {
   interests?: string[];
   category?: string;
   rings?: LibraryRingInput[];
+  /** ISO codes from the brief. Omitted means the US live market. */
+  market?: readonly string[];
 }
 
 export function resolveLibraryRings(brief: LibraryBrief): LibraryRingInput[] {
@@ -366,7 +373,7 @@ export async function readYoutubeLibraryMatches(input: LibraryBrief & {
       .filter((match) => !authorizedIds.has(match.row.channel_id))
       .map((match) => match.row.channel_id);
     const live = await resolveLiveFloor(unconnected, input.liveStats);
-    return applyLiveFloor(ranked, authorizedIds, live);
+    return applyLiveFloor(ranked, authorizedIds, live, input.market);
   } catch (err) {
     if (!isMissingLibraryTable(err)) {
       console.warn("[youtube-library] read failed");

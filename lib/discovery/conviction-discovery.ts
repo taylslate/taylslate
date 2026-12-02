@@ -28,13 +28,16 @@
 // or model.
 // ============================================================
 
-import type {
-  Show,
-  Platform,
-  RingHypothesisRow,
-  CampaignPatternRow,
-  ConvictionBand,
+import {
+  isBriefV2,
+  type Show,
+  type Platform,
+  type RingHypothesisRow,
+  type CampaignPatternRow,
+  type ConvictionBand,
+  type Campaign,
 } from "@/lib/data/types";
+import { youtubeMarketFromBrief } from "@/lib/youtube/country";
 import {
   discoverShows,
   excludeDeadYouTube,
@@ -114,7 +117,9 @@ export interface ConvictionDiscoveryResult {
 
 export interface ConvictionDiscoveryDeps {
   discover: (brief: DiscoveryBrief) => Promise<DiscoveryResult>;
-  loadCampaign: (id: string) => Promise<{ platforms: Platform[] } | null>;
+  loadCampaign: (
+    id: string
+  ) => Promise<{ platforms: Platform[]; brief?: Campaign["brief"] } | null>;
   loadPattern: (campaignId: string) => Promise<CampaignPatternRow | null>;
   loadConfirmedRings: (patternId: string) => Promise<RingHypothesisRow[]>;
   persistShow: (
@@ -320,6 +325,10 @@ export async function runConvictionDiscovery(
       : ["podcast", "youtube"];
 
   const brief = buildDiscoveryBrief(pattern, rings, platforms);
+  if (campaign?.brief && isBriefV2(campaign.brief)) {
+    const url = campaign.brief.product?.url?.trim();
+    if (url) brief.brand_domain = url;
+  }
   let discovery: DiscoveryResult;
   try {
     discovery = await deps.discover(brief);
@@ -658,12 +667,16 @@ export function buildDiscoveryBrief(
   const topicText = [category, ...keyAttributes, ...ringLabels].join(" ");
   const target_interests = mapTopicsToInterests(topicText);
 
+  const brandName = typeof attrs.brand_name === "string" ? attrs.brand_name.trim() : "";
+  const market = youtubeMarketFromBrief(attrs.target_geography);
   return {
     target_interests,
     keywords,
     platforms: platforms as string[],
     // Ring labels only. Keywords stay the category fragments above.
     ring_terms: dedupeStrings(ringLabels),
+    ...(brandName ? { brand_name: brandName } : {}),
+    ...(market ? { market } : {}),
   };
 }
 

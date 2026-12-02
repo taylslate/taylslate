@@ -1,6 +1,8 @@
 // On-demand channels.list for brand views and one outreach description.
 // Counts stay as the API returned them. No average is computed here.
-// The cache is process memory only, and it never lives longer than 24 hours.
+// The same call asks for snippet so country and description can filter
+// discovery in memory. The cache is process memory only, and it never
+// lives longer than 24 hours. Snippet fields are not written to Postgres.
 // Units are committed on the existing daily ledger as job "refresh".
 // The quota check allows pull, refresh, email_backfill, and aircheck_captions.
 // A new job name would need a migration, which this change does not add.
@@ -20,6 +22,14 @@ export interface LiveChannelStats {
   videoCount: number | null;
   viewCount: number | null;
   hiddenSubscriberCount: boolean;
+  /**
+   * snippet fields from the same channels.list call. Process memory only,
+   * same 24 hour cap as the counts. Not written to Postgres.
+   */
+  country: string | null;
+  defaultLanguage: string | null;
+  title: string | null;
+  description: string | null;
 }
 
 export interface LiveLookupMeta {
@@ -106,6 +116,12 @@ async function resolveQuota(options: LiveLookupOptions, now: Date): Promise<Live
   return openLiveQuota(now);
 }
 
+function snippetText(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
+}
+
 function readStats(item: {
   id?: unknown;
   statistics?: {
@@ -114,15 +130,26 @@ function readStats(item: {
     viewCount?: unknown;
     hiddenSubscriberCount?: unknown;
   };
+  snippet?: {
+    country?: unknown;
+    defaultLanguage?: unknown;
+    title?: unknown;
+    description?: unknown;
+  };
 }): LiveChannelStats | null {
   if (typeof item.id !== "string" || !CHANNEL_ID.test(item.id)) return null;
   const stats = item.statistics ?? {};
+  const snippet = item.snippet ?? {};
   return {
     channelId: item.id,
     subscriberCount: apiCount(stats.subscriberCount),
     videoCount: apiCount(stats.videoCount),
     viewCount: apiCount(stats.viewCount),
     hiddenSubscriberCount: stats.hiddenSubscriberCount === true,
+    country: snippetText(snippet.country),
+    defaultLanguage: snippetText(snippet.defaultLanguage),
+    title: snippetText(snippet.title),
+    description: snippetText(snippet.description),
   };
 }
 
@@ -132,7 +159,9 @@ async function listChannels(
   apiKey: string
 ): Promise<LiveChannelStats[]> {
   const url = new URL(`${API_BASE}/channels`);
-  url.searchParams.set("part", "statistics");
+  // snippet is the same 1 unit. country, language, title, and description
+  // are for the in-memory filter. They are not written to Postgres.
+  url.searchParams.set("part", "snippet,statistics");
   url.searchParams.set("id", ids.join(","));
   url.searchParams.set("key", apiKey);
   const response = await fetchImpl(url, { signal: AbortSignal.timeout(YOUTUBE_CALL_TIMEOUT_MS) });

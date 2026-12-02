@@ -559,6 +559,19 @@ describe("buildDiscoveryBrief", () => {
     expect(brief.keywords).not.toContain("endurance athletes");
     expect(brief.keywords).not.toContain("busy parents");
   });
+
+  it("passes the searching brand and a non-US market through to live discovery", () => {
+    const brief = buildDiscoveryBrief(
+      makePattern("mid", { brand_name: "Sun Home Saunas", target_geography: "United Kingdom" }),
+      [],
+      ["youtube"]
+    );
+    expect(brief.brand_name).toBe("Sun Home Saunas");
+    expect(brief.market).toEqual(["GB"]);
+    const unnamed = buildDiscoveryBrief(makePattern("mid"), [], ["youtube"]);
+    expect(unnamed.brand_name).toBeUndefined();
+    expect(unnamed.market).toBeUndefined();
+  });
 });
 
 describe("mapTopicsToInterests", () => {

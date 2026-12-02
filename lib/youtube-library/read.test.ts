@@ -193,6 +193,10 @@ describe("library-first discovery read", () => {
       videoCount: index < 3 ? 40 : 4,
       viewCount: index < 3 ? 2_000_000 : 100,
       hiddenSubscriberCount: false,
+      country: "US",
+      defaultLanguage: "en",
+      title: id,
+      description: null,
     });
     const liveStats = vi.fn(async (requested: string[]) => {
       const stats = new Map<string, LiveChannelStats>();
@@ -233,6 +237,10 @@ describe("library-first discovery read", () => {
           videoCount: 40,
           viewCount: 2_000_000,
           hiddenSubscriberCount: false,
+          country: "US",
+          defaultLanguage: "en",
+          title: id,
+          description: null,
         });
       }
       return stats;
@@ -248,6 +256,67 @@ describe("library-first discovery read", () => {
     expect(skipped).not.toHaveBeenCalled();
     expect(kept.length).toBe(12);
     expect(excludeDeadYouTube(kept)).toHaveLength(12);
+    setAuthorizedChannelOverride(null);
+  });
+
+  it("drops an explicit non-US country from the live lookup and does not store it", async () => {
+    setAuthorizedChannelOverride(null);
+    const store = createMemoryYoutubeStore();
+    const stamp = "2026-10-20T00:00:00.000Z";
+    const us = "UCus11111111111111111111";
+    const gb = "UCgb11111111111111111111";
+    for (const channelId of [us, gb]) {
+      await store.saveChannel(
+        record({
+          channel_id: channelId,
+          country: "US",
+          description: "Training and health",
+          subscriber_count: 1000,
+          video_count: 40,
+          total_view_count: 2_000_000,
+          niche_tags: ["Health & Wellness"],
+          topic_categories: ["endurance athletes"],
+          stats_refreshed_at: stamp,
+        })
+      );
+    }
+    const before = [us, gb].map((id) => ({ ...store.channels.get(id)! }));
+    const liveStats = vi.fn(async (requested: string[]) => {
+      const stats = new Map<string, LiveChannelStats>();
+      for (const id of requested) {
+        stats.set(id, {
+          channelId: id,
+          subscriberCount: 8000,
+          videoCount: 40,
+          viewCount: 2_000_000,
+          hiddenSubscriberCount: false,
+          country: id === gb ? "GB" : "US",
+          defaultLanguage: "en",
+          title: id,
+          description: "The best fitness channel for your home workouts",
+        });
+      }
+      return stats;
+    });
+    const live = vi.fn(async () => []);
+    const shows = await takeLibraryThenLive({
+      ...brief,
+      store,
+      now,
+      liveStats,
+      live,
+    });
+    expect(shows.map((show) => show.youtube_channel_id)).toEqual([us]);
+    expect(live).toHaveBeenCalledOnce();
+    for (const row of before) {
+      const stored = store.channels.get(row.channel_id);
+      expect(stored?.country).toBe("US");
+      expect(stored?.description).toBe(row.description);
+      expect(stored?.subscriber_count).toBe(row.subscriber_count);
+      expect(stored?.video_count).toBe(row.video_count);
+      expect(stored?.total_view_count).toBe(row.total_view_count);
+      expect(stored?.stats_refreshed_at).toBe(stamp);
+    }
     setAuthorizedChannelOverride(null);
   });
 
