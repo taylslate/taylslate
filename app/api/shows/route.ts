@@ -202,11 +202,11 @@ export async function POST(request: NextRequest) {
         await claimShow(show.id, body.commission_rate);
       } catch (claimError) {
         const message =
-          claimError instanceof Error ? claimError.message : "Roster link failed.";
-        console.error("Roster link failed after creating show:", claimError);
+          claimError instanceof Error ? claimError.message : "Unknown error";
+        console.error("Roster link failed after creating show:", message);
         return NextResponse.json(
           {
-            error: `Show created, but the roster link failed: ${message}`,
+            error: "Show created, but the roster link failed.",
             show,
           },
           { status: 500 }

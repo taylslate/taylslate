@@ -1,4 +1,11 @@
 import { NextResponse } from "next/server";
+import {
+  CRM_EMAIL_MAX,
+  CRM_NAME_MAX,
+  CRM_NOTE_MAX,
+  CRM_PHONE_MAX,
+  CRM_ROLE_MAX,
+} from "@/lib/crm/store";
 
 export function jsonError(error: string, status: number): NextResponse {
   return NextResponse.json({ error }, { status });
@@ -20,6 +27,29 @@ export async function readJson(
 
 const PGRST_SINGLE_ROW = "JSON object requested, multiple (or no) rows returned";
 
+// Exact strings thrown by lib/crm/store.ts validators. A PostgREST message
+// is thrown as new Error(error.message) and must not match this set, even
+// when it contains "must be" or "is required".
+const AUTHORED_CRM_VALIDATION = new Set<string>([
+  "name is required",
+  "email is not valid",
+  "nothing to update",
+  `name must be ${CRM_NAME_MAX} characters or fewer`,
+  `email must be ${CRM_EMAIL_MAX} characters or fewer`,
+  `role must be ${CRM_ROLE_MAX} characters or fewer`,
+  `phone must be ${CRM_PHONE_MAX} characters or fewer`,
+  `note must be between 1 and ${CRM_NOTE_MAX} characters`,
+  "brandId must be a uuid",
+  "showId must be a uuid",
+  "contactId must be a uuid",
+]);
+
+function authoredValidation(message: string): string | null {
+  if (!AUTHORED_CRM_VALIDATION.has(message)) return null;
+  const sentence = message.endsWith(".") ? message : `${message}.`;
+  return sentence.charAt(0).toUpperCase() + sentence.slice(1);
+}
+
 function isMissingRow(error: unknown): boolean {
   if (!error || typeof error !== "object") return false;
   const record = error as { code?: unknown; message?: unknown };
@@ -39,17 +69,8 @@ export function crmFailure(error: unknown): NextResponse {
   if (message === "note not found") return jsonError("Note not found.", 404);
   if (isMissingRow(error)) return jsonError("Not found", 404);
 
-  const lower = message.toLowerCase();
-  if (
-    lower.includes("is required") ||
-    lower.includes("must be") ||
-    lower.includes("is not valid") ||
-    lower.includes("nothing to update") ||
-    lower.includes("between 1 and")
-  ) {
-    const sentence = message.endsWith(".") ? message : `${message}.`;
-    return jsonError(sentence.charAt(0).toUpperCase() + sentence.slice(1), 400);
-  }
+  const authored = authoredValidation(message);
+  if (authored) return jsonError(authored, 400);
 
   console.error("[crm]", error);
   return jsonError("CRM request failed.", 500);

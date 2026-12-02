@@ -107,12 +107,72 @@ describe("POST /api/admin/aircheck", () => {
   });
 
   it("returns 404 when the line does not exist", async () => {
+    const lineId = "11111111-1111-4111-8111-111111111111";
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     getAuthenticatedUser.mockResolvedValueOnce({
       id: "u1",
       email: "ops@taylslate.com",
     });
-    aircheckIoLine.mockRejectedValueOnce(new AircheckLineNotFound("missing"));
-    const res = await POST(makeReq({ ioLineItemId: "missing" }) as never);
-    expect(res.status).toBe(404);
+    aircheckIoLine.mockRejectedValueOnce(
+      new AircheckLineNotFound(`IO line item ${lineId} not found`)
+    );
+
+    try {
+      const res = await POST(makeReq({ ioLineItemId: lineId }) as never);
+      expect(res.status).toBe(404);
+      const body = await res.json();
+      expect(body).toEqual({ error: "IO line not found" });
+      expect(JSON.stringify(body)).not.toContain(lineId);
+      expect(errorSpy).toHaveBeenCalledWith(
+        `[admin/aircheck] line ${lineId}:`,
+        `IO line item ${lineId} not found`
+      );
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("returns a generic error when aircheck throws", async () => {
+    const leak = 'relation "airchecks" does not exist';
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    getAuthenticatedUser.mockResolvedValueOnce({
+      id: "u1",
+      email: "ops@taylslate.com",
+    });
+    aircheckIoLine.mockRejectedValueOnce(new Error(leak));
+
+    try {
+      const res = await POST(makeReq({ ioLineItemId: "li_1" }) as never);
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body).toEqual({ error: "Aircheck failed" });
+      expect(JSON.stringify(body)).not.toContain(leak);
+      expect(JSON.stringify(body)).not.toContain("airchecks");
+      expect(errorSpy).toHaveBeenCalledWith("[admin/aircheck] line li_1:", leak);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("does not copy a non-Error aircheck failure into the response", async () => {
+    const leak = 'duplicate key value violates unique constraint "airchecks_pkey"';
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    getAuthenticatedUser.mockResolvedValueOnce({
+      id: "u1",
+      email: "ops@taylslate.com",
+    });
+    aircheckIoLine.mockRejectedValueOnce({ message: leak, code: "23505" });
+
+    try {
+      const res = await POST(makeReq({ ioLineItemId: "li_1" }) as never);
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body).toEqual({ error: "Aircheck failed" });
+      expect(JSON.stringify(body)).not.toContain(leak);
+      expect(JSON.stringify(body)).not.toContain("23505");
+      expect(errorSpy).toHaveBeenCalledWith("[admin/aircheck] line li_1:", "Unknown error");
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });

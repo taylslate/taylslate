@@ -64,16 +64,16 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     // ---- Route by platform ----
     if (row.platform === "youtube") {
-      return enrichYouTube(row, id);
+      return await enrichYouTube(row, id);
     } else {
-      return enrichPodcast(row, id);
+      return await enrichPodcast(row, id);
     }
   } catch (err) {
     console.error("[enrich] Unexpected error:", err);
     if (err instanceof PodscanError) {
       const status = err.status ?? 502;
       return NextResponse.json(
-        { error: `Podscan API error: ${err.message}` },
+        { error: "Could not enrich this show from Podscan." },
         { status: status >= 500 ? 502 : status }
       );
     }

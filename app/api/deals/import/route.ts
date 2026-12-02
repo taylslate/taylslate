@@ -120,11 +120,7 @@ export async function POST(request: NextRequest) {
         source: "pdf",
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Unknown error";
-      return NextResponse.json(
-        { error: `Extraction failed: ${message}` },
-        { status: 500 }
-      );
+      return extractionFailed(err);
     }
   }
 
@@ -184,18 +180,22 @@ async function handlePastCampaignImport(formData: FormData) {
       drafts,
     });
   } catch (err) {
+    // PastCampaignImportError messages are fixed product copy (file type,
+    // size, row limits, missing API key). They do not wrap database text.
     if (err instanceof PastCampaignImportError) {
       return NextResponse.json(
         err.code ? { error: err.message, code: err.code } : { error: err.message },
         { status: err.status }
       );
     }
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json(
-      { error: `Extraction failed: ${message}` },
-      { status: 500 }
-    );
+    return extractionFailed(err);
   }
+}
+
+function extractionFailed(err: unknown): NextResponse {
+  const message = err instanceof Error ? err.message : "Unknown error";
+  console.error("[deals/import]", message);
+  return NextResponse.json({ error: "Extraction failed" }, { status: 500 });
 }
 
 function uploadedFile(value: FormDataEntryValue | null): File | null {

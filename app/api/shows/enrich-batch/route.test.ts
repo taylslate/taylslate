@@ -147,4 +147,45 @@ describe("POST /api/shows/enrich-batch", () => {
     expect(JSON.stringify(body)).not.toContain("LMNT");
     expect(JSON.stringify(body)).not.toContain("44000");
   }, 15000);
+
+  it("records a generic status when enrichment throws", async () => {
+    const leak = 'duplicate key value violates unique constraint "shows_podscan_id_key"';
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    getPodscanClientSafe.mockReturnValue({});
+    getPodcastDetails.mockRejectedValue(new Error(leak));
+
+    try {
+      const res = await POST();
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.errors).toBe(1);
+      expect(body.details).toEqual([
+        { show_id: "show-1", name: "Night Desk", status: "error" },
+      ]);
+      const raw = JSON.stringify(body);
+      expect(raw).not.toContain(leak);
+      expect(raw).not.toContain("shows_podscan_id_key");
+      expect(errorSpy).toHaveBeenCalled();
+      expect(String(errorSpy.mock.calls[0]?.[0])).toContain("Night Desk");
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("returns a generic error when the batch itself throws", async () => {
+    const leak = 'permission denied for table "shows"';
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    getShowsNeedingEnrichment.mockRejectedValue(new Error(leak));
+
+    try {
+      const res = await POST();
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body).toEqual({ error: "Internal server error" });
+      expect(JSON.stringify(body)).not.toContain(leak);
+      expect(JSON.stringify(body)).not.toContain("permission denied");
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
 });
