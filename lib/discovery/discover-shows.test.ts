@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/enrichment/youtube", async () => {
   const actual = await vi.importActual<typeof import("@/lib/enrichment/youtube")>(
@@ -41,6 +41,16 @@ import {
   podscanPodcastToShow,
   youtubeChannelToShow,
 } from "./format-discovered-show";
+
+// Library reads inside discovery call the live floor when this key is set.
+// Keep it absent unless a test sets it, and always restore the shell afterward.
+beforeEach(() => {
+  vi.stubEnv("YOUTUBE_API_KEY", "");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 // Build a YouTube Show through the real formatter so audience_size is set
 // the way discovery sets it (averageViews) — no hand-rolled fixture.
