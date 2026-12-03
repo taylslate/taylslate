@@ -40,8 +40,50 @@ describe("crmFailure", () => {
     expect(invalid.status).toBe(400);
     expect(await invalid.json()).toEqual({ error: "Name is required." });
 
+    const noteLimit = crmFailure(new Error("note must be between 1 and 2000 characters"));
+    expect(noteLimit.status).toBe(400);
+    expect(await noteLimit.json()).toEqual({
+      error: "Note must be between 1 and 2000 characters.",
+    });
+
     const failed = crmFailure(new Error("connection reset"));
     expect(failed.status).toBe(500);
     expect(await failed.json()).toEqual({ error: "CRM request failed." });
+  });
+
+  it("does not return a database message that contains a validation phrase", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const leak =
+      'null value in column "email" of relation "brand_show_contacts" violates not-null constraint; email must be present';
+
+    try {
+      const res = crmFailure(new Error(leak));
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body).toEqual({ error: "CRM request failed." });
+      const raw = JSON.stringify(body);
+      expect(raw).not.toContain(leak);
+      expect(raw).not.toContain("brand_show_contacts");
+      expect(raw).not.toContain("must be");
+      expect(errorSpy).toHaveBeenCalledWith("[crm]", expect.any(Error));
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("does not return a PostgREST message from a plain error object", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const leak = 'duplicate key value violates unique constraint "brand_show_contacts_pkey"';
+
+    try {
+      const res = crmFailure({ message: leak, code: "23505" });
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body).toEqual({ error: "CRM request failed." });
+      expect(JSON.stringify(body)).not.toContain(leak);
+      expect(JSON.stringify(body)).not.toContain("23505");
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });

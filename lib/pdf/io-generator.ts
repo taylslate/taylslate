@@ -35,6 +35,7 @@ import {
 } from "@/lib/pdf/io-terms";
 import { MASKED_CONTACT } from "@/lib/relay/io-contact";
 import { ioLineSurfaceCaption } from "@/lib/shows/surfaces";
+import { positiveCount, resolveAudienceSize } from "@/lib/podscan/live";
 
 // ---- Visual constants (mirror lib/pdf/io-pdf.ts) ----
 
@@ -185,14 +186,32 @@ export interface RenderedIo {
 
 // ---- Main generator ----
 
-export function generateIoPdfFromDeal(input: IoPdfInput): RenderedIo {
+/**
+ * Downloads used to price an IO. A positive show-profile audience is the
+ * show's own number. Otherwise a live Podscan value, then a YouTube
+ * measurement, else unknown (0 so the existing $0 draft path still rejects).
+ */
+export async function audienceForIoPdf(showProfile: ShowProfile): Promise<number> {
+  const reported = positiveCount(showProfile.audience_size);
+  const platform = showProfile.platform === "youtube" ? "youtube" : "podcast";
+  const resolved = await resolveAudienceSize({
+    audience_size: showProfile.audience_size,
+    platform,
+    podscan_id: reported != null ? null : (showProfile.podscan_id ?? null),
+    is_claimed: reported != null,
+    data_sources: reported != null ? ["onboarding"] : showProfile.podscan_id ? ["discovery"] : [],
+  });
+  return resolved ?? 0;
+}
+
+export async function generateIoPdfFromDeal(input: IoPdfInput): Promise<RenderedIo> {
   const { deal, brandProfile, showProfile, outreach } = input;
   const saved = input.saved;
   const offPlatform = saved?.payment_off_platform === true;
   const ioNumber = input.ioNumber ?? dealIoNumber(deal.id);
   const advertiserName = brandDisplayName(brandProfile);
   const publisherName = showProfile.show_name ?? outreach.show_name ?? "Publisher";
-  const audience = showProfile.audience_size ?? 0;
+  const audience = await audienceForIoPdf(showProfile);
   const cpm = deal.agreed_cpm;
   // Rounded to cents at the per-episode level: gross_rate persists into a
   // DECIMAL(10,2) column and is the IO rate chargeForEpisode bills the fee

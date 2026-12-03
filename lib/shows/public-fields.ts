@@ -2,7 +2,9 @@
 //
 // A signed-in caller with no tie to a show gets an allowlist: id, name,
 // platform, audience_size, categories, plus image_url and description
-// when those strings are non-empty. image_url is the shows image column.
+// when those strings are non-empty. audience_low and audience_high are
+// included only when the row already has a positive stored range.
+// image_url is the shows image column.
 // Contact, rate card, and every other key stay off that object.
 //
 // The full show object is returned when showEditGrantIds grants the show,
@@ -14,6 +16,7 @@
 //
 // ownership_status uses the same edit grant. A brand deal does not.
 
+import { audienceRangeColumns } from "@/lib/catalog/format-audience-range";
 import type { Show } from "@/lib/data/types";
 import { ownershipStatusFromRow } from "@/lib/data/show-transform";
 import { showEditGrantIds } from "@/lib/ownership/edit-rights";
@@ -36,6 +39,9 @@ export interface PublicShowFields {
   categories: string[];
   image_url?: string;
   description?: string;
+  /** Present only when the row already has a positive stored range. */
+  audience_low?: number;
+  audience_high?: number;
 }
 
 export interface ShowAccessRow {
@@ -66,6 +72,9 @@ export function toPublicShowFields(row: unknown): PublicShowFields {
   if (image) out.image_url = image;
   const description = nonEmpty(show.description);
   if (description) out.description = description;
+  const range = audienceRangeColumns(show);
+  if (range.audience_low != null) out.audience_low = range.audience_low;
+  if (range.audience_high != null) out.audience_high = range.audience_high;
   return out;
 }
 

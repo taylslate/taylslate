@@ -19,6 +19,7 @@ import {
   spotPrice,
   totalImpressions,
 } from "@/lib/utils/pricing";
+import { formatAudienceRange } from "@/lib/catalog/format-audience-range";
 import { tokens } from "@/lib/brand/tokens";
 import {
   addonSpend,
@@ -28,6 +29,14 @@ import {
   surfaceTypeLabel,
   type SellableSurface,
 } from "@/lib/shows/surfaces";
+
+function knownPlanAudience(show: ScoredShowRecord): number | null {
+  return typeof show.audienceSize === "number" &&
+    Number.isFinite(show.audienceSize) &&
+    show.audienceSize > 0
+    ? show.audienceSize
+    : null;
+}
 
 const radiusStyle = { borderRadius: tokens.radius };
 
@@ -267,10 +276,12 @@ export default function MediaPlanBuilder({
     for (const li of visibleItems) {
       const show = showById.get(li.podcast_id);
       if (!show) continue;
-      spend +=
-        lineTotal(show.audienceSize, show.estimatedCpm, li.placement, li.num_episodes) +
-        addonSpend(surfacesByShowId[li.podcast_id] ?? [], li.addon_surface_ids);
-      impressionInputs.push({ audienceSize: show.audienceSize, episodes: li.num_episodes });
+      const audience = knownPlanAudience(show);
+      if (audience != null) {
+        spend += lineTotal(audience, show.estimatedCpm, li.placement, li.num_episodes);
+        impressionInputs.push({ audienceSize: audience, episodes: li.num_episodes });
+      }
+      spend += addonSpend(surfacesByShowId[li.podcast_id] ?? [], li.addon_surface_ids);
       if (li.num_episodes > maxEpisodes) maxEpisodes = li.num_episodes;
     }
 
@@ -303,8 +314,9 @@ export default function MediaPlanBuilder({
     ];
     const rows = visibleItems.map((li) => {
       const show = showById.get(li.podcast_id)!;
+      const audience = knownPlanAudience(show);
       const adj = adjustedCpm(show.estimatedCpm, li.placement);
-      const spot = spotPrice(show.audienceSize, show.estimatedCpm, li.placement);
+      const spot = audience == null ? null : spotPrice(audience, show.estimatedCpm, li.placement);
       const surfaces = surfacesByShowId[li.podcast_id] ?? [];
       const selected = new Set(li.addon_surface_ids ?? []);
       const addonLabel = surfaces
@@ -313,13 +325,15 @@ export default function MediaPlanBuilder({
         .join("; ");
       return [
         `"${show.name.replace(/"/g, '""')}"`,
-        show.audienceSize,
+        audience ?? "",
         show.estimatedCpm,
         li.placement,
         adj.toFixed(2),
         li.num_episodes,
-        Math.round(spot),
-        Math.round(spot * li.num_episodes + addonSpend(surfaces, li.addon_surface_ids)),
+        spot == null ? "" : Math.round(spot),
+        spot == null
+          ? ""
+          : Math.round(spot * li.num_episodes + addonSpend(surfaces, li.addon_surface_ids)),
         `"${addonLabel.replace(/"/g, '""')}"`,
       ];
     });
@@ -525,11 +539,15 @@ export default function MediaPlanBuilder({
               <tbody className={`divide-y divide-[var(--ts-hairline-on-paper)]`}>
                 {visibleItems.map((li) => {
                   const show = showById.get(li.podcast_id)!;
+                  const audience = knownPlanAudience(show);
+                  // Display only. Spot price and line total stay on audienceSize.
+                  const audienceRange = formatAudienceRange(show.audienceLow, show.audienceHigh);
                   const adj = adjustedCpm(show.estimatedCpm, li.placement);
-                  const spot = spotPrice(show.audienceSize, show.estimatedCpm, li.placement);
+                  const spot =
+                    audience == null ? null : spotPrice(audience, show.estimatedCpm, li.placement);
                   const surfaces = surfacesByShowId[li.podcast_id] ?? [];
                   const addons = addonSpend(surfaces, li.addon_surface_ids);
-                  const total = spot * li.num_episodes + addons;
+                  const total = spot == null ? null : spot * li.num_episodes + addons;
                   const multiplier = PLACEMENT_MULTIPLIERS[li.placement];
                   const selectedAddons = new Set(li.addon_surface_ids ?? []);
                   return (
@@ -553,7 +571,7 @@ export default function MediaPlanBuilder({
                       </td>
                       <td className={`px-4 py-3 text-right tabular-nums ${mutedText}`}>
                         <span className="inline-flex items-center justify-end gap-1.5">
-                          {formatImpressions(show.audienceSize)}
+                          {audienceRange ?? (audience == null ? "Unknown" : formatImpressions(audience))}
                           {show.audienceIsEstimate && <EstTag />}
                         </span>
                       </td>
@@ -597,10 +615,10 @@ export default function MediaPlanBuilder({
                         </select>
                       </td>
                       <td className={`px-4 py-3 text-right tabular-nums ${mutedText}`}>
-                        {formatCurrency(spot)}
+                        {spot == null ? "Unknown" : formatCurrency(spot)}
                       </td>
                       <td className={`px-4 py-3 text-right font-semibold tabular-nums ${inkText}`}>
-                        {formatCurrency(total)}
+                        {total == null ? "Unknown" : formatCurrency(total)}
                       </td>
                       <td className="px-4 py-3">
                         <button

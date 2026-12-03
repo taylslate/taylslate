@@ -164,6 +164,42 @@ describe("POST /api/deals", () => {
     expect(createDeal.mock.calls[0][0].show_id).toBe(SHOW_ID);
   });
 
+  it("returns a generic error when creating the deal throws", async () => {
+    const leak = 'insert or update on table "deals" violates foreign key constraint "deals_show_id_fkey"';
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    createDeal.mockRejectedValueOnce(new Error(leak));
+
+    try {
+      const res = await POST(postReq(validBody()) as never);
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body).toEqual({ error: "Failed to create deal" });
+      expect(JSON.stringify(body)).not.toContain(leak);
+      expect(JSON.stringify(body)).not.toContain("deals_show_id_fkey");
+      expect(errorSpy).toHaveBeenCalledWith("[POST /api/deals]", leak);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("does not copy a non-Error create failure into the response", async () => {
+    const leak = 'relation "deals" does not exist';
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    createDeal.mockRejectedValueOnce({ message: leak, code: "42P01" });
+
+    try {
+      const res = await POST(postReq(validBody()) as never);
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body).toEqual({ error: "Failed to create deal" });
+      expect(JSON.stringify(body)).not.toContain(leak);
+      expect(JSON.stringify(body)).not.toContain("42P01");
+      expect(errorSpy).toHaveBeenCalledWith("[POST /api/deals]", "Unknown error");
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
   it("looks up a star in the show name with an exact match", async () => {
     const res = await POST(postReq(validBody({ show_id: undefined, show_name: "Show*" })) as never);
     expect(res.status).toBe(201);
@@ -175,12 +211,21 @@ describe("POST /api/deals", () => {
 
 describe("GET /api/deals", () => {
   it("returns a fixed error and hides the database message", async () => {
-    getDealsFiltered.mockRejectedValueOnce(new Error("secret-db-text relation deals"));
-    const res = await GET(new Request("http://x/api/deals") as never);
-    expect(res.status).toBe(500);
-    const body = await res.json();
-    expect(body).toEqual({ error: "Failed to fetch deals" });
-    expect(JSON.stringify(body)).not.toContain("secret-db-text");
-    expect(JSON.stringify(body)).not.toContain("relation");
+    const leak = "secret-db-text relation deals";
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    getDealsFiltered.mockRejectedValueOnce(Object.assign(new Error(leak), { code: "42P01" }));
+
+    try {
+      const res = await GET(new Request("http://x/api/deals") as never);
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body).toEqual({ error: "Failed to fetch deals" });
+      expect(JSON.stringify(body)).not.toContain("secret-db-text");
+      expect(JSON.stringify(body)).not.toContain("relation");
+      expect(JSON.stringify(body)).not.toContain("42P01");
+      expect(errorSpy).toHaveBeenCalledWith("[GET /api/deals]", "42P01", leak);
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });

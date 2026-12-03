@@ -572,18 +572,156 @@ describe("DELETE /api/admin/seed-deal", () => {
   });
 
   it("discovery query error → 500 before any deletion (not mistaken for empty state)", async () => {
+    const leak = "connection reset by peer on relation domain_events";
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const { resolver } = makeResolver({
       shows: [{ id: "show-e" }],
-      errors: { "shows:select": { message: "connection reset" } },
+      errors: { "shows:select": { message: leak } },
     });
     setResolver(resolver);
 
-    const res = await DELETE();
-    expect(res.status).toBe(500);
-    const body = await res.json();
-    expect(body.error).toMatch(/before any deletion/);
-    expect(adminBuilder.delete).not.toHaveBeenCalled();
-    expect(logEvent).not.toHaveBeenCalled();
+    try {
+      const res = await DELETE();
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body).toEqual({ error: "Teardown aborted before any deletion." });
+      expect(JSON.stringify(body)).not.toContain(leak);
+      expect(JSON.stringify(body)).not.toContain("domain_events");
+      expect(adminBuilder.delete).not.toHaveBeenCalled();
+      expect(logEvent).not.toHaveBeenCalled();
+      expect(errorSpy).toHaveBeenCalledWith(
+        "[admin/seed-deal] teardown",
+        expect.stringContaining(leak)
+      );
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("hides the database message when an outreach delete fails", async () => {
+    const leak = 'update or delete on table "outreaches" violates foreign key constraint "deals_outreach_id_fkey"';
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { resolver, deletions } = makeResolver({
+      events: [
+        { payload: { showId: "show-d", campaignId: "camp-d", outreachId: "out-d", dealId: "deal-d" } },
+      ],
+      shows: [{ id: "show-d" }],
+      campaigns: [{ id: "camp-d" }],
+      outreaches: [{ id: "out-d" }],
+      deals: [{ id: "deal-d" }],
+      errors: { "outreaches:delete": { message: leak } },
+    });
+    setResolver(resolver);
+
+    try {
+      const res = await DELETE();
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body).toEqual({ error: "Failed to delete seeded outreaches." });
+      expect(JSON.stringify(body)).not.toContain(leak);
+      expect(JSON.stringify(body)).not.toContain("deals_outreach_id_fkey");
+      expect(deletions).toEqual([]);
+      expect(errorSpy).toHaveBeenCalledWith("[admin/seed-deal] delete outreaches", leak);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("hides the database message when deal verification fails", async () => {
+    const leak = 'permission denied for table "deals"';
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { resolver, deletions } = makeResolver({
+      events: [
+        { payload: { showId: "show-v", campaignId: "camp-v", outreachId: "out-v", dealId: "deal-v" } },
+      ],
+      shows: [{ id: "show-v" }],
+      campaigns: [{ id: "camp-v" }],
+      outreaches: [{ id: "out-v" }],
+      deals: [{ id: "deal-v" }],
+    });
+    setResolver((state) => {
+      const column = Array.isArray(state.filters.in) ? state.filters.in[0] : undefined;
+      if (
+        state.table === "deals" &&
+        state.op === "select" &&
+        column === "show_id" &&
+        deletions.includes("outreaches")
+      ) {
+        return { data: null, error: { message: leak } };
+      }
+      return resolver(state);
+    });
+
+    try {
+      const res = await DELETE();
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body.error).toBe("Failed to verify deal teardown.");
+      expect(JSON.stringify(body)).not.toContain(leak);
+      expect(JSON.stringify(body)).not.toContain("permission denied");
+      expect(deletions).toEqual(["outreaches"]);
+      expect(errorSpy).toHaveBeenCalledWith("[admin/seed-deal] verify deals", leak);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("hides the database message when a show delete fails", async () => {
+    const leak = 'update or delete on table "shows" violates foreign key constraint "deals_show_id_fkey"';
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { resolver } = makeResolver({
+      events: [
+        { payload: { showId: "show-x", campaignId: "camp-x", outreachId: "out-x", dealId: "deal-x" } },
+      ],
+      shows: [{ id: "show-x" }],
+      campaigns: [{ id: "camp-x" }],
+      outreaches: [{ id: "out-x" }],
+      deals: [{ id: "deal-x" }],
+      errors: { "shows:delete": { message: leak } },
+    });
+    setResolver(resolver);
+
+    try {
+      const res = await DELETE();
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body.error).toBe("Failed to delete seeded shows.");
+      expect(JSON.stringify(body)).not.toContain(leak);
+      expect(JSON.stringify(body)).not.toContain("deals_show_id_fkey");
+      expect(body.deleted.outreaches.count).toBe(1);
+      expect(errorSpy).toHaveBeenCalledWith("[admin/seed-deal] delete shows", leak);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("hides the database message when a campaign delete fails", async () => {
+    const leak = 'update or delete on table "campaigns" violates foreign key constraint "outreaches_campaign_id_fkey"';
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { resolver } = makeResolver({
+      events: [
+        { payload: { showId: "show-c", campaignId: "camp-c", outreachId: "out-c", dealId: "deal-c" } },
+      ],
+      shows: [{ id: "show-c" }],
+      campaigns: [{ id: "camp-c" }],
+      outreaches: [{ id: "out-c" }],
+      deals: [{ id: "deal-c" }],
+      errors: { "campaigns:delete": { message: leak } },
+    });
+    setResolver(resolver);
+
+    try {
+      const res = await DELETE();
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body.error).toBe("Failed to delete seeded campaigns.");
+      expect(JSON.stringify(body)).not.toContain(leak);
+      expect(JSON.stringify(body)).not.toContain("outreaches_campaign_id_fkey");
+      expect(body.deleted.shows.count).toBe(1);
+      expect(errorSpy).toHaveBeenCalledWith("[admin/seed-deal] delete campaigns", leak);
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 
   // --- Accept-path seeds (POST /api/admin/seed-outreach) driven through the

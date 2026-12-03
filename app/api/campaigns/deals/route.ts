@@ -4,6 +4,7 @@ import { getAuthenticatedUser, ensureProfile, addDeals, createShow, createCampai
 import { resolveDealFlight } from "@/lib/deals/campaign-flight";
 import { stripCampaignContactKeys } from "@/lib/relay/campaign-contacts";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { positiveCount, resolveAudienceSize, type AudienceShow } from "@/lib/podscan/live";
 
 const SHOW_UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -51,6 +52,40 @@ async function existingShowAllowed(userId: string, showId: string): Promise<bool
     console.warn("[campaigns/deals] skipped show", "unknown");
     return false;
   }
+}
+
+async function loadShowAudience(showId: string): Promise<AudienceShow | null> {
+  if (!showId || showId.startsWith("discovered-")) return null;
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("shows")
+      .select(
+        "audience_size, podscan_id, platform, is_claimed, ownership_status, data_sources, min_buy"
+      )
+      .eq("id", showId)
+      .maybeSingle();
+    if (error || !data) {
+      if (error) console.warn("[campaigns/deals] audience", error.code ?? "unknown");
+      return null;
+    }
+    return data as AudienceShow;
+  } catch {
+    console.warn("[campaigns/deals] audience", "unknown");
+    return null;
+  }
+}
+
+/** Claimed, then a stored non-Podscan measurement, then a live Podscan value. */
+async function downloadsForDeal(
+  showId: string,
+  fallback: number,
+  platform: string
+): Promise<number> {
+  const row = await loadShowAudience(showId);
+  const resolved = row
+    ? await resolveAudienceSize({ ...row, platform: row.platform ?? platform })
+    : null;
+  return resolved ?? positiveCount(fallback) ?? 0;
 }
 
 async function callerBrandProfileIds(userId: string): Promise<Set<string>> {
@@ -116,8 +151,17 @@ export async function POST(request: NextRequest) {
   try {
     const allRecs = recommendations ?? [];
     const ytRecs = youtube_recommendations ?? [];
+    const podcastDownloads = await Promise.all(
+      allRecs.map((rec) =>
+        downloadsForDeal(rec.show_id, rec.audience_size, rec.platform ?? "podcast")
+      )
+    );
     const totalBudget = body.budget_total ??
-      allRecs.reduce((sum, r) => sum + (r.audience_size / 1000) * r.estimated_cpm * r.num_episodes, 0) +
+      allRecs.reduce(
+        (sum, rec, index) =>
+          sum + (podcastDownloads[index] / 1000) * rec.estimated_cpm * rec.num_episodes,
+        0
+      ) +
       ytRecs.reduce((sum, r) => sum + r.flat_fee_per_video * r.num_videos, 0);
 
     const clean = stripCampaignContactKeys({
@@ -191,7 +235,12 @@ export async function POST(request: NextRequest) {
       console.log(`[campaigns/deals] Using existing show ID for "${rec.show_name}": ${showId}`);
     }
 
-    const netPerEpisode = Math.round((rec.audience_size / 1000) * rec.estimated_cpm);
+    const downloads = await downloadsForDeal(
+      showId,
+      rec.audience_size,
+      rec.platform ?? "podcast"
+    );
+    const netPerEpisode = Math.round((downloads / 1000) * rec.estimated_cpm);
     const totalNet = netPerEpisode * rec.num_episodes;
 
     dealsToInsert.push({
@@ -204,7 +253,7 @@ export async function POST(request: NextRequest) {
       ad_format: "host_read",
       price_type: "cpm",
       cpm_rate: rec.estimated_cpm,
-      guaranteed_downloads: rec.audience_size,
+      guaranteed_downloads: downloads,
       net_per_episode: netPerEpisode,
       gross_per_episode: netPerEpisode,
       gross_cpm: rec.estimated_cpm,
@@ -259,6 +308,7 @@ export async function POST(request: NextRequest) {
       continue;
     }
 
+    const downloads = await downloadsForDeal(showId, rec.audience_size, "youtube");
     dealsToInsert.push({
       campaign_id: realCampaignId,
       show_id: showId,
@@ -269,7 +319,7 @@ export async function POST(request: NextRequest) {
       ad_format: "integration",
       price_type: "flat_rate",
       cpm_rate: 0,
-      guaranteed_downloads: rec.audience_size,
+      guaranteed_downloads: downloads,
       net_per_episode: rec.flat_fee_per_video,
       gross_per_episode: rec.flat_fee_per_video,
       gross_cpm: 0,
@@ -309,7 +359,7 @@ export async function POST(request: NextRequest) {
     } catch (err) {
       failed++;
       const message = err instanceof Error ? err.message : "Unknown error";
-      errors.push(`Show ${dealData.show_id}: ${message}`);
+      errors.push("Could not create a deal for this show.");
       console.error(`[campaigns/deals] Error for show ${dealData.show_id}:`, message);
     }
   }

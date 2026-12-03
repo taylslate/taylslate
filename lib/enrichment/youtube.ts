@@ -5,6 +5,7 @@
 // ============================================================
 
 import { redactSecretParams } from "@/lib/discovery/redact-secrets";
+import { newestPublishedAt } from "@/lib/youtube/recency";
 
 const YOUTUBE_API_BASE = "https://www.googleapis.com/youtube/v3";
 
@@ -133,6 +134,11 @@ export interface YouTubeUploadsStats extends YouTubeRecentStats {
   /** Long-form videos in the window, among the playlist page that was read. */
   uploadCount: number;
   method: "uploads" | "estimate";
+  /**
+   * Newest playlist publishedAt on this call, including Shorts and videos
+   * outside the view window. Memory only. Null when the playlist call failed.
+   */
+  latestPublishedAt?: string | null;
 }
 
 export interface UploadedVideoSample {
@@ -432,14 +438,14 @@ export class YouTubeClient {
     query: string,
     maxResults = 50,
     order: "relevance" | "viewCount" = "relevance"
-  ): Promise<{ channelId: string; videoId: string; title: string; description: string }[]> {
+  ): Promise<{ channelId: string; videoId: string; title: string; description: string; publishedAt: string }[]> {
     const publishedAfter = new Date();
     publishedAfter.setUTCMonth(publishedAfter.getUTCMonth() - 12);
 
     const res = await this.request<{
       items?: {
         id?: { videoId?: string };
-        snippet?: { channelId?: string; title?: string; description?: string };
+        snippet?: { channelId?: string; title?: string; description?: string; publishedAt?: string };
       }[];
     }>("/search", {
       part: "snippet",
@@ -453,7 +459,7 @@ export class YouTubeClient {
       maxResults,
     });
 
-    const hits: { channelId: string; videoId: string; title: string; description: string }[] = [];
+    const hits: { channelId: string; videoId: string; title: string; description: string; publishedAt: string }[] = [];
     for (const item of res.items ?? []) {
       const channelId = item.snippet?.channelId?.trim() ?? "";
       if (!channelId) continue;
@@ -462,6 +468,7 @@ export class YouTubeClient {
         videoId: item.id?.videoId ?? "",
         title: item.snippet?.title ?? "",
         description: item.snippet?.description ?? "",
+        publishedAt: item.snippet?.publishedAt ?? "",
       });
     }
     return hits;
@@ -478,7 +485,7 @@ export class YouTubeClient {
     order?: "relevance" | "viewCount" | "date";
     pageToken?: string;
   }): Promise<{
-    hits: { channelId: string; videoId: string; title: string; description: string }[];
+    hits: { channelId: string; videoId: string; title: string; description: string; publishedAt: string }[];
     nextPageToken: string | null;
   }> {
     const publishedAfter = new Date();
@@ -499,10 +506,10 @@ export class YouTubeClient {
       nextPageToken?: string;
       items?: {
         id?: { videoId?: string };
-        snippet?: { channelId?: string; title?: string; description?: string };
+        snippet?: { channelId?: string; title?: string; description?: string; publishedAt?: string };
       }[];
     }>("/search", params);
-    const hits: { channelId: string; videoId: string; title: string; description: string }[] = [];
+    const hits: { channelId: string; videoId: string; title: string; description: string; publishedAt: string }[] = [];
     for (const item of res.items ?? []) {
       const channelId = item.snippet?.channelId?.trim() ?? "";
       if (!channelId) continue;
@@ -511,6 +518,7 @@ export class YouTubeClient {
         videoId: item.id?.videoId ?? "",
         title: item.snippet?.title ?? "",
         description: item.snippet?.description ?? "",
+        publishedAt: item.snippet?.publishedAt ?? "",
       });
     }
     const next = res.nextPageToken?.trim() ?? "";
@@ -694,7 +702,10 @@ export class YouTubeClient {
         .filter((item) => item.videoId);
 
       if (listed.length === 0) {
-        return uploadsStatsFromSummary(summarizeLongFormUploads([], now), "uploads");
+        return {
+          ...uploadsStatsFromSummary(summarizeLongFormUploads([], now), "uploads"),
+          latestPublishedAt: null,
+        };
       }
 
       const statsRes = await this.request<{
@@ -720,15 +731,21 @@ export class YouTubeClient {
           commentCount: parseInt(video?.statistics?.commentCount ?? "0", 10) || 0,
         };
       });
-      return uploadsStatsFromSummary(summarizeLongFormUploads(samples, now), "uploads");
+      return {
+        ...uploadsStatsFromSummary(summarizeLongFormUploads(samples, now), "uploads"),
+        latestPublishedAt: newestPublishedAt(samples.map((sample) => sample.publishedAt)),
+      };
     } catch (err) {
       const message = err instanceof Error ? err.message : "unknown error";
       console.warn(`[youtube] recent uploads stats failed: ${redactSecretParams(message)}`);
-      return uploadsStatsFromSummary(
-        summarizeLongFormUploads([], now),
-        "estimate",
-        options?.fallbackAverage
-      );
+      return {
+        ...uploadsStatsFromSummary(
+          summarizeLongFormUploads([], now),
+          "estimate",
+          options?.fallbackAverage
+        ),
+        latestPublishedAt: null,
+      };
     }
   }
 
@@ -869,7 +886,10 @@ export class YouTubeClient {
     const results = playlists.map((playlist) => {
       const fallback = options?.fallbackAverageByChannel?.[playlist.channelId];
       if (playlist.failed || playlist.videos.some((video) => failedVideoIds.has(video.videoId))) {
-        return uploadsStatsFromSummary(summarizeLongFormUploads([], now), "estimate", fallback);
+        return {
+          ...uploadsStatsFromSummary(summarizeLongFormUploads([], now), "estimate", fallback),
+          latestPublishedAt: null,
+        };
       }
       const samples: UploadedVideoSample[] = playlist.videos.map((video) => {
         const stats = byVideoId.get(video.videoId);
@@ -884,10 +904,11 @@ export class YouTubeClient {
       });
       const summary = summarizeLongFormUploads(samples, now);
       // An empty page, or a page with no qualifying long-form video, is not a measured 0.
+      const latestPublishedAt = newestPublishedAt(samples.map((sample) => sample.publishedAt));
       if (summary.uploadCount === 0) {
-        return uploadsStatsFromSummary(summary, "estimate", fallback);
+        return { ...uploadsStatsFromSummary(summary, "estimate", fallback), latestPublishedAt };
       }
-      return uploadsStatsFromSummary(summary, "uploads");
+      return { ...uploadsStatsFromSummary(summary, "uploads"), latestPublishedAt };
     });
 
     return { results, playlistCalls, videoListCalls };

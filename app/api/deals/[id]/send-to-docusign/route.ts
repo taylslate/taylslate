@@ -183,7 +183,7 @@ export async function POST(
   // Generate the IO PDF — also fires io.generated event. A saved order
   // supplies the negotiated terms and lines; otherwise the deal defaults stand.
   const savedIo = await getIOByDealId(deal.id);
-  const rendered = generateIoPdfFromDeal({
+  const rendered = await generateIoPdfFromDeal({
     deal,
     brandProfile,
     showProfile: sp as ShowProfile,

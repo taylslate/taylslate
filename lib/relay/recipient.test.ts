@@ -242,4 +242,42 @@ describe("resolveOutreachRecipient", () => {
     expect(reads.filter((table) => table === "campaigns")).toHaveLength(1);
     expect(await pitchableShowIds(USER, [SHOW, "not-a-uuid"])).toEqual(new Set([SHOW]));
   });
+
+  it("resolves a YouTube-only creator from one live description and does not keep that address in a list", async () => {
+    const channelId = "UCaaaaaaaaaaaaaaaaaaaaaa";
+    tables.shows = [
+      {
+        id: SHOW,
+        contact_email: null,
+        is_discoverable: true,
+        is_claimed: false,
+        rss_url: null,
+        youtube_channel_id: channelId,
+        podscan_id: null,
+      },
+    ];
+    vi.stubEnv("YOUTUBE_API_KEY", "yt-test-key");
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      expect(String(input)).toContain("/channels");
+      return Promise.resolve(
+        new Response(JSON.stringify({ items: [{ snippet: { description: "Book ads@creator.test" } }] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const resolved = await resolveOutreachRecipient({
+      userId: USER,
+      campaignId: CAMPAIGN,
+      showId: SHOW,
+    });
+    expect(resolved).toEqual({ ok: true, email: "ads@creator.test", catalogShowId: SHOW });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const requestUrl = String(fetchMock.mock.calls[0]?.[0] ?? "");
+    expect(requestUrl).not.toContain("ads@creator.test");
+    expect(reads).not.toContain("youtube_channel_emails");
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
 });

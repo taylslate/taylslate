@@ -22,6 +22,16 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 import { POST } from "./route";
+import { clearLivePodscanCache } from "@/lib/podscan/live";
+
+const { podscanGet, podscanOn } = vi.hoisted(() => ({
+  podscanGet: vi.fn(),
+  podscanOn: { on: false },
+}));
+
+vi.mock("@/lib/podscan/client", () => ({
+  getPodscanClientSafe: () => (podscanOn.on ? { get: podscanGet } : null),
+}));
 
 const HIDDEN = "33333333-3333-4333-8333-333333333333";
 
@@ -75,6 +85,8 @@ beforeEach(() => {
   createCampaign.mockResolvedValue({ id: "camp-1" });
   addDeals.mockImplementation(async (rows: unknown[]) => rows);
   createShow.mockResolvedValue({ id: "made-1", name: "Discovered" });
+  podscanOn.on = false;
+  clearLivePodscanCache();
   from.mockImplementation((table: string) => {
     if (table === "shows") return chain({ id: HIDDEN, is_discoverable: false });
     return chain([]);
@@ -145,6 +157,42 @@ describe("POST /api/campaigns/deals flight dates", () => {
     expect(row.status).toBe("planning");
   });
 
+  it("prices a Podscan show from the live audience when the recommendation stores 0", async () => {
+    podscanOn.on = true;
+    podscanGet.mockImplementation(async (path: string) => {
+      if (String(path).includes("/demographics") || String(path).includes("/analysis")) return null;
+      return { podcast_id: "pd_night", reach: { audience_size: 40000 } };
+    });
+    from.mockImplementation((table: string) => {
+      if (table === "shows") {
+        return chain({
+          audience_size: 0,
+          podscan_id: "pd_night",
+          platform: "podcast",
+          is_claimed: false,
+          data_sources: ["discovery"],
+          ownership_status: "unclaimed",
+          min_buy: null,
+        });
+      }
+      return chain([]);
+    });
+
+    const res = await POST(
+      post({
+        campaign_name: "Fall",
+        brief: { version: 2 },
+        recommendations: [podcast({ audience_size: 0, estimated_cpm: 25, num_episodes: 3 })],
+        youtube_recommendations: [],
+      }) as never
+    );
+    expect(res.status).toBe(200);
+    const row = addDeals.mock.calls[0][0][0];
+    expect(row.guaranteed_downloads).toBe(40000);
+    expect(row.net_per_episode).toBe(1000);
+    expect(row.total_net).toBe(3000);
+  });
+
   it("does not plant a contact or a discoverable show, and skips a hidden uuid", async () => {
     const res = await POST(
       post({
@@ -178,5 +226,63 @@ describe("POST /api/campaigns/deals flight dates", () => {
     };
     expect(savedCampaign.recommendations[0]).not.toHaveProperty("contact_email");
     expect(JSON.stringify(savedCampaign)).not.toContain("planted@example.test");
+  });
+
+  it("returns a generic deal error and hides the database message", async () => {
+    const leak = 'duplicate key value violates unique constraint "deals_show_id_key"';
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    addDeals.mockRejectedValue(new Error(leak));
+
+    try {
+      const res = await POST(
+        post({
+          campaign_name: "Fall",
+          brief: { version: 2 },
+          recommendations: [podcast({ show_id: "show-1" })],
+          youtube_recommendations: [],
+        }) as never
+      );
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.created).toBe(0);
+      expect(body.failed).toBe(1);
+      expect(body.errors).toEqual(["Could not create a deal for this show."]);
+      const raw = JSON.stringify(body);
+      expect(raw).not.toContain(leak);
+      expect(raw).not.toContain("deals_show_id_key");
+      expect(raw).not.toContain("show-1");
+      expect(errorSpy).toHaveBeenCalledWith("[campaigns/deals] Error for show show-1:", leak);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("does not copy a non-Error deal failure into the response", async () => {
+    const leak = 'relation "deals" does not exist';
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    addDeals.mockRejectedValue({ message: leak, code: "42P01" });
+
+    try {
+      const res = await POST(
+        post({
+          campaign_name: "Fall",
+          brief: { version: 2 },
+          recommendations: [podcast()],
+          youtube_recommendations: [],
+        }) as never
+      );
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.errors).toEqual(["Could not create a deal for this show."]);
+      const raw = JSON.stringify(body);
+      expect(raw).not.toContain(leak);
+      expect(raw).not.toContain("42P01");
+      expect(errorSpy).toHaveBeenCalledWith(
+        "[campaigns/deals] Error for show show-1:",
+        "Unknown error"
+      );
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });

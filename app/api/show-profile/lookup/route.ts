@@ -2,28 +2,18 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/data/queries";
 import { getPodscanClientSafe } from "@/lib/podscan";
 import { lookupShowByUrl } from "@/lib/podscan/lookup";
-import type { PodscanPodcast } from "@/lib/podscan/types";
-import { stripHtml } from "@/lib/utils/strip-html";
 import { SHOW_PROFILE_PODSCAN_ID_LABEL } from "@/lib/shows/profile-podscan";
 
 /**
- * Given a raw feed URL or Apple Podcasts link, look the show up in Podscan
- * and return a flat subset of fields the onboarding UI needs. Returns
- * `{ found: false }` when the feed isn't in Podscan yet (shows still
- * complete onboarding manually in that case).
+ * Given a raw feed URL or Apple Podcasts link, confirm the show exists in
+ * Podscan and return the podcast id. Show name, description, art, categories,
+ * episode count, and audience are not returned. The onboarding form saves
+ * this payload, and those fields must not be copied onto the profile.
  *
- * Failure modes — Podscan down, rate limited, missing API key — all degrade
- * gracefully to `{ found: false }` with the real error logged server-side.
+ * Podscan down, rate limited, or a missing API key all return
+ * `{ found: false }` with the real error logged server-side.
  * Onboarding should never be blocked by a lookup failure.
  */
-function flattenCategories(p: PodscanPodcast): string[] {
-  const out: string[] = [];
-  for (const c of p.podcast_categories ?? []) {
-    if (typeof c === "string") out.push(c);
-    else if (c && typeof c === "object" && "category_name" in c) out.push(c.category_name);
-  }
-  return out.slice(0, 10);
-}
 
 export async function POST(request: NextRequest) {
   const user = await getAuthenticatedUser();
@@ -52,17 +42,21 @@ export async function POST(request: NextRequest) {
     if (!podcast) {
       return NextResponse.json({ found: false });
     }
+    // The onboarding client saves whatever this object contains. Podscan
+    // text, art, categories, episode counts, and audience estimates are
+    // not returned, so they are not written onto the profile. podscan_id
+    // is a display label. The profile save drops it.
     return NextResponse.json({
       found: true,
       podcast: {
         podscan_id: podcast.podcast_id,
         podscan_id_label: SHOW_PROFILE_PODSCAN_ID_LABEL,
-        show_name: podcast.podcast_name,
-        show_description: stripHtml(podcast.podcast_description) || null,
-        show_image_url: podcast.podcast_image_url ?? null,
-        show_categories: flattenCategories(podcast),
-        episode_count: podcast.episode_count ?? null,
-        audience_size: podcast.reach?.audience_size ?? null,
+        show_name: null,
+        show_description: null,
+        show_image_url: null,
+        show_categories: [],
+        episode_count: null,
+        audience_size: null,
       },
     });
   } catch (err) {

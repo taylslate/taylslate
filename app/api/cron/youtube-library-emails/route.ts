@@ -1,7 +1,6 @@
 // GET /api/cron/youtube-library-emails
-// Vercel Cron, daily, after the library refresh. Scans stored channel
-// descriptions for contact emails, then recent video descriptions until
-// the Pacific-day quota cap. Pending channels resume the next day.
+// Vercel Cron, daily. Address capture is off unless YOUTUBE_EMAIL_CAPTURE
+// is 1 or true. Even then, youtube_channel_emails is not written.
 //
 // Auth: Vercel Cron sends `Authorization: Bearer <CRON_SECRET>`.
 // A missing secret, or a request without that bearer token, is 401.

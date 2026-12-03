@@ -158,6 +158,44 @@ describe("POST /api/deals/import existing paths", () => {
     expect(getAuthenticatedUser).not.toHaveBeenCalled();
   });
 
+  it("returns a generic error when PDF extraction throws", async () => {
+    const leak = 'duplicate key value violates unique constraint "insertion_orders_pkey"';
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    mockCreate.mockRejectedValueOnce(new Error(leak));
+    const bytes = new Uint8Array(readFileSync(path.join(FIXTURE, "past-campaign.pdf")));
+
+    try {
+      const res = await POST(upload("io.pdf", "application/pdf", bytes) as never);
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body).toEqual({ error: "Extraction failed" });
+      expect(JSON.stringify(body)).not.toContain(leak);
+      expect(JSON.stringify(body)).not.toContain("insertion_orders_pkey");
+      expect(errorSpy).toHaveBeenCalledWith("[deals/import]", leak);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("does not copy a non-Error PDF extraction failure into the response", async () => {
+    const leak = 'relation "insertion_orders" does not exist';
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    mockCreate.mockRejectedValueOnce({ message: leak, code: "42P01" });
+    const bytes = new Uint8Array(readFileSync(path.join(FIXTURE, "past-campaign.pdf")));
+
+    try {
+      const res = await POST(upload("io.pdf", "application/pdf", bytes) as never);
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body).toEqual({ error: "Extraction failed" });
+      expect(JSON.stringify(body)).not.toContain(leak);
+      expect(JSON.stringify(body)).not.toContain("42P01");
+      expect(errorSpy).toHaveBeenCalledWith("[deals/import]", "Unknown error");
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
   it("still rejects a non-pdf upload and an unknown content type", async () => {
     const csv = new Uint8Array(readFileSync(path.join(FIXTURE, "past-campaign.csv")));
     const rejected = await POST(upload("history.csv", "text/csv", csv) as never);
@@ -294,5 +332,26 @@ describe("POST /api/deals/import mode=past_campaign", () => {
     const res = await POST(upload("past-campaign.pdf", "application/pdf", bytes, "past_campaign") as never);
     expect(res.status).toBe(503);
     expect((await res.json()).code).toBe("NO_API_KEY");
+  });
+
+  it("returns a generic error when past-campaign extraction throws", async () => {
+    const leak = 'relation "past_campaign_records" does not exist';
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    mockCreate.mockRejectedValueOnce(new Error(leak));
+    const bytes = new Uint8Array(readFileSync(path.join(FIXTURE, "past-campaign.pdf")));
+
+    try {
+      const res = await POST(
+        upload("past-campaign.pdf", "application/pdf", bytes, "past_campaign") as never
+      );
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body).toEqual({ error: "Extraction failed" });
+      expect(JSON.stringify(body)).not.toContain(leak);
+      expect(JSON.stringify(body)).not.toContain("past_campaign_records");
+      expect(errorSpy).toHaveBeenCalledWith("[deals/import]", leak);
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });

@@ -48,18 +48,57 @@ function tiered(over: Partial<TieredShow> = {}): TieredShow {
 }
 
 describe("tieredShowToScoredShowRecord", () => {
+  it("does not copy Podscan audience, description, or sponsors onto the plan record", () => {
+    const rec = tieredShowToScoredShowRecord(
+      tiered({
+        show: show({
+          id: "discovered-podscan-recovery",
+          podscan_id: "pd_recovery",
+          data_sources: ["discovery"],
+          description: "Podscan blurb",
+          audience_size: 40000,
+          current_sponsors: ["AG1"],
+          categories: ["Health"],
+          network: "Podscan Net",
+        }),
+      })
+    );
+    expect(rec!.audienceSize).toBe(0);
+    expect(rec!.description).toBe("");
+    expect(rec!.sponsorCount).toBe(0);
+    expect(rec!.categories).toEqual([]);
+    expect(rec!.publisherName).toBeNull();
+    expect(rec!.audienceIsEstimate).toBe(true);
+    expect(JSON.stringify(rec)).not.toContain("Podscan blurb");
+    expect(JSON.stringify(rec)).not.toContain("AG1");
+  });
+
   it("maps a derived test show to a valid ScoredShowRecord", () => {
     const rec = tieredShowToScoredShowRecord(tiered());
     expect(rec).not.toBeNull();
     expect(rec!.podcastId).toBe("show-1"); // showId becomes podcastId
     expect(rec!.name).toBe("The Recovery Lab");
     expect(rec!.audienceSize).toBe(40_000);
+    expect(rec).not.toHaveProperty("audienceLow");
+    expect(rec).not.toHaveProperty("audienceHigh");
     expect(rec!.compositeScore).toBe(67);
     expect(rec!.publisherName).toBe("Wellness Network");
     expect(rec).not.toHaveProperty("contactEmail");
     expect(JSON.stringify(rec)).not.toContain("host@example.test");
     expect(rec!.sponsorCount).toBe(2);
     expect(rec!.source).toBe("discover");
+  });
+
+  it("copies a stored audience range and leaves the priced audience alone", () => {
+    const rec = tieredShowToScoredShowRecord(
+      tiered({
+        show: show({ audience_low: 5_000, audience_high: 25_000, audience_size: 40_000 }),
+      })
+    );
+    expect(rec!.audienceSize).toBe(40_000);
+    expect(rec!.audienceLow).toBe(5_000);
+    expect(rec!.audienceHigh).toBe(25_000);
+    expect(rec!.estimatedCpm).toBe(22);
   });
 
   it("recovers estimatedCpm from cpmUsedCents (cents→dollars)", () => {
@@ -144,7 +183,7 @@ describe("tieredShowToScoredShowRecord", () => {
     // Discovery priced post-roll at $14 CPM on 50k downloads → $700/spot.
     const audience = 50_000;
     const discoveryPerSpotDollars = 700;
-    for (const [placement, w7, cpmCents] of [
+    for (const [placement, , cpmCents] of [
       ["postroll", "post-roll", 1400], // $14 post-roll
       ["preroll", "pre-roll", 1400],
       ["midroll", "mid-roll", 1400],

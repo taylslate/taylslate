@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { audienceRangeProps, formatAudienceRange } from "@/lib/catalog/format-audience-range";
 import VerifiedBadge from "@/components/shows/VerifiedBadge";
+import { OWN_SIGNAL_DISCLOSURE } from "@/lib/youtube/policy";
 
 export const SHOW_SEARCH_LIMIT = 50;
 export const SHOW_SEARCH_MAX = 100;
@@ -16,6 +18,8 @@ export type PublicShow = {
   name: string;
   platform: "podcast" | "youtube";
   audienceSize: number;
+  audienceLow?: number | null;
+  audienceHigh?: number | null;
   categories: string[];
   verified: boolean;
 };
@@ -50,6 +54,7 @@ export type LibraryCreatorCard = {
   averageViews: number | null;
   averageViewsLabel: "recent" | "average";
   nicheTags: string[];
+  ownSignalDisclosure: string;
 };
 
 export function libraryCreatorSearchPath(raw: string): string | null {
@@ -80,12 +85,17 @@ export function toLibraryCreator(row: unknown): LibraryCreatorCard | null {
         .map((tag) => tag.trim())
         .filter(Boolean)
     : [];
+  const disclosure =
+    typeof value.ownSignalDisclosure === "string" && value.ownSignalDisclosure.trim()
+      ? value.ownSignalDisclosure.trim()
+      : OWN_SIGNAL_DISCLOSURE;
   return {
     channelId: value.channelId,
     title: value.title.trim(),
     averageViews,
     averageViewsLabel: value.averageViewsLabel,
     nicheTags,
+    ownSignalDisclosure: disclosure,
   };
 }
 
@@ -120,13 +130,16 @@ export function toPublicShow(row: unknown): PublicShow | null {
     name: show.name.trim(),
     platform: show.platform,
     audienceSize,
+    ...audienceRangeProps(show),
     categories,
     verified: show.verified === true,
   };
 }
 
 function formatAudience(show: PublicShow): string {
-  const count = show.audienceSize.toLocaleString("en-US");
+  const count =
+    formatAudienceRange(show.audienceLow, show.audienceHigh) ??
+    show.audienceSize.toLocaleString("en-US");
   return show.platform === "podcast" ? `${count} downloads` : `${count} views`;
 }
 
@@ -362,6 +375,11 @@ export default function ShowSearchClient() {
                         {formatCreatorViews(creator)}
                         {tag ? ` · ${tag}` : ""}
                       </p>
+                      {tag ? (
+                        <p className="mt-2 text-xs text-[var(--ts-ink-muted-on-paper)]">
+                          {creator.ownSignalDisclosure}
+                        </p>
+                      ) : null}
                     </Link>
                   </li>
                 );

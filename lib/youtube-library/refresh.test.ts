@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setAuthorizedChannelOverride } from "@/lib/youtube/authorized";
 import type { YouTubeChannelDetails } from "@/lib/enrichment/youtube";
 import { createMemoryYoutubeStore, type YoutubeChannelRecord } from "./store";
 import { UPLOADS_STATS_UNITS } from "./store";
@@ -57,6 +58,15 @@ function details(channelId: string): YouTubeChannelDetails {
     defaultLanguage: "en",
   };
 }
+
+beforeEach(() => {
+  setAuthorizedChannelOverride("all");
+});
+
+afterEach(() => {
+  setAuthorizedChannelOverride(null);
+  vi.unstubAllEnvs();
+});
 
 describe("refresh", () => {
   it("stores madeForKids on the existing channels.list call and fails the market filter", async () => {
@@ -271,12 +281,14 @@ describe("refresh", () => {
       completeTags: complete,
       log: () => {},
     });
-    expect(report.tagging?.calls).toBe(1);
-    expect(report.tagging?.channels).toBe(1);
-    expect(store.channels.get("needs-tags")?.niche_tags).toEqual(["Science"]);
-    expect(store.channels.get("needs-tags")?.niche_tags_version).toBe(1);
+    expect(report.skipped).toBe(true);
+    expect(report.reason).toBe("bulk_disabled");
+    expect(report.tagging).toBeNull();
+    expect(complete).not.toHaveBeenCalled();
+    expect(store.channels.get("needs-tags")?.niche_tags).toEqual([]);
     expect(report.elapsedMs).toBeGreaterThanOrEqual(0);
-    expect(report.chunks).toBe(1);
+    expect(report.chunks).toBe(0);
+    expect(store.channels.has("needs-tags")).toBe(true);
   });
 });
 
@@ -449,9 +461,11 @@ describe("refresh stats chunks", () => {
       const start = Date.now();
       const store = createMemoryYoutubeStore();
       await store.saveChannel(record("stall", "2026-01-01T00:00:00.000Z"));
-      const recentUploadsBatch = vi.fn(
-        (_channelIds: string[], _options?: { deadlineMs?: number }): Promise<never> => new Promise(() => {}),
-      );
+      const recentUploadsBatch = vi.fn((channelIds: string[], options?: { deadlineMs?: number }): Promise<never> => {
+        void channelIds;
+        void options;
+        return new Promise(() => {});
+      });
       const pending = runRefreshQueue({
         store,
         api: api(async (ids) => ({ found: ids.map((id) => details(id)), missing: [] }), { recentUploadsBatch }),
@@ -480,9 +494,11 @@ describe("refresh stats chunks", () => {
       vi.setSystemTime(near);
       const store = createMemoryYoutubeStore();
       await store.saveChannel(record("late", "2026-01-01T00:00:00.000Z"));
-      const recentUploadsBatch = vi.fn(
-        (_channelIds: string[], _options?: { deadlineMs?: number }): Promise<never> => new Promise(() => {}),
-      );
+      const recentUploadsBatch = vi.fn((channelIds: string[], options?: { deadlineMs?: number }): Promise<never> => {
+        void channelIds;
+        void options;
+        return new Promise(() => {});
+      });
       const pending = runRefreshQueue({
         store,
         api: api(async (ids) => ({ found: ids.map((id) => details(id)), missing: [] }), { recentUploadsBatch }),

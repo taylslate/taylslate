@@ -3,6 +3,7 @@
 import { useState, useMemo, useCallback, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { formatAudienceRange } from "@/lib/catalog/format-audience-range";
 import type { Campaign, ScoredShowRecord } from "@/lib/data/types";
 import { isBriefV2 } from "@/lib/data/types";
 import SurfaceAddons from "@/components/shows/SurfaceAddons";
@@ -351,6 +352,7 @@ function ShowRow({
   surfaces: SellableSurface[];
 }) {
   const safety = show.brandSafety ? riskBadge(show.brandSafety.maxRiskLevel) : null;
+  const audienceRange = formatAudienceRange(show.audienceLow, show.audienceHigh);
 
   return (
     <div
@@ -410,14 +412,16 @@ function ShowRow({
       </div>
 
       {/* Audience — Podscan estimate */}
-      <div className="text-center w-20 flex-shrink-0">
+      <div className={`text-center flex-shrink-0 ${audienceRange ? "min-w-24 px-1" : "w-20"}`}>
         <div
           className="text-xs text-[var(--ts-ink-muted-on-paper)]"
           title="Estimated from Podscan data — confirmed at outreach"
         >
           Audience · est.
         </div>
-        <div className="text-sm font-medium text-[var(--ts-ink-on-paper)]">{formatNumber(show.audienceSize)}</div>
+        <div className="text-sm font-medium text-[var(--ts-ink-on-paper)]">
+          {audienceRange ?? formatNumber(show.audienceSize)}
+        </div>
       </div>
 
       {/* CPM — Podscan estimate */}

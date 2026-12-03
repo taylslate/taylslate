@@ -4,7 +4,9 @@
 
 import { UPLOADS_STATS_UNITS, type YouTubeChannelDetails } from "@/lib/enrichment/youtube";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { normalizeContactEmail, type EmailSource } from "./emails";
+import { holdNonAuthorizedChannel } from "@/lib/youtube/policy";
+import { loadActiveAuthorizedChannelIds } from "@/lib/youtube/authorized";
+import type { EmailSource } from "./emails";
 import { createMemoryQuotaLedger, type QuotaJob, type QuotaLedger } from "./quota";
 import { linkResolvesToChannel } from "./seeds";
 import { libraryRowIsMadeForKids } from "./kids";
@@ -124,6 +126,11 @@ export interface ChannelDraft {
    * Keep avg_recent_views, avg_views_method, and stats_refreshed_at.
    */
   keepExistingStats?: boolean;
+  /**
+   * True only when this channel has an active youtube_oauth_connections row.
+   * Otherwise statistics and API-text tags are not written.
+   */
+  authorized?: boolean;
   now: string;
 }
 
@@ -332,7 +339,7 @@ export function draftToRecord(
       ? NICHE_TAGS_VERSION
       : 0;
 
-  return {
+  const record: YoutubeChannelRecord = {
     channel_id: details.channelId,
     title: details.title ?? null,
     description: details.description ?? null,
@@ -362,6 +369,8 @@ export function draftToRecord(
     updated_at: draft.now,
     custom_url: details.customUrl ?? existing?.custom_url ?? null,
   };
+  if (draft.authorized === true) return record;
+  return holdNonAuthorizedChannel(record, existing);
 }
 
 function pendingInEnqueueOrder(items: QueueItem[]): QueueItem[] {
@@ -544,6 +553,8 @@ export function createMemoryYoutubeStore(shows: ShowLinkCandidate[] = []): Youtu
         .slice(0, limit);
     },
     async saveTags(channelId, tags, version, taggedAt) {
+      const allowed = await loadActiveAuthorizedChannelIds([channelId]);
+      if (!allowed.has(channelId)) return;
       const row = channels.get(channelId);
       if (!row) return;
       channels.set(channelId, {
@@ -572,19 +583,9 @@ export function createMemoryYoutubeStore(shows: ShowLinkCandidate[] = []): Youtu
           video_emails_attempts: videoAttempts.get(channelId) ?? 0,
         }));
     },
-    async saveChannelEmails(channelId, found, foundAt) {
-      if (!channels.has(channelId)) return 0;
-      let inserted = 0;
-      for (const row of found) {
-        const email = normalizeContactEmail(row.email);
-        if (!email) continue;
-        if (emails.some((item) => item.channel_id === channelId && item.email === email && item.source === row.source)) {
-          continue;
-        }
-        emails.push({ channel_id: channelId, email, source: row.source, found_at: foundAt });
-        inserted += 1;
-      }
-      return inserted;
+    async saveChannelEmails() {
+      // Non-Authorized addresses are not stored in a reusable list.
+      return 0;
     },
     async markDescriptionEmailsChecked(channelId, at) {
       if (!channels.has(channelId) || !at) return;
@@ -1075,6 +1076,8 @@ export function createSupabaseYoutubeStore(): YoutubeLibraryStore {
       return (data ?? []).map((row) => asRecord(row as unknown as Record<string, unknown>));
     },
     async saveTags(channelId, tags, version, taggedAt) {
+      const allowed = await loadActiveAuthorizedChannelIds([channelId]);
+      if (!allowed.has(channelId)) return;
       const { error } = await supabaseAdmin
         .from("youtube_channels")
         .update({
@@ -1120,22 +1123,9 @@ export function createSupabaseYoutubeStore(): YoutubeLibraryStore {
         video_emails_attempts: Number(row.video_emails_attempts ?? 0),
       }));
     },
-    async saveChannelEmails(channelId, found, foundAt) {
-      const rows = [];
-      const seen = new Set<string>();
-      for (const row of found) {
-        const email = normalizeContactEmail(row.email);
-        if (!email || seen.has(`${row.source}\0${email}`)) continue;
-        seen.add(`${row.source}\0${email}`);
-        rows.push({ channel_id: channelId, email, source: row.source, found_at: foundAt });
-      }
-      if (rows.length === 0) return 0;
-      const { data, error } = await supabaseAdmin
-        .from("youtube_channel_emails")
-        .upsert(rows, { onConflict: "channel_id,email,source", ignoreDuplicates: true })
-        .select("id");
-      throwIfMissing(error);
-      return data?.length ?? 0;
+    async saveChannelEmails() {
+      // Non-Authorized addresses are not stored in a reusable list.
+      return 0;
     },
     async markDescriptionEmailsChecked(channelId, at) {
       const { error } = await supabaseAdmin

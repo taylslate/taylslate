@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser, getEffectiveRole } from "@/lib/data/queries";
 import { isBrandSide } from "@/lib/nav/items";
 import { enforceRules } from "@/lib/security/rate-limit";
+import { OWN_SIGNAL_DISCLOSURE } from "@/lib/youtube/policy";
 import {
   searchLibraryCreators,
   type LibraryCreator,
@@ -43,6 +44,10 @@ function toBody(row: LibraryCreator): LibraryCreator {
     nicheTags: Array.isArray(row.nicheTags)
       ? row.nicheTags.filter((tag): tag is string => typeof tag === "string")
       : [],
+    ownSignalDisclosure:
+      typeof row.ownSignalDisclosure === "string" && row.ownSignalDisclosure.trim()
+        ? row.ownSignalDisclosure.trim()
+        : OWN_SIGNAL_DISCLOSURE,
     youtubeUrl: `https://www.youtube.com/channel/${row.channelId}`,
   };
 }

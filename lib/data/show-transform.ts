@@ -11,6 +11,7 @@
 // null instead of its default.
 // ============================================================
 
+import { audienceRangeColumns } from "@/lib/catalog/format-audience-range";
 import type { Show, ShowContact } from "./types";
 
 /**
@@ -68,5 +69,6 @@ export function transformShow(row: Record<string, unknown>): Show {
     next_available_date: row.next_available_date as string | undefined,
     created_at: row.created_at as string,
     updated_at: row.updated_at as string,
+    ...audienceRangeColumns(row),
   };
 }

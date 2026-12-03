@@ -276,6 +276,30 @@ describe("searchShowsByName", () => {
     expect(body).not.toContain("email");
   });
 
+  it("passes a stored audience range through and omits it when absent", async () => {
+    const ranged = makeShow({ audience_low: 5_000, audience_high: 25_000 });
+    mocks.getShowsFiltered.mockResolvedValue([ranged]);
+    mocks.fullShowIdsForCaller.mockResolvedValue(new Set([ranged.id]));
+    const found = await searchShowsByName(USER, "Acquired");
+    expect(found.results[0].audienceLow).toBe(5_000);
+    expect(found.results[0].audienceHigh).toBe(25_000);
+    expect(Object.keys(found.results[0])).toEqual([
+      ...PUBLIC_KEYS,
+      "audienceLow",
+      "audienceHigh",
+    ]);
+
+    mocks.fullShowIdsForCaller.mockResolvedValue(new Set());
+    const pub = await searchShowsByName(USER, "Acquired");
+    expect(pub.results[0].audienceLow).toBe(5_000);
+    expect(pub.results[0].audienceHigh).toBe(25_000);
+    expect(JSON.stringify(pub)).not.toContain("secret-db-text");
+
+    mocks.getShowsFiltered.mockResolvedValue([makeShow({ audience_low: null, audience_high: -1 })]);
+    const plain = await searchShowsByName(USER, "Acquired");
+    expect(Object.keys(plain.results[0])).toEqual(PUBLIC_KEYS);
+  });
+
   it("keeps the catalog row when Podscan returns the same podcast id", async () => {
     mocks.getShowsFiltered.mockResolvedValue([makeShow()]);
     mocks.searchPodcasts.mockResolvedValue({
@@ -342,6 +366,20 @@ describe("toSearchedScoredShowRecord", () => {
     expect(record.description).toBe("");
   });
 
+  it("copies a stored range onto the plan record without changing the priced audience", () => {
+    const record = toSearchedScoredShowRecord(
+      makeShow({ audience_low: 5_000, audience_high: 25_000 })
+    );
+    expect(record.audienceSize).toBe(200000);
+    expect(record.estimatedCpm).toBe(40);
+    expect(record.audienceLow).toBe(5_000);
+    expect(record.audienceHigh).toBe(25_000);
+
+    const plain = toSearchedScoredShowRecord(makeShow());
+    expect(plain).not.toHaveProperty("audienceLow");
+    expect(plain).not.toHaveProperty("audienceHigh");
+  });
+
   it("marks a Podscan show as an estimate and falls back to the default rate card", () => {
     const draft = podscanPodcastToShow({
       podcast_id: "pd_Other999",
@@ -363,6 +401,9 @@ describe("toSearchedScoredShowRecord", () => {
     expect(record.estimatedCpm).toBe(28);
     expect(record.costIsEstimate).toBe(true);
     expect(record.audienceIsEstimate).toBe(true);
+    expect(record.audienceSize).toBe(0);
+    expect(record.categories).toEqual([]);
+    expect(record.imageUrl).toBeNull();
     expect(record).not.toHaveProperty("contactEmail");
     expect(JSON.stringify(record)).not.toContain("secret-db-text");
   });

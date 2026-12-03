@@ -1,4 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { excludeDeadYouTube } from "@/lib/discovery/discover-shows";
+import type { LiveChannelStats } from "@/lib/youtube/live";
+import { setAuthorizedChannelOverride } from "@/lib/youtube/authorized";
 import {
   MIN_YOUTUBE_AVG_VIEWS,
   MIN_YOUTUBE_AVG_VIEWS_FALLBACK,
@@ -16,6 +19,16 @@ import {
   readYoutubeLibraryForDiscovery,
   takeLibraryThenLive,
 } from "./read";
+
+// Live floor lookup runs whenever this key is set and the test did not inject liveStats.
+// Keep it absent so a developer or CI shell cannot change which rows survive.
+beforeEach(() => {
+  vi.stubEnv("YOUTUBE_API_KEY", "");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 function record(overrides: Partial<YoutubeChannelRecord> & { channel_id: string }): YoutubeChannelRecord {
   return {
@@ -158,7 +171,163 @@ describe("library-first discovery read", () => {
     expect(shows.map((show) => show.youtube_channel_id)).not.toContain("kids-true");
     expect(shows.map((show) => show.youtube_channel_id)).not.toContain("kids-topic");
     expect(shows[0].platform).toBe("youtube");
-    expect(shows[0].youtube_channel_id).toBe("c68");
+    expect(shows[0].youtube_channel_id).toBe("c00");
+  });
+
+  it("keeps active unconnected channels from live counts and searches only when too few survive", async () => {
+    setAuthorizedChannelOverride(null);
+    const store = createMemoryYoutubeStore();
+    const stamp = "2026-10-20T00:00:00.000Z";
+    const ids = Array.from({ length: 12 }, (_, index) => `UC${index.toString(36).padStart(22, "b")}`);
+    for (const [index, channelId] of ids.entries()) {
+      await store.saveChannel(
+        record({
+          channel_id: channelId,
+          subscriber_count: 1000 + index,
+          video_count: 40,
+          total_view_count: 2_000_000,
+          avg_recent_views: 20000,
+          avg_views_method: "estimated",
+          niche_tags: ["Health & Wellness"],
+          topic_categories: ["endurance athletes"],
+          keywords: ["workout"],
+          source_query: "health tips",
+          stats_refreshed_at: stamp,
+        })
+      );
+    }
+    const before = ids.map((id) => ({ ...store.channels.get(id)! }));
+    const passing = (id: string, index: number): LiveChannelStats => ({
+      channelId: id,
+      subscriberCount: 5000,
+      videoCount: index < 3 ? 40 : 4,
+      viewCount: index < 3 ? 2_000_000 : 100,
+      hiddenSubscriberCount: false,
+      country: "US",
+      defaultLanguage: "en",
+      title: id,
+      description: null,
+    });
+    const liveStats = vi.fn(async (requested: string[]) => {
+      const stats = new Map<string, LiveChannelStats>();
+      for (const id of requested) {
+        const index = ids.indexOf(id);
+        if (index >= 0) stats.set(id, passing(id, index));
+      }
+      return stats;
+    });
+    const live = vi.fn(async () => []);
+    const shows = await takeLibraryThenLive({
+      ...brief,
+      store,
+      now,
+      liveStats,
+      live,
+    });
+    expect(liveStats).toHaveBeenCalled();
+    expect(live).toHaveBeenCalledOnce();
+    expect(shows.map((show) => show.youtube_channel_id)).toEqual(ids.slice(0, 3));
+    expect(excludeDeadYouTube(shows)).toHaveLength(3);
+    expect(shows.every((show) => (show.audience_size ?? 0) > 0)).toBe(true);
+    for (const row of before) {
+      const stored = store.channels.get(row.channel_id);
+      expect(stored?.subscriber_count).toBe(row.subscriber_count);
+      expect(stored?.video_count).toBe(row.video_count);
+      expect(stored?.total_view_count).toBe(row.total_view_count);
+      expect(stored?.avg_recent_views).toBe(row.avg_recent_views);
+      expect(stored?.stats_refreshed_at).toBe(stamp);
+    }
+
+    const enough = vi.fn(async (requested: string[]) => {
+      const stats = new Map<string, LiveChannelStats>();
+      for (const id of requested) {
+        stats.set(id, {
+          channelId: id,
+          subscriberCount: 8000,
+          videoCount: 40,
+          viewCount: 2_000_000,
+          hiddenSubscriberCount: false,
+          country: "US",
+          defaultLanguage: "en",
+          title: id,
+          description: null,
+        });
+      }
+      return stats;
+    });
+    const skipped = vi.fn(async () => []);
+    const kept = await takeLibraryThenLive({
+      ...brief,
+      store,
+      now,
+      liveStats: enough,
+      live: skipped,
+    });
+    expect(skipped).not.toHaveBeenCalled();
+    expect(kept.length).toBe(12);
+    expect(excludeDeadYouTube(kept)).toHaveLength(12);
+    setAuthorizedChannelOverride(null);
+  });
+
+  it("drops an explicit non-US country from the live lookup and does not store it", async () => {
+    setAuthorizedChannelOverride(null);
+    const store = createMemoryYoutubeStore();
+    const stamp = "2026-10-20T00:00:00.000Z";
+    const us = "UCus11111111111111111111";
+    const gb = "UCgb11111111111111111111";
+    for (const channelId of [us, gb]) {
+      await store.saveChannel(
+        record({
+          channel_id: channelId,
+          country: "US",
+          description: "Training and health",
+          subscriber_count: 1000,
+          video_count: 40,
+          total_view_count: 2_000_000,
+          niche_tags: ["Health & Wellness"],
+          topic_categories: ["endurance athletes"],
+          stats_refreshed_at: stamp,
+        })
+      );
+    }
+    const before = [us, gb].map((id) => ({ ...store.channels.get(id)! }));
+    const liveStats = vi.fn(async (requested: string[]) => {
+      const stats = new Map<string, LiveChannelStats>();
+      for (const id of requested) {
+        stats.set(id, {
+          channelId: id,
+          subscriberCount: 8000,
+          videoCount: 40,
+          viewCount: 2_000_000,
+          hiddenSubscriberCount: false,
+          country: id === gb ? "GB" : "US",
+          defaultLanguage: "en",
+          title: id,
+          description: "The best fitness channel for your home workouts",
+        });
+      }
+      return stats;
+    });
+    const live = vi.fn(async () => []);
+    const shows = await takeLibraryThenLive({
+      ...brief,
+      store,
+      now,
+      liveStats,
+      live,
+    });
+    expect(shows.map((show) => show.youtube_channel_id)).toEqual([us]);
+    expect(live).toHaveBeenCalledOnce();
+    for (const row of before) {
+      const stored = store.channels.get(row.channel_id);
+      expect(stored?.country).toBe("US");
+      expect(stored?.description).toBe(row.description);
+      expect(stored?.subscriber_count).toBe(row.subscriber_count);
+      expect(stored?.video_count).toBe(row.video_count);
+      expect(stored?.total_view_count).toBe(row.total_view_count);
+      expect(stored?.stats_refreshed_at).toBe(stamp);
+    }
+    setAuthorizedChannelOverride(null);
   });
 
   it("runs the live search when fewer than 10 match and keeps library shows first", async () => {
@@ -185,7 +354,8 @@ describe("library-first discovery read", () => {
     ]);
     const shows = await takeLibraryThenLive({ ...brief, store, now, live });
     expect(live).toHaveBeenCalledOnce();
-    expect(shows.map((show) => show.youtube_channel_id)).toEqual(["lib-2", "lib-1", "live-9"]);
+    expect(shows.map((show) => show.youtube_channel_id)).toEqual(["lib-1", "lib-2", "live-9"]);
+    expect(shows[0].audience_size).toBe(0);
     expect(liveShow.channel_id).toBe("live-1");
   });
 
@@ -354,8 +524,12 @@ describe("library rings combined", () => {
     );
     const ranked = rankLibraryMatches(rows, { ringTerms: ["protein gummies"] });
     expect(ranked).toHaveLength(YOUTUBE_LIBRARY_CAP);
-    expect(ranked[0].row.channel_id).toBe(`h${String(YOUTUBE_LIBRARY_CAP + 9).padStart(4, "0")}`);
-    expect(ranked.at(-1)?.row.channel_id).toBe("h0010");
+    expect(ranked[0].row.channel_id).toBe("h0000");
+    expect(ranked.at(-1)?.row.channel_id).toBe(`h${String(YOUTUBE_LIBRARY_CAP - 1).padStart(4, "0")}`);
+    expect(ranked[0].show.audience_size).toBe(0);
+    const authorized = rankLibraryMatches(rows, { ringTerms: ["protein gummies"] }, YOUTUBE_LIBRARY_CAP, new Set(rows.map((row) => row.channel_id)));
+    expect(authorized[0].row.channel_id).toBe(`h${String(YOUTUBE_LIBRARY_CAP + 9).padStart(4, "0")}`);
+    expect(authorized[0].show.audience_size).toBeGreaterThan(0);
   });
 
   it("runs the live top-up only when the combined total is under 10", async () => {
