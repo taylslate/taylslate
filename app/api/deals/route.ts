@@ -34,7 +34,8 @@ export async function GET(request: NextRequest) {
       typeof (err as { code?: unknown }).code === "string"
         ? (err as { code: string }).code
         : "error";
-    console.error("[GET /api/deals]", code);
+    const message = err instanceof Error ? err.message : "Unknown error";
+    console.error("[GET /api/deals]", code, message);
     return NextResponse.json({ error: "Failed to fetch deals" }, { status: 500 });
   }
 }
@@ -142,6 +143,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ deal }, { status: 201 });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json({ error: `Failed to create deal: ${message}` }, { status: 500 });
+    console.error("[POST /api/deals]", message);
+    return NextResponse.json({ error: "Failed to create deal" }, { status: 500 });
   }
 }

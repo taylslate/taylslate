@@ -1,16 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const { getUser, from, canEditShow, updateShowEnrichment, backfillShowPodscanData, getPodscanClientSafe, getPodcastDetails, isVerifiedPodcastMatch } = vi.hoisted(() => ({
-  getUser: vi.fn(),
-  from: vi.fn(),
-  canEditShow: vi.fn(),
-  updateShowEnrichment: vi.fn(),
-  backfillShowPodscanData: vi.fn(),
-  getPodscanClientSafe: vi.fn(),
-  getPodcastDetails: vi.fn(),
-  isVerifiedPodcastMatch: vi.fn(),
-}));
+const { getUser, from, canEditShow, updateShowEnrichment, backfillShowPodscanData, getPodscanClientSafe, getPodcastDetails, isVerifiedPodcastMatch, PodscanError } = vi.hoisted(() => {
+  class PodscanError extends Error {
+    status?: number;
+    constructor(message: string, status?: number) {
+      super(message);
+      this.name = "PodscanError";
+      this.status = status;
+    }
+  }
+  return {
+    getUser: vi.fn(),
+    from: vi.fn(),
+    canEditShow: vi.fn(),
+    updateShowEnrichment: vi.fn(),
+    backfillShowPodscanData: vi.fn(),
+    getPodscanClientSafe: vi.fn(),
+    getPodcastDetails: vi.fn(),
+    isVerifiedPodcastMatch: vi.fn(),
+    PodscanError,
+  };
+});
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
@@ -31,7 +42,7 @@ vi.mock("@/lib/shows/can-edit-show", () => ({
 vi.mock("@/lib/enrichment/podscan", () => ({
   getPodscanClientSafe: () => getPodscanClientSafe(),
   getPodcastDetails: (...args: unknown[]) => getPodcastDetails(...args),
-  PodscanError: class PodscanError extends Error {},
+  PodscanError,
 }));
 
 vi.mock("@/lib/enrichment/podscan-match", () => ({
@@ -141,5 +152,68 @@ describe("POST /api/shows/[id]/enrich", () => {
     const body = await res.json();
     expect(body.podscan_id).toBe("pd_night");
     expect(JSON.stringify(written)).not.toMatch(/audience_size|demographics|LMNT|Podscan blurb|Society/);
+  });
+
+  it("returns a generic Podscan error and hides the provider message", async () => {
+    const leak = 'Podscan API error: 500 duplicate key value violates unique constraint "shows_pkey"';
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    canEditShow.mockResolvedValue(true);
+    getPodscanClientSafe.mockReturnValue({});
+    getPodcastDetails.mockRejectedValue(new PodscanError(leak, 500));
+
+    try {
+      const res = await POST(new NextRequest("http://x/api/shows/show-1/enrich", { method: "POST" }), {
+        params: Promise.resolve({ id: "show-1" }),
+      });
+      expect(res.status).toBe(502);
+      const body = await res.json();
+      expect(body).toEqual({ error: "Could not enrich this show from Podscan." });
+      expect(JSON.stringify(body)).not.toContain(leak);
+      expect(JSON.stringify(body)).not.toContain("shows_pkey");
+      expect(errorSpy).toHaveBeenCalled();
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("keeps a client Podscan status without returning the raw message", async () => {
+    const leak = "Podscan API error: 429 Too Many Requests";
+    canEditShow.mockResolvedValue(true);
+    getPodscanClientSafe.mockReturnValue({});
+    getPodcastDetails.mockRejectedValue(new PodscanError(leak, 429));
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const res = await POST(new NextRequest("http://x/api/shows/show-1/enrich", { method: "POST" }), {
+        params: Promise.resolve({ id: "show-1" }),
+      });
+      expect(res.status).toBe(429);
+      const body = await res.json();
+      expect(body).toEqual({ error: "Could not enrich this show from Podscan." });
+      expect(JSON.stringify(body)).not.toContain("429");
+      expect(JSON.stringify(body)).not.toContain(leak);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("returns a generic error for a non-Podscan throw", async () => {
+    const leak = 'permission denied for table "shows"';
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    canEditShow.mockResolvedValue(true);
+    getPodscanClientSafe.mockReturnValue({});
+    getPodcastDetails.mockRejectedValue(new Error(leak));
+
+    try {
+      const res = await POST(new NextRequest("http://x/api/shows/show-1/enrich", { method: "POST" }), {
+        params: Promise.resolve({ id: "show-1" }),
+      });
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body).toEqual({ error: "Internal server error" });
+      expect(JSON.stringify(body)).not.toContain(leak);
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });

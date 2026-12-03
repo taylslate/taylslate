@@ -403,13 +403,45 @@ describe("POST /api/shows", () => {
   });
 
   it("reports a roster-link failure instead of returning the show as created", async () => {
-    claimShow.mockRejectedValue(new Error("insert failed"));
-    const res = await call();
-    expect(res.status).toBe(500);
-    const body = await res.json();
-    expect(body.error).toMatch(/roster link failed/i);
-    expect(body.error).toMatch(/insert failed/);
-    expect(body.show.id).toBe("show-1");
-    expect(claimShow).toHaveBeenCalledWith("show-1", undefined);
+    const leak =
+      'duplicate key value violates unique constraint "agent_show_relationships_pkey"';
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    claimShow.mockRejectedValue(new Error(leak));
+
+    try {
+      const res = await call();
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body.error).toBe("Show created, but the roster link failed.");
+      expect(body.show.id).toBe("show-1");
+      const raw = JSON.stringify(body);
+      expect(raw).not.toContain(leak);
+      expect(raw).not.toContain("agent_show_relationships_pkey");
+      expect(claimShow).toHaveBeenCalledWith("show-1", undefined);
+      expect(errorSpy).toHaveBeenCalledWith("Roster link failed after creating show:", leak);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("does not copy a non-Error roster-link failure into the response", async () => {
+    const leak = 'null value in column "agent_id" of relation "agent_show_relationships"';
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    claimShow.mockRejectedValue({ message: leak, code: "23502" });
+
+    try {
+      const res = await call();
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body.error).toBe("Show created, but the roster link failed.");
+      expect(JSON.stringify(body)).not.toContain(leak);
+      expect(JSON.stringify(body)).not.toContain("23502");
+      expect(errorSpy).toHaveBeenCalledWith(
+        "Roster link failed after creating show:",
+        "Unknown error"
+      );
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });

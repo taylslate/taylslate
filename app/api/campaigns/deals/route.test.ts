@@ -227,4 +227,62 @@ describe("POST /api/campaigns/deals flight dates", () => {
     expect(savedCampaign.recommendations[0]).not.toHaveProperty("contact_email");
     expect(JSON.stringify(savedCampaign)).not.toContain("planted@example.test");
   });
+
+  it("returns a generic deal error and hides the database message", async () => {
+    const leak = 'duplicate key value violates unique constraint "deals_show_id_key"';
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    addDeals.mockRejectedValue(new Error(leak));
+
+    try {
+      const res = await POST(
+        post({
+          campaign_name: "Fall",
+          brief: { version: 2 },
+          recommendations: [podcast({ show_id: "show-1" })],
+          youtube_recommendations: [],
+        }) as never
+      );
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.created).toBe(0);
+      expect(body.failed).toBe(1);
+      expect(body.errors).toEqual(["Could not create a deal for this show."]);
+      const raw = JSON.stringify(body);
+      expect(raw).not.toContain(leak);
+      expect(raw).not.toContain("deals_show_id_key");
+      expect(raw).not.toContain("show-1");
+      expect(errorSpy).toHaveBeenCalledWith("[campaigns/deals] Error for show show-1:", leak);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("does not copy a non-Error deal failure into the response", async () => {
+    const leak = 'relation "deals" does not exist';
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    addDeals.mockRejectedValue({ message: leak, code: "42P01" });
+
+    try {
+      const res = await POST(
+        post({
+          campaign_name: "Fall",
+          brief: { version: 2 },
+          recommendations: [podcast()],
+          youtube_recommendations: [],
+        }) as never
+      );
+      expect(res.status).toBe(200);
+      const body = await res.json();
+      expect(body.errors).toEqual(["Could not create a deal for this show."]);
+      const raw = JSON.stringify(body);
+      expect(raw).not.toContain(leak);
+      expect(raw).not.toContain("42P01");
+      expect(errorSpy).toHaveBeenCalledWith(
+        "[campaigns/deals] Error for show show-1:",
+        "Unknown error"
+      );
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
 });

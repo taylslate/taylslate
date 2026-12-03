@@ -359,7 +359,7 @@ export async function POST(request: NextRequest) {
     } catch (err) {
       failed++;
       const message = err instanceof Error ? err.message : "Unknown error";
-      errors.push(`Show ${dealData.show_id}: ${message}`);
+      errors.push("Could not create a deal for this show.");
       console.error(`[campaigns/deals] Error for show ${dealData.show_id}:`, message);
     }
   }

@@ -111,8 +111,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ drafts });
   } catch (err) {
     const errMessage = err instanceof Error ? err.message : "Unknown error";
+    console.error("[campaigns/outreach/generate]", errMessage);
     return NextResponse.json(
-      { error: `Outreach generation failed: ${errMessage}` },
+      { error: "Outreach generation failed." },
       { status: 500 }
     );
   }
