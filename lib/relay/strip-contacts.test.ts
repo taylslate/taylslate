@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CONTACT_STRIP_PATTERNS, stripContactDetails } from "./strip-contacts";
+import { CONTACT_STRIP_PATTERNS, SOCIAL_PROFILE_HOSTS, stripContactDetails } from "./strip-contacts";
 
 const locked = { unlocked: false } as const;
 
@@ -9,8 +9,32 @@ describe("stripContactDetails", () => {
       "mailto",
       "contact_host",
       "linkedin",
+      "social",
       "url",
       "email",
+      "handle",
+    ]);
+  });
+
+  it("keeps the social host list in one constant", () => {
+    expect([...SOCIAL_PROFILE_HOSTS]).toEqual([
+      "instagram.com",
+      "x.com",
+      "twitter.com",
+      "tiktok.com",
+      "youtube.com",
+      "youtu.be",
+      "facebook.com",
+      "fb.com",
+      "threads.net",
+      "snapchat.com",
+      "pinterest.com",
+      "twitch.tv",
+      "linkedin.com",
+      "linktr.ee",
+      "beacons.ai",
+      "substack.com",
+      "patreon.com",
     ]);
   });
 
@@ -67,8 +91,122 @@ describe("stripContactDetails", () => {
   });
 
   it("returns the input unchanged when unlocked", () => {
-    const text = "ada@example.test (555) 555-0199 https://wa.me/1555";
+    const text =
+      "ada@example.test (555) 555-0199 https://wa.me/1555 https://instagram.com/taylslate @taylslate";
     expect(stripContactDetails(text, { unlocked: true })).toEqual({ text, removed: false });
+  });
+
+  describe("social profiles and handles", () => {
+    const profiles = [
+      "instagram.com/taylslate",
+      "x.com/taylslate",
+      "twitter.com/taylslate",
+      "tiktok.com/@taylslate",
+      "youtube.com/@taylslate",
+      "youtube.com/c/taylslate",
+      "youtube.com/channel/taylslate",
+      "youtube.com/user/taylslate",
+      "youtu.be/taylslate",
+      "facebook.com/taylslate",
+      "fb.com/taylslate",
+      "threads.net/@taylslate",
+      "snapchat.com/add/taylslate",
+      "pinterest.com/taylslate",
+      "twitch.tv/taylslate",
+      "linkedin.com/in/taylslate",
+      "linkedin.com/company/taylslate",
+      "uk.linkedin.com/company/taylslate",
+      "linktr.ee/taylslate",
+      "beacons.ai/taylslate",
+      "taylslate.substack.com",
+      "taylslate.substack.com/p/hello",
+      "patreon.com/taylslate",
+    ];
+
+    const samples = profiles.flatMap((url) => [
+      `https://${url}`,
+      `http://${url}`,
+      `www.${url}`,
+      url,
+    ]);
+
+    it.each(samples)("removes %s", (sample) => {
+      const out = stripContactDetails(`See ${sample} today`, locked);
+      expect(out).toEqual({ text: "See [contact removed] today", removed: true });
+    });
+
+    it("removes a social url written in another case", () => {
+      const out = stripContactDetails("See HTTPS://WWW.Instagram.com/Taylslate today", locked);
+      expect(out).toEqual({ text: "See [contact removed] today", removed: true });
+    });
+
+    it("removes the href and the text of an html anchor", () => {
+      const html =
+        '<a href="https://instagram.com/taylslate">instagram.com/taylslate</a> <a href=\'http://www.x.com/taylslate\'>@taylslate</a>';
+      const out = stripContactDetails(html, locked);
+      expect(out).toEqual({
+        text: '<a href="[contact removed]">[contact removed]</a> <a href=\'[contact removed]\'>[contact removed]</a>',
+        removed: true,
+      });
+    });
+
+    it("strips a subject line", () => {
+      const subject = "Re: saw instagram.com/taylslate and @taylslate";
+      const out = stripContactDetails(subject, locked);
+      expect(out).toEqual({
+        text: "Re: saw [contact removed] and [contact removed]",
+        removed: true,
+      });
+    });
+
+    it.each([
+      ["follow @taylslate today", "follow [contact removed] today"],
+      ["follow @tayl_slate today", "follow [contact removed] today"],
+      ["@tayl.slate today", "[contact removed] today"],
+      ["handle: @tayl.slate", "handle: [contact removed]"],
+      ["follow (@taylslate) today", "follow ([contact removed]) today"],
+      ["follow @Ab today", "follow [contact removed] today"],
+      ["Ping @taylslate.", "Ping [contact removed]."],
+    ])("removes bare handle in %s", (input, expected) => {
+      expect(stripContactDetails(input, locked)).toEqual({ text: expected, removed: true });
+    });
+
+    it("removes an email once and still removes a separate handle", () => {
+      const samples = [
+        ["write ada@example.test today", "write [contact removed] today"],
+        ["write ada @ example.test today", "write [contact removed] today"],
+        ["Ping user.name@example.test now", "Ping [contact removed] now"],
+        ["Email ada@example.test or @taylslate", "Email [contact removed] or [contact removed]"],
+        ["my handle is @tayl.slate", "my handle [contact removed]"],
+      ] as const;
+      for (const [input, expected] of samples) {
+        const out = stripContactDetails(input, locked);
+        expect(out).toEqual({ text: expected, removed: true });
+        expect(out.text.split("[contact removed]").length - 1).toBe(
+          expected.split("[contact removed]").length - 1
+        );
+      }
+    });
+
+    it("keeps clock mentions, a one-character mention, and ordinary prose", () => {
+      const text = [
+        "Meet @ 3pm or @3pm or @3PM or @10am or @10 or @12:00 or @10:30pm.",
+        "Budget $25 CPM on 2026-12-01. Ping ada@localhost please.",
+        "A single @a stays. Order @café today. The read felt natural.",
+      ].join(" ");
+      expect(stripContactDetails(text, locked)).toEqual({ text, removed: false });
+    });
+
+    it("keeps sites that are not social profiles", () => {
+      const text = [
+        "Watch https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "and https://box.com/taylslate",
+        "and https://notinstagram.com/taylslate",
+        "and https://aurora.example/products",
+        "I use instagram.com and youtube.com and www.substack.com.",
+      ].join(" ");
+      expect(stripContactDetails(text, locked)).toEqual({ text, removed: false });
+    });
   });
 
   it.each([

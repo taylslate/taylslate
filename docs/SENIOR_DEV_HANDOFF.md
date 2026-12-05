@@ -4804,3 +4804,33 @@ No migration. No email was sent.
 - `docs/EMAILS.md`, `README.md`, and `STATUS.md` still describe a thin ink header.
 - Invoice and IO table headers stay on ink, not navy.
 - Auth HTML is in the repo only. It is not on the hosted Supabase project.
+
+## RELAY-SOCIAL1
+
+### What was built
+
+While a thread is locked, `stripContactDetails` replaces social profile links and bare `@handle` mentions with `[contact removed]`. Plain text, HTML, and the subject already go through this function, so the same pass covers all three. An unlocked thread is unchanged.
+
+The host list is `SOCIAL_PROFILE_HOSTS`. A link matches with or without `http://`, `https://`, or `www.`. `youtube.com` counts only for `/@handle`, `/c/`, `/channel/`, and `/user/`. A `substack.com` newsletter subdomain counts, including with no extra path. `linkedin.com` counts for any path, including a country subdomain. A bare handle is an `@` plus at least two characters from letters, digits, `_`, and `.`, and it is left alone when it is part of an email. `@ 3pm`, `@3pm`, `@10am`, and `@10:30pm` stay.
+
+No migration. No other relay file was edited.
+
+### Where
+
+- `lib/relay/strip-contacts.ts`
+- `lib/relay/strip-contacts.test.ts`
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 559 files, 4559 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on `lib/relay/strip-contacts.ts` and `lib/relay/strip-contacts.test.ts`: 0 errors, 0 warnings.
+
+### Known gaps
+
+- `youtube.com/watch` stays. `youtu.be/<id>` is removed.
+- Besides LinkedIn and Substack, a subdomain other than `www` stays. `m.facebook.com/name` is one of those.
+- `www.substack.com` stays. A dotted handle after a word, such as `is @tayl.slate`, is removed by the existing email pass as one token.
+- The subject is still stripped when the thread is unlocked, because `cleanSubject` always calls this function locked. That is the same rule already used for an email in the subject.
