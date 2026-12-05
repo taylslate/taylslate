@@ -57,7 +57,7 @@ describe("POST /api/stripe/payment-method/setup-intent", () => {
       expect(body).toEqual({ error: "Could not start card setup." });
       expect(body).not.toHaveProperty("code");
       expect(JSON.stringify(body)).not.toContain(LEAK);
-      expect(errorSpy).toHaveBeenCalledWith("[setup-intent]", LEAK);
+      expect(errorSpy).toHaveBeenCalledWith("[setup-intent]", LEAK, undefined, undefined);
     } finally {
       errorSpy.mockRestore();
     }
@@ -73,7 +73,7 @@ describe("POST /api/stripe/payment-method/setup-intent", () => {
       expect(body).toEqual({ error: "Could not start card setup." });
       expect(JSON.stringify(body)).not.toContain(LEAK);
       expect(JSON.stringify(body)).not.toContain("42P01");
-      expect(errorSpy).toHaveBeenCalledWith("[setup-intent]", "Unknown error");
+      expect(errorSpy).toHaveBeenCalledWith("[setup-intent]", "Unknown error", undefined, undefined);
     } finally {
       errorSpy.mockRestore();
     }
@@ -95,7 +95,12 @@ describe("POST /api/stripe/payment-method/setup-intent", () => {
       expect(body).toEqual({ error: "Could not start card setup." });
       expect(JSON.stringify(body)).not.toContain(message);
       expect(JSON.stringify(body)).not.toContain("secret_key_required");
-      expect(errorSpy).toHaveBeenCalledWith("[setup-intent]", message);
+      expect(errorSpy).toHaveBeenCalledWith(
+        "[setup-intent]",
+        message,
+        "secret_key_required",
+        "invalid_request_error"
+      );
       expect(errorSpy.mock.calls.some((call) => String(call[0]).includes("key mismatch"))).toBe(true);
     } finally {
       errorSpy.mockRestore();

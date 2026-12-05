@@ -36,7 +36,7 @@ describe("GET /api/stripe/payment-method/list", () => {
     stripe.customers.listPaymentMethods.mockRejectedValueOnce(new Error(LEAK));
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      const res = await GET(new Request("http://x/api/stripe/payment-method/list") as never);
+      const res = await GET();
       expect(res.status).toBe(500);
       const body = await res.json();
       expect(body).toEqual({ error: "Could not load payment methods." });
@@ -51,7 +51,7 @@ describe("GET /api/stripe/payment-method/list", () => {
     stripe.customers.listPaymentMethods.mockRejectedValueOnce({ message: LEAK, code: "42P01" });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      const res = await GET(new Request("http://x/api/stripe/payment-method/list") as never);
+      const res = await GET();
       expect(res.status).toBe(500);
       const body = await res.json();
       expect(body).toEqual({ error: "Could not load payment methods." });

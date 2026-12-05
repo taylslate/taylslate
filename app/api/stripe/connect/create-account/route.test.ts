@@ -40,7 +40,7 @@ describe("POST /api/stripe/connect/create-account", () => {
     stripe.accounts.create.mockRejectedValueOnce(new Error(LEAK));
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      const res = await POST(new Request("http://x/api/stripe/connect/create-account", { method: "POST" }) as never);
+      const res = await POST();
       expect(res.status).toBe(500);
       const body = await res.json();
       expect(body).toEqual({ error: "Could not create the payout account." });
@@ -55,7 +55,7 @@ describe("POST /api/stripe/connect/create-account", () => {
     stripe.accounts.create.mockRejectedValueOnce({ message: LEAK, code: "42P01" });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      const res = await POST(new Request("http://x/api/stripe/connect/create-account", { method: "POST" }) as never);
+      const res = await POST();
       expect(res.status).toBe(500);
       const body = await res.json();
       expect(body).toEqual({ error: "Could not create the payout account." });

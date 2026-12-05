@@ -67,15 +67,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ clientSecret: setupIntent.client_secret });
   } catch (err: unknown) {
     const isStripeError = err && typeof err === "object" && "type" in err;
-    console.error("[setup-intent]", err instanceof Error ? err.message : "Unknown error");
-    if (isStripeError) {
-      const stripeErr = err as {
-        type: string;
-        code?: string;
-        message?: string;
-        statusCode?: number;
-      };
-
+    const stripeErr = isStripeError
+      ? (err as { type: string; code?: string; statusCode?: number })
+      : null;
+    console.error("[setup-intent]", err instanceof Error ? err.message : "Unknown error", stripeErr?.code, stripeErr?.type);
+    if (stripeErr) {
       // Check for key mismatch (test vs live mode). The response stays a fixed sentence.
       if (stripeErr.code === "secret_key_required" || (err instanceof Error && /mode/.test(String(err)))) {
         console.error(
