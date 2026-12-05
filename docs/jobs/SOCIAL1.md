@@ -53,7 +53,7 @@ A throwaway script (not committed) called `redactSurfaceSocials` with a null vie
 
 ## Open questions
 
-- The settings and onboarding forms send the ids they loaded. A surface added in that session has no id until the page reloads, so a second save before reload inserts a new row and deletes the previous one. The job limited those files to `toDraft`.
+- Settings now writes the saved rows back into the editor, so a surface added in that session keeps its id on the next save. Onboarding still sends only the drafts it loaded. A surface added there has no id until reload, so a second save before reload inserts a new row and deletes the previous one.
 - Migration 105 is already on prod. This branch only adds the file. Do not paste it again.
 
 ## Screenshots

@@ -52,6 +52,8 @@ export default function ShowSurfacesSettingsForm({ initial }: { initial: Sellabl
       return;
     }
     setSaved(true);
+    const data = await res.json();
+    setDrafts((data.surfaces as SellableSurface[]).map(toDraft));
   };
 
   return (

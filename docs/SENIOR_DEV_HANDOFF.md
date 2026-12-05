@@ -4579,5 +4579,5 @@ Migration 105 is already applied to prod (Dec 5, 2026, Chris's OK). This PR only
 
 ### Known gaps
 
-- A surface added in the same settings session has no id until reload. A second save before reload replaces that row. The forms were limited to `toDraft`.
+- Settings writes the saved rows back into the editor, so a new surface keeps its id on the next save. Onboarding still has no id for a surface added in that session until reload.
 - `plan/page.test.tsx` and `media-plan-builder.test.tsx` were updated so the suite still typechecks. They were not on the Owns list.
