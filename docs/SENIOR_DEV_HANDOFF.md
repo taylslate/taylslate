@@ -4882,3 +4882,33 @@ Copy is unchanged. One existing apostrophe in the geography empty state is escap
 - Existing em dashes in onboarding copy were left for the copy pass, including `app/onboarding/show/welcome/welcome-form.tsx`.
 - `app/onboarding/show/surfaces/**` was not edited. That step uses the shared show shell, so it gets the card, the navy continue button, and the gold progress mark.
 - No migration. Do not merge. Skeen reviews.
+
+## RELAY-SOCIAL1
+
+### What was built
+
+While a thread is locked, `stripContactDetails` replaces social profile links and bare `@handle` mentions with `[contact removed]`. Plain text, HTML, and the subject already go through this function, so the same pass covers all three. An unlocked thread is unchanged.
+
+The host list is `SOCIAL_PROFILE_HOSTS`, including `instagr.am`, `fb.me`, `threads.com`, `bsky.app`, and `onlyfans.com`. A link matches with or without a scheme, and with up to three labels in front (`www`, `m`, `mobile`, `vm`, `web`). `youtube.com` counts only for `/@handle`, `/c/`, `/channel/`, and `/user/`, including `m.youtube.com`. A `substack.com` newsletter subdomain counts, including with no extra path. `linkedin.com` counts for any path, including a country subdomain. A profile also matches after `:`, `,`, `|`, `[`, `{`, `;`, or `=`, so `see:instagram.com/xy` is removed. A bare handle is an `@` plus at least two characters from letters, digits, `_`, and `.`, and it is left alone when it is part of an email. `@ 3pm`, `@3pm`, `@10am`, `@10:30pm`, `@noon`, and `@midnight` stay. `@100k` and `@2x` stay.
+
+No migration. No other relay file was edited.
+
+### Where
+
+- `lib/relay/strip-contacts.ts`
+- `lib/relay/strip-contacts.test.ts`
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 560 files, 4629 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on `lib/relay/strip-contacts.ts` and `lib/relay/strip-contacts.test.ts`: 0 errors, 0 warnings.
+
+### Known gaps
+
+- `youtube.com/watch` stays, including `m.youtube.com/watch`. `youtu.be/<id>` is removed.
+- A fourth subdomain label stays. A host glued onto letters stays, such as `notinstagram.com`.
+- `www.substack.com` stays. A dotted handle after a word, such as `is @tayl.slate`, is removed by the existing email pass as one token.
+- The subject is still stripped when the thread is unlocked, because `cleanSubject` always calls this function locked. That is the same rule already used for an email in the subject.
