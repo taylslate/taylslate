@@ -148,6 +148,39 @@ describe("DirectShowSearch", () => {
     expect(container.innerHTML).not.toContain("animate-");
   });
 
+  it("says the audience is not yet known when the size is zero and there is no range", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({
+          podscanAvailable: true,
+          results: [
+            {
+              key: "catalog:42",
+              name: "Night Desk",
+              platform: "podcast",
+              audienceSize: 0,
+              categories: ["Health"],
+              imageUrl: null,
+              origin: "taylslate",
+              inPlan: false,
+            },
+          ],
+        })
+      )
+    );
+    render(<DirectShowSearch campaignId={CAMP} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add a show by name" }));
+    fireEvent.change(screen.getByLabelText("Search shows by name"), {
+      target: { value: "Night" },
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(screen.getByText(/Audience not yet known/)).toBeInTheDocument();
+    expect(screen.queryByText(/^0$/)).not.toBeInTheDocument();
+  });
+
   it("posts the show key and refreshes after a successful add", async () => {
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       if (String(url).includes("/add")) {

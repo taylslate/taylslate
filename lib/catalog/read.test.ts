@@ -12,12 +12,14 @@ const state = vi.hoisted(() => ({
   error: null as { code?: string; message?: string } | null,
   calls: [] as Call[],
   hang: false,
+  failColumns: [] as string[],
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({
   supabaseAdmin: {
     from: (table: string) => {
       state.calls.push({ op: "from", value: table });
+      const meta = { column: "" };
       const builder: Record<string, unknown> = {};
       const chain = () => builder;
       builder.select = (columns: string) => {
@@ -25,6 +27,7 @@ vi.mock("@/lib/supabase/admin", () => ({
         return builder;
       };
       builder.ilike = (column: string, pattern: string) => {
+        meta.column = column;
         state.calls.push({ op: "ilike", column, value: pattern });
         return builder;
       };
@@ -57,6 +60,9 @@ vi.mock("@/lib/supabase/admin", () => ({
         reject?: (reason: unknown) => unknown
       ) => {
         if (state.hang) return new Promise(() => {});
+        if (state.failColumns.includes(meta.column)) {
+          return Promise.resolve({ data: null, error: { code: "57014" } }).then(resolve, reject);
+        }
         return Promise.resolve({
           data: state.error ? null : state.rows,
           error: state.error,
@@ -94,6 +100,7 @@ beforeEach(() => {
   state.error = null;
   state.calls = [];
   state.hang = false;
+  state.failColumns = [];
   delete process.env.OPEN_CATALOG_READ;
 });
 
@@ -156,8 +163,31 @@ describe("open catalog reader", () => {
     expect(limits.at(-1)).toBe(80);
 
     state.calls = [];
+    await queryOpenCatalog({
+      terms: ["Health"],
+      categories: ["He{alth", 'Say "hi"', "A\\B", "Health}"],
+      match: "title",
+    });
+    expect(state.calls.find((call) => call.op === "overlaps")).toBeUndefined();
+
+    state.calls = [];
     await queryOpenCatalog({ terms: ["Health"], match: "title", limit: 10 });
     expect(state.calls.filter((call) => call.op === "ilike").map((call) => call.column)).toEqual(["title"]);
+  });
+
+  it("keeps rows from the queries that succeed", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    state.failColumns = ["author"];
+    state.rows = [row(), row({ podcast_index_id: 43, title: "Other Cast" })];
+    const found = await queryOpenCatalog({ terms: ["Health"], limit: 10 });
+    expect(found.ok).toBe(true);
+    expect(found.rows.map((item) => item.podcast_index_id)).toEqual([42, 43]);
+    expect(errorSpy).toHaveBeenCalledWith("[open-catalog] read", "57014");
+    expect(JSON.stringify(errorSpy.mock.calls)).not.toContain("owner@example.com");
+
+    state.failColumns = ["title", "author"];
+    const none = await queryOpenCatalog({ terms: ["Health"], limit: 10 });
+    expect(none).toEqual({ ok: false, rows: [] });
   });
 
   it("logs only an error code and returns an empty list", async () => {

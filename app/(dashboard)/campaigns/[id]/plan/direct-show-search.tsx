@@ -203,7 +203,9 @@ export default function DirectShowSearch({ campaignId }: { campaignId: string })
                       {platformLabel(row.platform)}
                       {", "}
                       {formatAudienceRange(row.audienceLow, row.audienceHigh) ??
-                        row.audienceSize.toLocaleString("en-US")}
+                        (row.audienceSize > 0
+                          ? row.audienceSize.toLocaleString("en-US")
+                          : "Audience not yet known")}
                       {row.origin === "podscan" ? " est." : ""}
                       {row.categories.length > 0 ? `, ${row.categories.join(", ")}` : ""}
                     </div>

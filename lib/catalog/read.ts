@@ -176,7 +176,7 @@ function categoryVariants(categories: string[]): string[] {
   const seen = new Set<string>();
   for (const category of categories) {
     const trimmed = category.trim();
-    if (!trimmed || trimmed.length > MAX_CATEGORY || /[\u0000,]/.test(trimmed)) continue;
+    if (!trimmed || trimmed.length > MAX_CATEGORY || /[\u0000,{}\\"]/.test(trimmed)) continue;
     for (const variant of [trimmed, trimmed.toLowerCase()]) {
       if (seen.has(variant)) continue;
       seen.add(variant);
@@ -226,19 +226,21 @@ export async function queryOpenCatalog(input: OpenCatalogSearch): Promise<OpenCa
     }
 
     const results = await Promise.all(queries.map((query) => run(query)));
-    const failed = results.find((result) => result.error);
-    if (failed?.error) {
-      logRead(failed.error.code ?? "error");
-      return { ok: false, rows: [] };
-    }
     const rows: OpenCatalogRow[] = [];
+    let failures = 0;
     for (const result of results) {
+      if (result.error) {
+        failures += 1;
+        logRead(result.error.code ?? "error");
+        continue;
+      }
       if (!Array.isArray(result.data)) continue;
       for (const item of result.data) {
         const row = asRow(item);
         if (row) rows.push(row);
       }
     }
+    if (results.length > 0 && failures === results.length) return { ok: false, rows: [] };
     return { ok: true, rows: dedupe(rows) };
   } catch (error) {
     logRead(errorCode(error));
