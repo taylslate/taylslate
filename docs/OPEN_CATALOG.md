@@ -61,7 +61,7 @@ Text is stripped of U+0000 and lone surrogates before it is stored. Logs are cou
 
 ## What is stored
 
-`public.open_catalog`, keyed by `podcast_index_id`. Migration `104_open_catalog.sql` is in the repo and is not applied.
+`public.open_catalog`, keyed by `podcast_index_id`. Migration `104_open_catalog.sql` is applied to production (checked Dec 5, 2026). The table had 0 rows before the Mac import.
 
 From the dump: title, author, language, categories, feed URL, Apple ID, episode count, first and last episode dates.
 
@@ -124,6 +124,14 @@ There is no clean terms-compliant review count in this lane. The audience column
 
 `public.show_contacts` requires `podscan_id` and references `public.podscan_catalog`. Its source check is `podscan` or `apple_rss`. That table is Podscan-specific. This importer stores `itunes:owner` email on `open_catalog.owner_email` and does not write `show_contacts`.
 
+## Reading
+
+Server-side reads go through `lib/catalog/read.ts` with the service role (`supabaseAdmin`). The select list is `podcast_index_id, apple_id, feed_url, title, author, categories, episode_count, last_episode_at, cadence_episodes_per_week, audience_low, audience_high, audience_confidence`. `owner_email` and `recent_episodes` are never selected.
+
+`PODSCAN_LIVE=off` stops every Podscan request even when `PODSCAN_API_KEY` is set. `OPEN_CATALOG_READ=off` stops these reads. The catalog read defaults to on.
+
+`authenticated` and `anon` still have no privileges on `public.open_catalog`. There is no policy, function, or view. The user-scoped Supabase client is not used for this table.
+
 ## Security
 
-RLS is enabled. `service_role` has select, insert, update, and delete. `authenticated` and `anon` have no privileges, because the app does not read this table. There is no policy, function, or view. Emails are not logged. Database error text and row ids are not printed.
+RLS is enabled. `service_role` has select, insert, update, and delete. `authenticated` and `anon` have no privileges. The app reads the table only on the server, with the service role, after the route has checked the session and ownership. There is no policy, function, or view. Emails are not logged. Database error text and row ids are not printed.

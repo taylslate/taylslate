@@ -4550,3 +4550,37 @@ No test sends real mail.
 - `GET /api/invoices`, `GET /api/invoices/[id]`, and `POST /api/invoices/pdf` are unchanged. The GET payloads still include the stored `bill_to_email`. The PDF download route still accepts a client invoice. The dashboard does not render that address.
 - `createInvoiceFromIO` still copies the editable IO contact columns into `bill_to_email`. Send ignores that column. `docs/EMAILS.md` still describes the old recipient.
 - The from address on the invoice detail screen is unchanged.
+
+## OPEN-CATALOG-CUTOVER
+
+### What was built
+
+Podcast discovery, plan show search, and podcast enrichment read `public.open_catalog` with the service role. `PODSCAN_LIVE=off`, or a missing `PODSCAN_API_KEY`, stops both Podscan clients. `OPEN_CATALOG_READ=off` stops the new reads. Unknown audience stays 0 or null. `owner_email` and `recent_episodes` are not selected.
+
+Migration 104 is already applied (checked Dec 5, 2026, 0 rows before the Mac import). This lane did not write or apply a migration.
+
+### Where
+
+- `lib/podscan/enabled.ts`, `lib/catalog/flags.ts`, `lib/catalog/read.ts`, `lib/catalog/interest-categories.ts`
+- `lib/discovery/open-catalog-discovery.ts`, `lib/discovery/discover-shows.ts`, `lib/discovery/format-discovered-show.ts`, `lib/discovery/direct-search.ts`
+- `app/api/shows/[id]/enrich/route.ts`, `app/api/shows/enrich-batch/route.ts`
+- Plan and discovery copy in `direct-show-search.tsx`, `media-plan-builder.tsx`, `discovery-list.tsx`
+- `docs/jobs/OPEN-CATALOG-CUTOVER.md`, `docs/OPEN_CATALOG.md`, `docs/PODSCAN_DATA_POLICY.md`
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 535 files, 4298 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on the changed TypeScript files: 0 errors.
+
+`env -u PODSCAN_API_KEY npx next build` compiled successfully (Next.js 16.1.6, exit 0).
+
+### Known gaps
+
+- `lib/airchecks/podscan-transcript.ts` still reads `PODSCAN_API_KEY` and ignores `PODSCAN_LIVE`.
+- Privacy and onboarding still say Podscan. Other lanes own those trees.
+- The Podcast Index credit string is not on a screen yet.
+- Optional search indexes are written in the job doc only. `pg_trgm` is not installed.
+- No live database write, no Vercel env change, no deploy.

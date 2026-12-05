@@ -135,7 +135,7 @@ describe("DirectShowSearch", () => {
     await act(async () => {
       vi.advanceTimersByTime(300);
     });
-    expect(screen.getByText("Podscan results are unavailable right now.")).toBeInTheDocument();
+    expect(screen.getByText("More results are unavailable right now.")).toBeInTheDocument();
     expect(screen.getByText("From Podscan")).toBeInTheDocument();
     expect(container.textContent).toContain("100,000 est.");
     expect(container.textContent).toContain("Business, Tech");

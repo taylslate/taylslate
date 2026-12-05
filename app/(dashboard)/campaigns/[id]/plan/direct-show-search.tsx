@@ -177,7 +177,7 @@ export default function DirectShowSearch({ campaignId }: { campaignId: string })
           )}
           {status === "ready" && !podscanAvailable && (
             <p className={`mt-3 text-sm ${mutedText}`}>
-              Podscan results are unavailable right now.
+              More results are unavailable right now.
             </p>
           )}
           {status === "ready" && results.length > 0 && (
@@ -189,6 +189,7 @@ export default function DirectShowSearch({ campaignId }: { campaignId: string })
                   style={radiusStyle}
                 >
                   {row.imageUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- existing show art
                     <img
                       src={row.imageUrl}
                       alt=""

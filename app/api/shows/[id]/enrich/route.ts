@@ -21,6 +21,7 @@ import {
   PodscanError,
 } from "@/lib/enrichment/podscan";
 import { isVerifiedPodcastMatch } from "@/lib/enrichment/podscan-match";
+import { matchOpenCatalogShow } from "@/lib/catalog/read";
 import { getYouTubeClientSafe } from "@/lib/enrichment/youtube";
 import { getRephonicClientSafe } from "@/lib/enrichment/rephonic";
 import { canEditShow } from "@/lib/shows/can-edit-show";
@@ -144,6 +145,9 @@ async function enrichPodcast(
     }
   }
 
+  const fromCatalog = await enrichFromOpenCatalog(show, showId);
+  if (fromCatalog) return fromCatalog;
+
   // Fallback: try Rephonic
   const rephonic = getRephonicClientSafe();
   if (rephonic) {
@@ -169,6 +173,33 @@ async function enrichPodcast(
     },
     { status: 404 }
   );
+}
+
+async function enrichFromOpenCatalog(
+  show: Record<string, unknown>,
+  showId: string
+): Promise<NextResponse | null> {
+  const row = await matchOpenCatalogShow({
+    appleId: typeof show.apple_id === "string" ? show.apple_id : null,
+    title: typeof show.name === "string" ? show.name : null,
+  });
+  if (!row) return null;
+  const enrichmentData: Record<string, unknown> = {};
+  if (row.feed_url && !show.rss_url) enrichmentData.rss_url = row.feed_url;
+  if (row.apple_id && !show.apple_id) enrichmentData.apple_id = row.apple_id;
+  const enrichedShow =
+    Object.keys(enrichmentData).length > 0
+      ? await updateShowEnrichment(showId, {
+          ...enrichmentData,
+          data_sources: ["open_catalog"],
+        })
+      : null;
+  return NextResponse.json({
+    message: "Show enriched successfully via open catalog",
+    show_id: showId,
+    source: "open_catalog",
+    show: enrichedShow,
+  });
 }
 
 // ---- YouTube Enrichment ----
