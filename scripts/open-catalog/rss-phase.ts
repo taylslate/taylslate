@@ -4,8 +4,9 @@
 // phase reads the wire bytes itself, stops at a hard cap, and keeps only
 // the fields the importer stores.
 
-import { createReadStream, existsSync } from "node:fs";
-import { request as httpRequest, type IncomingMessage } from "node:http";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { closeSync, createReadStream, existsSync, fsyncSync, openSync } from "node:fs";
+import { request as httpRequest, type ClientRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -61,6 +62,95 @@ export interface RssPhaseDeps {
   fetchImpl?: FeedRequest;
   lookup?: LookupFn;
   timeoutMs?: number;
+  exit?: (code: number) => void;
+}
+
+interface FeedStats {
+  fetched: number;
+  failed: number;
+  owners: number;
+  tooLarge: number;
+  recorded: number;
+}
+
+interface FeedSlot {
+  id: number;
+  fail: () => void;
+}
+
+const feedSlot = new AsyncLocalStorage<FeedSlot>();
+const NULL_BODY_STATUS = new Set([204, 205, 304]);
+
+export function reportRssFault(
+  log: (line: string) => void,
+  checkpointDir: string,
+  exit: (code: number) => void,
+  feed: FeedSlot | undefined,
+  closeDump?: () => void
+): void {
+  if (feed) {
+    log("RSS feed error");
+    try {
+      feed.fail();
+      return;
+    } catch {
+      // The feed could not be recorded. Stop the run below.
+    }
+  }
+  log("RSS fatal");
+  try {
+    closeDump?.();
+  } catch {
+    // The dump is already closed.
+  }
+  flushCheckpoint(checkpointDir);
+  exit(1);
+}
+
+function flushCheckpoint(dir: string): void {
+  const path = join(dir, "rss.jsonl");
+  if (!existsSync(path)) return;
+  let fd: number | null = null;
+  try {
+    fd = openSync(path, "a");
+    fsyncSync(fd);
+  } catch {
+    // Bytes already passed to appendFileSync stay in the file.
+  } finally {
+    if (fd != null) {
+      try {
+        closeSync(fd);
+      } catch {
+        // The descriptor is already closed.
+      }
+    }
+  }
+}
+
+function installRssGuard(
+  log: (line: string) => void,
+  checkpointDir: string,
+  exit: (code: number) => void,
+  closeDump: () => void
+): () => void {
+  const onFault = () => {
+    try {
+      reportRssFault(log, checkpointDir, exit, feedSlot.getStore(), closeDump);
+    } catch {
+      try {
+        flushCheckpoint(checkpointDir);
+      } catch {
+        // The checkpoint was already flushed.
+      }
+      exit(1);
+    }
+  };
+  process.on("uncaughtException", onFault);
+  process.on("unhandledRejection", onFault);
+  return () => {
+    process.off("uncaughtException", onFault);
+    process.off("unhandledRejection", onFault);
+  };
 }
 
 type Outcome =
@@ -76,61 +166,148 @@ interface Work {
 
 export async function runRssPhase(args: RssPhaseArgs, deps: RssPhaseDeps = {}): Promise<number> {
   const log = logged(deps.log);
+  const faultLog = (line: string) => {
+    if (line.includes("@")) return;
+    const write = deps.log ?? ((text: string) => console.log(text));
+    write(line);
+  };
   if (args.fresh) clearEnrichment(args.checkpointDir);
-  const dump = openLoggedDump(args.dumpPath, log);
-  if (!dump) return 1;
-  try {
-    const counts = loadCounts(dump, args.now, log, args.printCounts !== false);
-    if (!counts) return 1;
-    const nowSeconds = Math.floor(args.now.getTime() / 1000);
-    const done = await readDoneIds(args.checkpointDir);
-    const work: Work[] = [];
-    let skipped = 0;
-    {
-      const shows = dump.kept(nowSeconds);
-      for (const show of shows) {
-        if (done.has(show.id)) skipped += 1;
-        else work.push({ id: show.id, feedUrl: show.feedUrl });
-      }
+  let dumpOpen = false;
+  let dumpHandle: { close: () => void } | null = null;
+  const closeDump = () => {
+    if (!dumpOpen || !dumpHandle) return;
+    dumpOpen = false;
+    try {
+      dumpHandle.close();
+    } catch {
+      // The dump is already closed.
     }
-    const stats = { fetched: 0, failed: 0, owners: 0, tooLarge: 0, recorded: 0 };
-    const nowIso = args.now.toISOString();
-    const nowMs = args.now.getTime();
-    await runPool(work, FEED_CONCURRENCY, async (show) => {
-      const outcome = show.feedUrl
-        ? await fetchOne(show.feedUrl, deps, nowMs)
-        : ({ kind: "skip" } satisfies Outcome);
-      if (outcome.kind === "retry") {
-        stats.failed += 1;
+  };
+  const stopGuard = installRssGuard(
+    faultLog,
+    args.checkpointDir,
+    deps.exit ?? ((code: number) => process.exit(code)),
+    closeDump
+  );
+  try {
+    const dump = openLoggedDump(args.dumpPath, log);
+    if (!dump) return 1;
+    dumpHandle = dump;
+    dumpOpen = true;
+    try {
+      const counts = loadCounts(dump, args.now, log, args.printCounts !== false);
+      if (!counts) return 1;
+      const nowSeconds = Math.floor(args.now.getTime() / 1000);
+      const done = await readDoneIds(args.checkpointDir);
+      const work: Work[] = [];
+      let skipped = 0;
+      {
+        const shows = dump.kept(nowSeconds);
+        for (const show of shows) {
+          if (done.has(show.id)) skipped += 1;
+          else work.push({ id: show.id, feedUrl: show.feedUrl });
+        }
+      }
+      const stats: FeedStats = { fetched: 0, failed: 0, owners: 0, tooLarge: 0, recorded: 0 };
+      const nowIso = args.now.toISOString();
+      const nowMs = args.now.getTime();
+      await runPool(work, FEED_CONCURRENCY, async (show) => {
+        await runFeed(show, args.checkpointDir, deps, nowMs, nowIso, stats, log);
+      });
+      log(`RSS skipped: ${skipped}`);
+      log(`RSS fetched: ${stats.fetched}`);
+      log(`RSS failed: ${stats.failed}`);
+      log(`RSS owner stored: ${stats.owners}`);
+      log(`Dropped feed too large: ${stats.tooLarge}`);
+      return 0;
+    } finally {
+      closeDump();
+    }
+  } finally {
+    stopGuard();
+  }
+}
+
+async function runFeed(
+  show: Work,
+  checkpointDir: string,
+  deps: RssPhaseDeps,
+  nowMs: number,
+  nowIso: string,
+  stats: FeedStats,
+  log: (line: string) => void
+): Promise<void> {
+  await new Promise<void>((resolve) => {
+    let settled = false;
+    const finish = (outcome: Outcome) => {
+      if (settled) {
+        resolve();
         return;
       }
-      const ok = outcome.kind === "ok";
-      const record: RssRecord = {
-        id: show.id,
-        ownerEmail: ok ? outcome.feed.ownerEmail : null,
-        episodesPerWeek: ok ? outcome.feed.episodesPerWeek : null,
-        recentEpisodes: ok ? outcome.feed.recentEpisodes.slice(0, RSS_RECENT_LIMIT) : [],
-        fetchedAt: nowIso,
-        ok,
-      };
-      appendRss(args.checkpointDir, record);
-      stats.recorded += 1;
-      if (stats.recorded % 1000 === 0) log(`RSS recorded: ${stats.recorded}`);
-      if (outcome.kind === "too_large") stats.tooLarge += 1;
-      else if (ok) {
-        stats.fetched += 1;
-        if (record.ownerEmail) stats.owners += 1;
-      } else stats.failed += 1;
+      settled = true;
+      try {
+        commitOutcome(show, outcome, checkpointDir, nowIso, stats, log);
+      } catch {
+        stats.failed += 1;
+      }
+      resolve();
+    };
+    const slot: FeedSlot = {
+      id: show.id,
+      fail: () => {
+        if (settled) return;
+        settled = true;
+        try {
+          commitOutcome(show, { kind: "skip" }, checkpointDir, nowIso, stats, log);
+        } finally {
+          resolve();
+        }
+      },
+    };
+    void feedSlot.run(slot, async () => {
+      try {
+        const outcome = show.feedUrl
+          ? await fetchOne(show.feedUrl, deps, nowMs)
+          : ({ kind: "skip" } satisfies Outcome);
+        finish(outcome);
+      } catch {
+        finish({ kind: "skip" });
+      }
+    }).catch(() => {
+      finish({ kind: "skip" });
     });
-    log(`RSS skipped: ${skipped}`);
-    log(`RSS fetched: ${stats.fetched}`);
-    log(`RSS failed: ${stats.failed}`);
-    log(`RSS owner stored: ${stats.owners}`);
-    log(`Dropped feed too large: ${stats.tooLarge}`);
-    return 0;
-  } finally {
-    dump.close();
+  });
+}
+
+function commitOutcome(
+  show: Work,
+  outcome: Outcome,
+  checkpointDir: string,
+  nowIso: string,
+  stats: FeedStats,
+  log: (line: string) => void
+): void {
+  if (outcome.kind === "retry") {
+    stats.failed += 1;
+    return;
   }
+  const ok = outcome.kind === "ok";
+  const record: RssRecord = {
+    id: show.id,
+    ownerEmail: ok ? outcome.feed.ownerEmail : null,
+    episodesPerWeek: ok ? outcome.feed.episodesPerWeek : null,
+    recentEpisodes: ok ? outcome.feed.recentEpisodes.slice(0, RSS_RECENT_LIMIT) : [],
+    fetchedAt: nowIso,
+    ok,
+  };
+  appendRss(checkpointDir, record);
+  stats.recorded += 1;
+  if (stats.recorded % 1000 === 0) log(`RSS recorded: ${stats.recorded}`);
+  if (outcome.kind === "too_large") stats.tooLarge += 1;
+  else if (ok) {
+    stats.fetched += 1;
+    if (record.ownerEmail) stats.owners += 1;
+  } else stats.failed += 1;
 }
 
 export async function readDoneIds(dir: string): Promise<Set<number>> {
@@ -179,6 +356,14 @@ async function runPool(items: readonly Work[], limit: number, fn: (item: Work) =
 }
 
 async function fetchOne(feedUrl: string, deps: RssPhaseDeps, nowMs: number): Promise<Outcome> {
+  try {
+    return await fetchOneBody(feedUrl, deps, nowMs);
+  } catch {
+    return { kind: "skip" };
+  }
+}
+
+async function fetchOneBody(feedUrl: string, deps: RssPhaseDeps, nowMs: number): Promise<Outcome> {
   const fetchImpl = deps.fetchImpl ?? rawCatalogFetch;
   const lookup = deps.lookup ?? defaultLookup;
   const timeoutMs = deps.timeoutMs ?? RSS_TIMEOUT_MS;
@@ -194,7 +379,12 @@ async function fetchOne(feedUrl: string, deps: RssPhaseDeps, nowMs: number): Pro
     } catch {
       return { kind: "skip" };
     }
-    const blocked = await assertPublicHost(url.hostname, lookup);
+    let blocked: Awaited<ReturnType<typeof assertPublicHost>> | null;
+    try {
+      blocked = await assertPublicHost(url.hostname, lookup);
+    } catch {
+      return { kind: "skip" };
+    }
     if (blocked) return { kind: "skip" };
     let res: Response;
     try {
@@ -211,10 +401,21 @@ async function fetchOne(feedUrl: string, deps: RssPhaseDeps, nowMs: number): Pro
       return { kind: "retry" };
     }
     if (isRedirect(res.status)) {
-      const location = res.headers.get("location");
+      let location: string | null = null;
+      try {
+        location = res.headers.get("location");
+      } catch {
+        await cancelBody(res);
+        return { kind: "skip" };
+      }
       await cancelBody(res);
       if (!location || hop === RSS_MAX_REDIRECTS) return { kind: "skip" };
-      const next = cleanHttpUrl(new URL(location, current).toString());
+      let next: string | null;
+      try {
+        next = cleanHttpUrl(new URL(location, current).toString());
+      } catch {
+        return { kind: "skip" };
+      }
       if (!next) return { kind: "skip" };
       current = next;
       continue;
@@ -249,38 +450,103 @@ async function cancelBody(res: Response): Promise<void> {
 }
 
 export async function rawCatalogFetch(url: string, init: RequestInit = {}): Promise<Response> {
-  const target = new URL(url);
+  let target: URL;
+  try {
+    target = new URL(url);
+  } catch {
+    throw Object.assign(new TypeError("fetch"), { name: "TypeError" });
+  }
   if (target.protocol !== "http:" && target.protocol !== "https:") {
     throw Object.assign(new Error("protocol"), { name: "TypeError" });
   }
   const request = target.protocol === "https:" ? httpsRequest : httpRequest;
-  const headers = new Headers(init.headers);
+  let headers: Headers;
+  try {
+    headers = new Headers(init.headers);
+  } catch {
+    throw Object.assign(new TypeError("fetch"), { name: "TypeError" });
+  }
   return new Promise((resolve, reject) => {
     const signal = init.signal ?? undefined;
+    const fail = (err: unknown) => {
+      reject(err instanceof Error ? err : new TypeError("fetch"));
+    };
     if (signal?.aborted) {
-      reject(abortError(signal));
+      fail(abortError(signal));
       return;
     }
-    const req = request(
-      target,
-      { method: "GET", headers: Object.fromEntries(headers.entries()) },
-      (incoming) => {
-        resolve(responseFromIncoming(incoming));
-      }
-    );
+    let settled = false;
+    let accepting = false;
+    let req: ClientRequest | undefined;
     const onAbort = () => {
-      req.destroy();
+      try {
+        req?.destroy();
+      } catch {
+        // The socket is already closed.
+      }
     };
-    if (signal) signal.addEventListener("abort", onAbort, { once: true });
+    const finish = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      try {
+        if (signal) signal.removeEventListener("abort", onAbort);
+      } catch {
+        // The signal is already gone.
+      }
+      try {
+        fn();
+      } catch (err) {
+        fail(err);
+      }
+    };
+    try {
+      req = request(
+        target,
+        { method: "GET", headers: Object.fromEntries(headers.entries()) },
+        (incoming) => {
+          accepting = true;
+          let response: Response;
+          try {
+            response = responseFromIncoming(incoming);
+          } catch {
+            guardAndDestroy(incoming);
+            response = failedFetchResponse();
+          }
+          accepting = false;
+          finish(() => resolve(response));
+        }
+      );
+    } catch (err) {
+      fail(err);
+      return;
+    }
+    if (signal) {
+      try {
+        signal.addEventListener("abort", onAbort, { once: true });
+      } catch (err) {
+        finish(() => fail(err));
+        return;
+      }
+    }
     req.on("error", (err) => {
-      if (signal) signal.removeEventListener("abort", onAbort);
-      if (signal?.aborted) reject(abortError(signal));
-      else reject(err);
+      if (accepting || settled) return;
+      finish(() => {
+        if (signal?.aborted) fail(abortError(signal));
+        else fail(err);
+      });
     });
     req.on("close", () => {
-      if (signal) signal.removeEventListener("abort", onAbort);
+      try {
+        if (signal) signal.removeEventListener("abort", onAbort);
+      } catch {
+        // The signal is already gone.
+      }
     });
-    req.end();
+    try {
+      req.end();
+    } catch (err) {
+      finish(() => fail(err));
+    }
   });
 }
 
@@ -292,14 +558,70 @@ function abortError(signal: AbortSignal): Error {
   return err;
 }
 
-function responseFromIncoming(incoming: IncomingMessage): Response {
-  const headers = new Headers();
-  for (const [key, value] of Object.entries(incoming.headers)) {
-    if (typeof value === "string") headers.set(key, value);
-    else if (Array.isArray(value)) headers.set(key, value.join(", "));
+// 304, 204, and 205 reject a non-null body. Status 0, 101, 103, and anything
+// outside 200-599 reject every body. A feed that returns one of those is a
+// failed fetch. This function does not throw.
+export function responseFromIncoming(incoming: IncomingMessage): Response {
+  try {
+    return buildResponse(incoming);
+  } catch {
+    guardAndDestroy(incoming);
+    return failedFetchResponse();
+  }
+}
+
+function buildResponse(incoming: IncomingMessage): Response {
+  guardIncoming(incoming);
+  const headers = headersFromIncoming(incoming);
+  const status = incoming.statusCode ?? 0;
+  if (!validResponseStatus(status) || status === 101 || status === 103) {
+    guardAndDestroy(incoming);
+    return failedFetchResponse();
+  }
+  if (NULL_BODY_STATUS.has(status)) {
+    guardAndDestroy(incoming);
+    return new Response(null, { status, headers });
   }
   const body = Readable.toWeb(incoming) as ReadableStream<Uint8Array>;
-  return new Response(body, { status: incoming.statusCode ?? 0, headers });
+  return new Response(body, { status, headers });
+}
+
+function validResponseStatus(status: number): boolean {
+  return Number.isInteger(status) && status >= 200 && status <= 599;
+}
+
+function failedFetchResponse(): Response {
+  return new Response(null, { status: 400 });
+}
+
+function headersFromIncoming(incoming: IncomingMessage): Headers {
+  const headers = new Headers();
+  const source = incoming.headers ?? {};
+  for (const [key, value] of Object.entries(source)) {
+    const list = Array.isArray(value) ? value : value == null ? [] : [value];
+    for (const item of list) {
+      if (typeof item !== "string") continue;
+      headers.append(key, item);
+    }
+  }
+  return headers;
+}
+
+function guardIncoming(incoming: IncomingMessage): void {
+  try {
+    incoming.on("error", () => {});
+  } catch {
+    // Not an event emitter.
+  }
+}
+
+function guardAndDestroy(incoming: IncomingMessage): void {
+  guardIncoming(incoming);
+  try {
+    incoming.destroy();
+  } catch {
+    // The socket is already closed.
+  }
 }
 
 async function defaultLookup(host: string): Promise<string[]> {
@@ -320,12 +642,16 @@ export async function consumeFeedResponse(response: Response, nowMs: number): Pr
   const stop = () => tooLarge || extractor.poisoned;
 
   const onDecoded = (chunk: Uint8Array) => {
-    if (decoded + chunk.byteLength > FEED_DECODED_BYTE_CAP) {
-      tooLarge = true;
-      return;
+    try {
+      if (decoded + chunk.byteLength > FEED_DECODED_BYTE_CAP) {
+        tooLarge = true;
+        return;
+      }
+      decoded += chunk.byteLength;
+      extractor.push(decoder.decode(chunk, { stream: true }));
+    } catch {
+      extractor.poisoned = true;
     }
-    decoded += chunk.byteLength;
-    extractor.push(decoder.decode(chunk, { stream: true }));
   };
 
   try {
@@ -355,9 +681,13 @@ export async function consumeFeedResponse(response: Response, nowMs: number): Pr
     return { kind: "retry" };
   }
   if (tooLarge) return { kind: "too_large" };
-  if (!extractor.poisoned) extractor.push(decoder.decode());
-  if (extractor.poisoned) return { kind: "skip" };
-  return { kind: "ok", feed: extractor.finish() };
+  try {
+    if (!extractor.poisoned) extractor.push(decoder.decode());
+    if (extractor.poisoned) return { kind: "skip" };
+    return { kind: "ok", feed: extractor.finish() };
+  } catch {
+    return { kind: "skip" };
+  }
 }
 
 function emptyOk(): FeedFetch {
@@ -393,23 +723,34 @@ async function pumpInflate(
   const limit = new Transform({
     highWaterMark: 16 * 1024,
     transform(chunk: Buffer, _encoding, callback) {
-      if (!onCompressed(chunk) || stop()) {
-        callback(new Error("cap"));
-        return;
+      try {
+        if (!onCompressed(chunk) || stop()) {
+          callback(new Error("cap"));
+          return;
+        }
+        callback(null, chunk);
+      } catch (err) {
+        callback(err instanceof Error ? err : new Error("cap"));
       }
-      callback(null, chunk);
     },
   });
   const inflater: Gunzip | Inflate = gzip ? createGunzip({ chunkSize: 16 * 1024 }) : createInflate({ chunkSize: 16 * 1024 });
+  inflater.on("error", () => {
+    // pipeline reports the same error. A listener keeps it off the process.
+  });
   const sink = new Transform({
     highWaterMark: 16 * 1024,
     transform(chunk: Buffer, _encoding, callback) {
-      onDecoded(chunk);
-      if (stop()) {
-        callback(new Error("cap"));
-        return;
+      try {
+        onDecoded(chunk);
+        if (stop()) {
+          callback(new Error("cap"));
+          return;
+        }
+        callback();
+      } catch (err) {
+        callback(err instanceof Error ? err : new Error("decode"));
       }
-      callback();
     },
   });
   try {
