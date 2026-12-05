@@ -63,4 +63,41 @@ describe("POST /api/stripe/connect/onboarding-link", () => {
     expect(args.refresh_url).not.toContain("//settings");
     expect(args.return_url).not.toContain("//settings");
   });
+
+  it("returns a fixed sentence when Stripe throws", async () => {
+    const leak = 'relation "profiles" does not exist';
+    getAuthenticatedUser.mockResolvedValueOnce({ id: "user_1" });
+    mockProfile({ stripe_connect_account_id: "acct_123" });
+    stripe.accountLinks.create.mockRejectedValueOnce(new Error(leak));
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const res = await POST(req() as never);
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body).toEqual({ error: "Could not create the onboarding link." });
+      expect(JSON.stringify(body)).not.toContain(leak);
+      expect(errorSpy).toHaveBeenCalledWith("[stripe/connect/onboarding-link]", leak);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("returns a fixed sentence when Stripe throws a non-Error", async () => {
+    const leak = 'duplicate key value violates unique constraint "profiles_pkey"';
+    getAuthenticatedUser.mockResolvedValueOnce({ id: "user_1" });
+    mockProfile({ stripe_connect_account_id: "acct_123" });
+    stripe.accountLinks.create.mockRejectedValueOnce({ message: leak, code: "23505" });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const res = await POST(req() as never);
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body).toEqual({ error: "Could not create the onboarding link." });
+      expect(JSON.stringify(body)).not.toContain(leak);
+      expect(JSON.stringify(body)).not.toContain("23505");
+      expect(errorSpy).toHaveBeenCalledWith("[stripe/connect/onboarding-link]", "Unknown error");
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
 });
