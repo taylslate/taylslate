@@ -11,6 +11,7 @@ import {
   PODSCAN_FETCH_TIMEOUT_MS,
   podscanSleep,
 } from "@/lib/podscan/client";
+import { podscanLiveEnabled } from "@/lib/podscan/enabled";
 
 const PODSCAN_BASE_URL = "https://podscan.fm/api/v1";
 
@@ -760,8 +761,12 @@ export class PodscanClient {
 // ---- Singleton ----
 
 let _client: PodscanClient | null = null;
+let loggedPodscanUnavailable = false;
 
 export function getPodscanClient(): PodscanClient {
+  if (!podscanLiveEnabled()) {
+    throw new Error("PODSCAN_API_KEY is not set");
+  }
   if (!_client) {
     _client = new PodscanClient();
   }
@@ -772,8 +777,11 @@ export function getPodscanClient(): PodscanClient {
  * Safe version that returns null instead of throwing if the API key is missing.
  */
 export function getPodscanClientSafe(): PodscanClient | null {
-  if (!process.env.PODSCAN_API_KEY) {
-    console.log("PODSCAN_API_KEY not configured — skipping Podscan enrichment");
+  if (!podscanLiveEnabled()) {
+    if (!loggedPodscanUnavailable) {
+      loggedPodscanUnavailable = true;
+      console.log("PODSCAN_API_KEY not configured, skipping Podscan enrichment");
+    }
     return null;
   }
   return getPodscanClient();

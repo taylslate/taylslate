@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const { discoverFromOpenCatalog } = vi.hoisted(() => ({
+  discoverFromOpenCatalog: vi.fn(),
+}));
+
+vi.mock("./open-catalog-discovery", () => ({
+  discoverFromOpenCatalog,
+}));
+
 vi.mock("@/lib/enrichment/youtube", async () => {
   const actual = await vi.importActual<typeof import("@/lib/enrichment/youtube")>(
     "@/lib/enrichment/youtube"
@@ -38,6 +46,7 @@ import {
   youtubeLibraryTopicalInput,
 } from "./discover-shows";
 import {
+  openCatalogRowToShow,
   podscanPodcastToShow,
   youtubeChannelToShow,
 } from "./format-discovered-show";
@@ -46,6 +55,8 @@ import {
 // Keep it absent unless a test sets it, and always restore the shell afterward.
 beforeEach(() => {
   vi.stubEnv("YOUTUBE_API_KEY", "");
+  discoverFromOpenCatalog.mockReset();
+  discoverFromOpenCatalog.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -525,7 +536,7 @@ describe("discoverShows YouTube rings", () => {
       ring_terms: ["endurance athletes"],
     });
     expect(getYouTubeClientSafe).not.toHaveBeenCalled();
-    expect(result.sources).toEqual({ podscan: 0, youtube: 0 });
+    expect(result.sources).toEqual({ podscan: 0, youtube: 0, open_catalog: 0 });
   });
 
   it("keeps a failed ring search from dropping the other rings", async () => {
@@ -1503,6 +1514,7 @@ describe("Podscan search failures", () => {
     const searchEpisodes = vi.fn(async () => {
       throw new PodscanError("Podscan API error: 429 Too Many Requests", 429, 0, 23130);
     });
+    vi.stubEnv("PODSCAN_API_KEY", "test-key");
     vi.mocked(getPodscanClientSafe).mockReturnValue({ searchEpisodes } as never);
     vi.mocked(getYouTubeClientSafe).mockReturnValue(youtubeClient() as never);
     try {
@@ -1526,6 +1538,7 @@ describe("Podscan search failures", () => {
     const searchEpisodes = vi.fn(async () => {
       throw new PodscanError("Podscan API timeout");
     });
+    vi.stubEnv("PODSCAN_API_KEY", "test-key");
     vi.mocked(getPodscanClientSafe).mockReturnValue({ searchEpisodes } as never);
     vi.mocked(getYouTubeClientSafe).mockReturnValue(youtubeClient() as never);
     try {
@@ -1588,6 +1601,7 @@ describe("podcast discovery regression", () => {
   }
 
   it("keeps podcast results byte-identical on the fixture", async () => {
+    vi.stubEnv("PODSCAN_API_KEY", "test-key");
     vi.mocked(getPodscanClientSafe).mockReturnValue({
       searchEpisodes: async () => ({
         data: [episode],
@@ -1601,7 +1615,7 @@ describe("podcast discovery regression", () => {
         platforms: ["podcast"],
         ring_terms: ["protein gummies"],
       });
-      expect(result.sources).toEqual({ podscan: 1, youtube: 0 });
+      expect(result.sources).toEqual({ podscan: 1, youtube: 0, open_catalog: 0 });
       expect(result.errors).toEqual([]);
       expect(result.discovered.map((show) => slim(show))).toMatchInlineSnapshot(`
         [
@@ -1633,5 +1647,33 @@ describe("podcast discovery regression", () => {
     } finally {
       vi.mocked(getPodscanClientSafe).mockReturnValue(null);
     }
+  });
+
+  it("keeps the open catalog show when the name matches a Podscan show", async () => {
+    vi.stubEnv("PODSCAN_API_KEY", "test-key");
+    const catalogShow = openCatalogRowToShow({
+      podcast_index_id: 7,
+      title: "Health Cast",
+      categories: ["Health"],
+      feed_url: "https://example.com/open.xml",
+      apple_id: "7",
+    });
+    discoverFromOpenCatalog.mockResolvedValue([catalogShow]);
+    vi.mocked(getPodscanClientSafe).mockReturnValue({
+      searchEpisodes: async () => ({
+        data: [episode],
+        pagination: { total: 1, per_page: 25, current_page: 1, last_page: 1 },
+      }),
+    } as never);
+    const result = await discoverShows({
+      target_interests: ["Health & Wellness"],
+      keywords: ["protein"],
+      platforms: ["podcast"],
+    });
+    expect(result.sources).toEqual({ podscan: 1, youtube: 0, open_catalog: 1 });
+    expect(result.discovered).toHaveLength(1);
+    expect(result.discovered[0]?.data_sources).toEqual(["open_catalog"]);
+    expect(result.discovered[0]?.audience_size).toBe(0);
+    expect(result.discovered[0]?.contact.email).toBe("");
   });
 });

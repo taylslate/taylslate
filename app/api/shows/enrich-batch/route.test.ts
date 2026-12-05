@@ -9,6 +9,7 @@ const {
   getPodscanClientSafe,
   getPodcastDetails,
   isVerifiedPodcastMatch,
+  matchOpenCatalogShow,
 } = vi.hoisted(() => ({
   getUser: vi.fn(),
   canEditShow: vi.fn(),
@@ -18,6 +19,7 @@ const {
   getPodscanClientSafe: vi.fn(),
   getPodcastDetails: vi.fn(),
   isVerifiedPodcastMatch: vi.fn(),
+  matchOpenCatalogShow: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -47,6 +49,10 @@ vi.mock("@/lib/enrichment/youtube", () => ({
   getYouTubeClientSafe: () => null,
 }));
 
+vi.mock("@/lib/catalog/read", () => ({
+  matchOpenCatalogShow: (...args: unknown[]) => matchOpenCatalogShow(...args),
+}));
+
 import { POST } from "./route";
 
 beforeEach(() => {
@@ -56,6 +62,7 @@ beforeEach(() => {
   getPodscanClientSafe.mockReturnValue(null);
   getPodcastDetails.mockResolvedValue({ podcast: null, sponsors: [], hosts: [] });
   isVerifiedPodcastMatch.mockReturnValue(false);
+  matchOpenCatalogShow.mockResolvedValue(null);
   backfillShowPodscanData.mockResolvedValue(true);
   getShowsNeedingEnrichment.mockResolvedValue([
     { id: "show-1", name: "Night Desk", platform: "podcast" },
@@ -187,5 +194,35 @@ describe("POST /api/shows/enrich-batch", () => {
     } finally {
       errorSpy.mockRestore();
     }
+  });
+
+  it("tries the open catalog before skipping for a missing Podscan key", async () => {
+    matchOpenCatalogShow.mockResolvedValue({
+      podcast_index_id: 42,
+      apple_id: "55",
+      feed_url: "https://feeds.example/night.xml",
+      title: "Night Desk",
+      owner_email: "owner@example.com",
+    });
+    getShowsNeedingEnrichment.mockResolvedValue([
+      { id: "show-1", name: "Night Desk", platform: "podcast", rss_url: null, apple_id: null },
+    ]);
+
+    const res = await POST();
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.enriched).toBe(1);
+    expect(body.details[0]).toEqual({
+      show_id: "show-1",
+      name: "Night Desk",
+      status: "enriched",
+      source: "open_catalog",
+    });
+    expect(updateShowEnrichment).toHaveBeenCalledWith("show-1", {
+      rss_url: "https://feeds.example/night.xml",
+      apple_id: "55",
+      data_sources: ["open_catalog"],
+    });
+    expect(JSON.stringify(body)).not.toContain("owner@example.com");
   });
 });

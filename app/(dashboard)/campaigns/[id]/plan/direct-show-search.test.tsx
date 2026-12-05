@@ -135,7 +135,7 @@ describe("DirectShowSearch", () => {
     await act(async () => {
       vi.advanceTimersByTime(300);
     });
-    expect(screen.getByText("Podscan results are unavailable right now.")).toBeInTheDocument();
+    expect(screen.getByText("More results are unavailable right now.")).toBeInTheDocument();
     expect(screen.getByText("From Podscan")).toBeInTheDocument();
     expect(container.textContent).toContain("100,000 est.");
     expect(container.textContent).toContain("Business, Tech");
@@ -146,6 +146,39 @@ describe("DirectShowSearch", () => {
     expect(screen.getByRole("button", { name: "Add to plan" })).toBeEnabled();
     expect(container.innerHTML).not.toContain("--brand-");
     expect(container.innerHTML).not.toContain("animate-");
+  });
+
+  it("says the audience is not yet known when the size is zero and there is no range", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        jsonResponse({
+          podscanAvailable: true,
+          results: [
+            {
+              key: "catalog:42",
+              name: "Night Desk",
+              platform: "podcast",
+              audienceSize: 0,
+              categories: ["Health"],
+              imageUrl: null,
+              origin: "taylslate",
+              inPlan: false,
+            },
+          ],
+        })
+      )
+    );
+    render(<DirectShowSearch campaignId={CAMP} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add a show by name" }));
+    fireEvent.change(screen.getByLabelText("Search shows by name"), {
+      target: { value: "Night" },
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(300);
+    });
+    expect(screen.getByText(/Audience not yet known/)).toBeInTheDocument();
+    expect(screen.queryByText(/^0$/)).not.toBeInTheDocument();
   });
 
   it("posts the show key and refreshes after a successful add", async () => {

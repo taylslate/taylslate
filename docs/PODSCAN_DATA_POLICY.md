@@ -30,3 +30,7 @@ Do not write Podscan payload onto `shows`, `show_profiles`, `campaigns.scored_sh
 Aircheck transcription does not store Podscan transcript text. `lib/airchecks/podscan-transcript.ts` leaves `transcript` null. Our own transcription is the path that fills `airchecks.transcript_text`.
 
 Rows saved before this policy still hold old Podscan copies. Clearing them is a separate step. This policy does not delete or update existing rows and does not drop columns.
+
+## Cutover
+
+After `PODSCAN_LIVE=off`, or after `PODSCAN_API_KEY` is removed, the app makes no Podscan call through `getPodscanClient` or `getPodscanClientSafe`. The policy still applies while the key exists. `open_catalog` data is ours to store and display, subject to `docs/OPEN_CATALOG.md`. `lib/airchecks/podscan-transcript.ts` reads the key on its own and does not use the flag.

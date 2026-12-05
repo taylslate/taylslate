@@ -138,6 +138,10 @@ describe("MediaPlanBuilder — paper/ink", () => {
     expect(table).toHaveStyle({ borderRadius: "var(--ts-radius)" });
 
     const est = screen.getAllByTestId("plan-estimate")[0];
+    expect(est).toHaveAttribute("title", "Estimated, confirmed at outreach");
+    expect(container.textContent).toContain(
+      "Audience and CPM are estimates; spot prices and line totals are derived from them and confirmed at outreach."
+    );
     expect(est.className).toContain("border-[var(--ts-hairline-on-paper)]");
     expect(est.className).toContain("text-[var(--ts-ink-muted-on-paper)]");
     expect(est).toHaveStyle({ borderRadius: "var(--ts-radius)" });

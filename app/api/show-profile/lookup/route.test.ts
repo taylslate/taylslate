@@ -70,6 +70,19 @@ describe("POST /api/show-profile/lookup", () => {
     expect(JSON.stringify(body)).not.toContain("44000");
   });
 
+  it("returns found false when the Podscan client is missing", async () => {
+    getPodscanClientSafe.mockReturnValue(null);
+    const res = await POST(
+      new NextRequest("http://x/api/show-profile/lookup", {
+        method: "POST",
+        body: JSON.stringify({ url: "https://feeds.example/night.xml" }),
+      })
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ found: false });
+    expect(lookupShowByUrl).not.toHaveBeenCalled();
+  });
+
   it("returns found false when Podscan fails", async () => {
     lookupShowByUrl.mockRejectedValue(new Error("down"));
     const res = await POST(

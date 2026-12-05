@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   enforceRules: vi.fn(),
   from: vi.fn(),
   podscanGet: vi.fn(),
+  getOpenCatalogRow: vi.fn(),
 }));
 
 vi.mock("@/lib/data/queries", () => ({
@@ -37,6 +38,12 @@ vi.mock("@/lib/podscan/search", () => ({
   searchPodcasts: (...args: unknown[]) => mocks.searchPodcasts(...args),
 }));
 
+vi.mock("@/lib/catalog/read", () => ({
+  getOpenCatalogRow: (...args: unknown[]) => mocks.getOpenCatalogRow(...args),
+  acceptedCatalogFeedUrl: (raw: unknown) => (typeof raw === "string" && raw.startsWith("https://") ? raw : null),
+  queryOpenCatalog: vi.fn(),
+}));
+
 vi.mock("@/lib/security/rate-limit", () => ({
   enforceRules: (...args: unknown[]) => mocks.enforceRules(...args),
 }));
@@ -51,6 +58,7 @@ type Filter = { col: string; val: unknown };
 
 let showsById: Record<string, unknown> | null;
 let showsByPodscan: Record<string, unknown> | null;
+let showsByApple: Record<string, unknown> | null;
 let showsError: { message?: string; code?: string } | null;
 let planRow: {
   scored_shows: unknown[];
@@ -148,6 +156,7 @@ function savedPodscanShow(over: Record<string, unknown> = {}) {
 function installDb() {
   showsById = dbShow();
   showsByPodscan = null;
+  showsByApple = null;
   showsError = null;
   planRow = { scored_shows: [], selected_show_ids: [], updated_at: OLD };
   updateResult = { data: [{ id: CAMP }], error: null };
@@ -187,11 +196,14 @@ function finish(table: string, state: { op: string; payload: unknown; filters: F
     const discoverable = state.filters.find((filter) => filter.col === "is_discoverable");
     const id = state.filters.find((filter) => filter.col === "id")?.val;
     const podscanId = state.filters.find((filter) => filter.col === "podscan_id")?.val;
-    const row = id != null ? showsById : podscanId != null ? showsByPodscan : null;
+    const appleId = state.filters.find((filter) => filter.col === "apple_id")?.val;
+    const row =
+      id != null ? showsById : podscanId != null ? showsByPodscan : appleId != null ? showsByApple : null;
     if (!row) return { data: null, error: null };
     if (discoverable && row.is_discoverable !== discoverable.val) return { data: null, error: null };
     if (id != null && row.id !== id) return { data: null, error: null };
     if (podscanId != null && row.podscan_id !== podscanId) return { data: null, error: null };
+    if (appleId != null && row.apple_id !== appleId) return { data: null, error: null };
     return { data: row, error: null };
   }
   if (table === "campaigns" && state.op === "update") {
@@ -226,7 +238,10 @@ async function read(res: Response) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubEnv("PODSCAN_API_KEY", "test-key");
+  delete process.env.PODSCAN_LIVE;
   installDb();
+  mocks.getOpenCatalogRow.mockResolvedValue(null);
   mocks.getAuthenticatedUser.mockResolvedValue({
     id: USER,
     email: "secret-db-text@brand.test",
@@ -635,5 +650,73 @@ describe("POST /api/campaigns/[id]/show-search/add", () => {
     expect(mocks.podscanGet).not.toHaveBeenCalled();
     expect(mocks.createShow).not.toHaveBeenCalled();
     expect(mocks.from).not.toHaveBeenCalled();
+  });
+
+  it("adds a catalog show once and reports already in plan on the second call", async () => {
+    mocks.getOpenCatalogRow.mockResolvedValue({
+      podcast_index_id: 42,
+      title: "Night Desk",
+      author: "Ada",
+      categories: ["Health"],
+      feed_url: "https://feeds.example/night.xml",
+      apple_id: "55",
+      audience_low: null,
+      audience_high: null,
+      owner_email: "owner@example.com",
+    });
+    mocks.createShow.mockResolvedValue(
+      savedPodscanShow({
+        name: "Night Desk",
+        audience_size: 0,
+        podscan_id: undefined,
+        data_sources: ["open_catalog"],
+        apple_id: "55",
+        rss_url: "https://feeds.example/night.xml",
+      })
+    );
+    const first = await read(await post({ key: "catalog:42" }));
+    expect(first.status).toBe(200);
+    expect(first.body).toEqual({ ok: true, showId: NEW_ID, alreadyInPlan: false });
+    const payload = mocks.createShow.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(payload.data_sources).toEqual(["open_catalog"]);
+    expect(JSON.stringify(payload)).not.toContain("owner@example.com");
+    expect(first.text).not.toContain("owner@example.com");
+    expect(first.text).not.toContain("feeds.example");
+
+    planRow = {
+      scored_shows: [],
+      selected_show_ids: [NEW_ID],
+      updated_at: OLD,
+    };
+    showsByApple = dbShow({
+      id: NEW_ID,
+      name: "Night Desk",
+      apple_id: "55",
+      podscan_id: null,
+      audience_size: 0,
+      data_sources: ["open_catalog"],
+    });
+    const second = await read(await post({ key: "catalog:42" }));
+    expect(second.status).toBe(200);
+    expect(second.body).toEqual({ ok: true, showId: NEW_ID, alreadyInPlan: true });
+    expect(mocks.createShow).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns 400 for a malformed catalog key and 404 for a non-owner", async () => {
+    const bad = await read(await post({ key: "catalog:01" }));
+    expect(bad.status).toBe(400);
+    expect(bad.body).toEqual({ error: "That show key is not valid." });
+
+    mocks.getCampaignById.mockResolvedValue({
+      id: CAMP,
+      user_id: "someone-else",
+      selected_show_ids: [],
+      scored_shows: [],
+      updated_at: OLD,
+    });
+    const other = await read(await post({ key: "catalog:42" }));
+    expect(other.status).toBe(404);
+    expect(other.body).toEqual({ error: "Not found." });
+    expect(mocks.getOpenCatalogRow).not.toHaveBeenCalled();
   });
 });
