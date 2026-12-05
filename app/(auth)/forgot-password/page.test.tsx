@@ -23,6 +23,10 @@ vi.mock("next/image", () => ({
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({ auth: { resetPasswordForEmail } }),
 }));
+vi.mock("@/lib/brand/app-fonts", () => ({
+  appDisplayFont: { variable: "font-display-var" },
+  appBodyFont: { variable: "font-body-var" },
+}));
 vi.mock("@/components/auth/turnstile-widget", async () => {
   const { forwardRef, useEffect, useImperativeHandle } = await import("react");
   return {
@@ -54,6 +58,21 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("ForgotPasswordPage", () => {
+  it("renders inside brand-app with a navy primary button", () => {
+    const { container } = render(<ForgotPasswordPage />);
+    const shell = container.querySelector(".brand-app");
+    expect(shell).not.toBeNull();
+    expect(shell?.className).toContain("font-display-var");
+    expect(shell?.className).toContain("font-body-var");
+    expect(shell?.className).toContain("bg-[var(--ts-canvas)]");
+    expect(container.innerHTML).not.toContain("#c17a45");
+    expect(container.innerHTML).not.toContain("#f2ebe1");
+    expect(container.innerHTML).toContain("shadow-sm");
+    const submit = screen.getByRole("button", { name: "Send reset link" });
+    expect(submit.className).toContain("bg-[var(--ts-accent)]");
+    expect(submit.className).toContain("text-[var(--ts-accent-foreground)]");
+  });
+
   it("sends the reset via /callback?next=/reset-password and shows a neutral, non-leaking confirmation", async () => {
     resetPasswordForEmail.mockResolvedValue({ error: null });
     render(<ForgotPasswordPage />);

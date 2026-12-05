@@ -27,8 +27,18 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(""),
 }));
 vi.mock("next/link", () => ({
-  default: ({ href, children }: { href: string; children: React.ReactNode }) => (
-    <a href={href}>{children}</a>
+  default: ({
+    href,
+    children,
+    className,
+  }: {
+    href: string;
+    children: React.ReactNode;
+    className?: string;
+  }) => (
+    <a href={href} className={className}>
+      {children}
+    </a>
   ),
 }));
 vi.mock("next/image", () => ({
@@ -45,11 +55,17 @@ vi.mock("next/image", () => ({
     height: number;
     className?: string;
   }) => (
+    // Test double so the wordmark assertion can see the mark src.
+    // eslint-disable-next-line @next/next/no-img-element
     <img src={src} alt={alt} width={width} height={height} className={className} />
   ),
 }));
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({ auth: { signInWithPassword } }),
+}));
+vi.mock("@/lib/brand/app-fonts", () => ({
+  appDisplayFont: { variable: "font-display-var" },
+  appBodyFont: { variable: "font-body-var" },
 }));
 vi.mock("@/components/auth/turnstile-widget", async () => {
   const { forwardRef, useEffect, useImperativeHandle } = await import("react");
@@ -129,19 +145,38 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+function expectInkAndGold(container: HTMLElement) {
+  const shell = container.querySelector(".brand-app");
+  expect(shell).not.toBeNull();
+  expect(shell?.className).toContain("font-display-var");
+  expect(shell?.className).toContain("font-body-var");
+  expect(shell?.className).toContain("bg-[var(--ts-canvas)]");
+  const html = container.innerHTML;
+  expect(html).not.toContain("#c17a45");
+  expect(html).not.toContain("#f2ebe1");
+  expect(html).toContain("shadow-sm");
+  expect(html).toContain("bg-[var(--ts-paper)]");
+  expect(html).toContain("border-[var(--ts-hairline-on-paper)]");
+}
+
 describe("LoginPage", () => {
-  it("is paper + slate, code first, no clap, no AI-powered copy", () => {
+  it("is ink and gold, code first, no clap, no AI-powered copy", () => {
     const { container } = render(<LoginPage />);
+    expectInkAndGold(container);
     expect(container.querySelector(".marketing-page")).not.toBeNull();
     expect(container.querySelector('img[src="/mark.png"]')).not.toBeNull();
     expect(screen.getByRole("link", { name: "taylslate" })).toHaveAttribute(
       "href",
       "/",
     );
-    expect(screen.getByRole("link", { name: "Get started" })).toHaveAttribute(
-      "href",
-      "/signup",
-    );
+    const getStarted = screen.getByRole("link", { name: "Get started" });
+    expect(getStarted).toHaveAttribute("href", "/signup");
+    expect(getStarted.className).toContain("bg-[var(--ts-accent)]");
+    expect(getStarted.className).toContain("text-[var(--ts-accent-foreground)]");
+    expect(getStarted.className).not.toContain("#c17a45");
+    const send = screen.getByRole("button", { name: "Send code" });
+    expect(send.className).toContain("bg-[var(--ts-accent)]");
+    expect(send.className).toContain("text-[var(--ts-accent-foreground)]");
     expect(
       screen.getByRole("heading", { level: 1, name: "Log in" }),
     ).toBeInTheDocument();
@@ -155,6 +190,11 @@ describe("LoginPage", () => {
       screen.getByRole("button", { name: "Use a password instead" }),
     ).toBeInTheDocument();
     expect(screen.queryByLabelText("Password")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Use a password instead" }));
+    const passwordLogin = screen.getByRole("button", { name: "Log in" });
+    expect(passwordLogin.className).toContain("border-[var(--ts-hairline-on-paper)]");
+    expect(passwordLogin.className).toContain("bg-[var(--ts-paper)]");
+    expect(passwordLogin.className).not.toContain("bg-[var(--ts-accent)]");
     expect(screen.queryByText(/AI-powered/i)).toBeNull();
     expect(screen.queryByRole("button", { name: /switch to/i })).toBeNull();
     expect(container.textContent).not.toMatch(/AI-powered/i);

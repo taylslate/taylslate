@@ -24,7 +24,7 @@ function MagicMessage() {
   if (error) {
     return (
       <>
-        <h1 className="text-2xl font-semibold tracking-tight">
+        <h1 className="text-2xl tracking-tight">
           Something went wrong
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-[var(--ts-ink-muted-on-paper)]">
@@ -43,7 +43,7 @@ function MagicMessage() {
   if (sent) {
     return (
       <>
-        <h1 className="text-2xl font-semibold tracking-tight">
+        <h1 className="text-2xl tracking-tight">
           Check your email
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-[var(--ts-ink-muted-on-paper)]">
@@ -59,7 +59,7 @@ function MagicMessage() {
 
   return (
     <>
-      <h1 className="text-2xl font-semibold tracking-tight">One sec…</h1>
+      <h1 className="text-2xl tracking-tight">One sec…</h1>
       <p className="mt-3 text-sm leading-relaxed text-[var(--ts-ink-muted-on-paper)]">
         Verifying your link.
       </p>

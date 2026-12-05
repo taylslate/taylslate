@@ -25,6 +25,10 @@ vi.mock("next/image", () => ({
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({ auth: { getUser } }),
 }));
+vi.mock("@/lib/brand/app-fonts", () => ({
+  appDisplayFont: { variable: "font-display-var" },
+  appBodyFont: { variable: "font-body-var" },
+}));
 
 import ShowSignupPage from "./page";
 
@@ -48,10 +52,19 @@ afterEach(() => {
 
 describe("ShowSignupPage", () => {
   it("renders the sign-up copy and the email code form for a signed-out visitor", async () => {
-    render(<ShowSignupPage />);
+    const { container } = render(<ShowSignupPage />);
     expect(
       await screen.findByRole("heading", { level: 1, name: "Sign up as a show or creator" }),
     ).toBeInTheDocument();
+    const shell = container.querySelector(".brand-app");
+    expect(shell).not.toBeNull();
+    expect(shell?.className).toContain("font-display-var");
+    expect(shell?.className).toContain("font-body-var");
+    expect(container.innerHTML).not.toContain("#c17a45");
+    expect(container.innerHTML).not.toContain("#f2ebe1");
+    expect(screen.getByRole("button", { name: "Send code" }).className).toContain(
+      "bg-[var(--ts-accent)]",
+    );
     expect(
       screen.getByText("We'll email you a 6-digit code. No password."),
     ).toBeInTheDocument();
