@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PodscanApiError, PodscanClient } from "./client";
+import { getPodscanClient, getPodscanClientSafe, PodscanApiError, PodscanClient } from "./client";
 
 function rateLimited(retryAfter: string | null, remaining = "0"): Response {
   const headers = new Headers();
@@ -21,6 +21,7 @@ function ok(body: unknown): Response {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
@@ -124,5 +125,26 @@ describe("PodscanClient 429 and timeout", () => {
     expect(err).toBeInstanceOf(PodscanApiError);
     expect(err).toMatchObject({ message: "Podscan API timeout" });
     expect((err as PodscanApiError).status).toBeUndefined();
+  });
+});
+
+describe("Podscan client gate", () => {
+  it("logs once and throws the fixed error when the live flag is off", () => {
+    vi.stubEnv("PODSCAN_API_KEY", "dummy");
+    vi.stubEnv("PODSCAN_LIVE", "off");
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    expect(getPodscanClientSafe()).toBeNull();
+    expect(getPodscanClientSafe()).toBeNull();
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(info.mock.calls[0]?.[0]).toBe(
+      "[podscan] PODSCAN_API_KEY not configured, client unavailable"
+    );
+    expect(() => getPodscanClient()).toThrow("PODSCAN_API_KEY is not set");
+  });
+
+  it("returns a client when the key is set and the flag is unset", () => {
+    vi.stubEnv("PODSCAN_API_KEY", "dummy");
+    delete process.env.PODSCAN_LIVE;
+    expect(getPodscanClientSafe()).toBeInstanceOf(PodscanClient);
   });
 });

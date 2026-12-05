@@ -15,6 +15,7 @@ import {
   type YouTubeChannelDetails,
   type YouTubeRecentStats,
 } from "@/lib/enrichment/youtube";
+import { cadenceFromEpisodesPerWeek } from "@/lib/catalog/audience-range";
 import { rememberLiveAudience } from "@/lib/podscan/live";
 
 /**
@@ -141,6 +142,70 @@ export function podscanPodcastToShow(
     available_slots: undefined,
     next_available_date: undefined,
 
+    created_at: now,
+    updated_at: now,
+  };
+}
+
+export interface OpenCatalogShowSource {
+  podcast_index_id: number;
+  title: string;
+  author?: string | null;
+  categories?: string[] | null;
+  feed_url?: string | null;
+  apple_id?: string | null;
+  episode_count?: number | null;
+  cadence_episodes_per_week?: number | null;
+  audience_low?: number | null;
+  audience_high?: number | null;
+}
+
+function positiveAudienceEnd(value: number | null | undefined): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function episodeCadenceFromCatalog(episodesPerWeek: number | null | undefined): Show["episode_cadence"] {
+  const cadence = cadenceFromEpisodesPerWeek(
+    typeof episodesPerWeek === "number" ? episodesPerWeek : null
+  );
+  if (cadence === "daily") return "daily";
+  if (cadence === "slower") return "biweekly";
+  return "weekly";
+}
+
+export function openCatalogRowToShow(row: OpenCatalogShowSource): Show {
+  const low = positiveAudienceEnd(row.audience_low);
+  const high = positiveAudienceEnd(row.audience_high);
+  const audienceSize = low != null && high != null ? Math.round((low + high) / 2) : 0;
+  const categories = (row.categories ?? []).filter((category) => category.trim() !== "");
+  const now = new Date().toISOString();
+  const author = row.author?.trim() ?? "";
+  return {
+    id: `discovered-opencatalog-${row.podcast_index_id}`,
+    name: decodeHTMLEntities(row.title),
+    platform: "podcast",
+    description: "",
+    categories,
+    tags: [],
+    network: author || undefined,
+    contact: { name: "", email: "", method: "email" },
+    audience_size: audienceSize,
+    ...(low != null ? { audience_low: low } : {}),
+    ...(high != null ? { audience_high: high } : {}),
+    demographics: {} as ShowDemographics,
+    audience_interests: categories,
+    rate_card: getDefaultPodcastRateCard(audienceSize),
+    price_type: "cpm",
+    ad_formats: ["host_read"],
+    episode_cadence: episodeCadenceFromCatalog(row.cadence_episodes_per_week),
+    avg_episode_length_min: 45,
+    current_sponsors: [],
+    past_sponsors: [],
+    apple_id: row.apple_id?.trim() || undefined,
+    rss_url: row.feed_url?.trim() || undefined,
+    data_sources: ["open_catalog"],
+    is_claimed: false,
+    is_verified: false,
     created_at: now,
     updated_at: now,
   };

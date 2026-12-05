@@ -14,7 +14,9 @@
 // ============================================================
 
 import type { Show, ShowSurface } from "@/lib/data/types";
+import { openCatalogReadEnabled } from "@/lib/catalog/flags";
 import { getPodscanClientSafe, type PodscanPodcast } from "@/lib/enrichment/podscan";
+import { podscanLiveEnabled } from "@/lib/podscan/enabled";
 import {
   getYouTubeClientSafe,
   UPLOADS_STATS_UNITS,
@@ -38,6 +40,7 @@ import {
   MAX_YOUTUBE_SEARCHES,
 } from "./category-mapping";
 import { podscanPodcastToShow, youtubeChannelToShow } from "./format-discovered-show";
+import { discoverFromOpenCatalog } from "./open-catalog-discovery";
 import { redactSecretParams } from "./redact-secrets";
 import {
   mediumPriorsForShow,
@@ -72,7 +75,7 @@ export interface DiscoveryBrief {
 
 export interface DiscoveryResult {
   discovered: Show[];
-  sources: { podscan: number; youtube: number };
+  sources: { podscan: number; youtube: number; open_catalog: number };
   errors: string[];
 }
 
@@ -175,9 +178,11 @@ export async function discoverShows(brief: DiscoveryBrief): Promise<DiscoveryRes
   const youtubeQueries = buildYouTubeQueries(brief);
   const youtubeInterestFallback = buildYouTubeQuery(brief);
 
-  // Run Podscan + YouTube discovery in parallel
-  const [podcastShows, youtubeShows] = await Promise.all([
-    wantsPodcast ? discoverFromPodscan(brief, errors) : Promise.resolve([]),
+  // Open catalog and Podscan run together. YouTube is unchanged.
+  const [podcast, youtubeShows] = await Promise.all([
+    wantsPodcast
+      ? discoverPodcastSources(brief, errors)
+      : Promise.resolve({ shows: [] as Show[], podscan: 0, openCatalog: 0 }),
     wantsYoutube
       ? discoverFromYoutube(
           youtubeQueries,
@@ -198,13 +203,37 @@ export async function discoverShows(brief: DiscoveryBrief): Promise<DiscoveryRes
       : Promise.resolve([]),
   ]);
 
-  discovered.push(...podcastShows, ...youtubeShows);
+  discovered.push(...podcast.shows, ...youtubeShows);
 
   return {
     discovered,
-    sources: { podscan: podcastShows.length, youtube: youtubeShows.length },
+    sources: {
+      podscan: podcast.podscan,
+      open_catalog: podcast.openCatalog,
+      youtube: youtubeShows.length,
+    },
     errors,
   };
+}
+
+async function discoverPodcastSources(
+  brief: DiscoveryBrief,
+  errors: string[]
+): Promise<{ shows: Show[]; podscan: number; openCatalog: number }> {
+  const [openShows, podscanShows] = await Promise.all([
+    openCatalogReadEnabled() ? discoverFromOpenCatalog(brief, errors) : Promise.resolve([]),
+    podscanLiveEnabled() ? discoverFromPodscan(brief, errors) : Promise.resolve([]),
+  ]);
+  const openNames = new Set(
+    openShows.map((show) => normalizeShowName(show.name)).filter((name) => name.length > 0)
+  );
+  const shows = [...openShows];
+  for (const show of podscanShows) {
+    const name = normalizeShowName(show.name);
+    if (name && openNames.has(name)) continue;
+    shows.push(show);
+  }
+  return { shows, podscan: podscanShows.length, openCatalog: openShows.length };
 }
 
 /**

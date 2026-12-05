@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const { getUser, from, canEditShow, updateShowEnrichment, backfillShowPodscanData, getPodscanClientSafe, getPodcastDetails, isVerifiedPodcastMatch, PodscanError } = vi.hoisted(() => {
+const { getUser, from, canEditShow, updateShowEnrichment, backfillShowPodscanData, getPodscanClientSafe, getPodcastDetails, isVerifiedPodcastMatch, matchOpenCatalogShow, PodscanError } = vi.hoisted(() => {
   class PodscanError extends Error {
     status?: number;
     constructor(message: string, status?: number) {
@@ -19,6 +19,7 @@ const { getUser, from, canEditShow, updateShowEnrichment, backfillShowPodscanDat
     getPodscanClientSafe: vi.fn(),
     getPodcastDetails: vi.fn(),
     isVerifiedPodcastMatch: vi.fn(),
+    matchOpenCatalogShow: vi.fn(),
     PodscanError,
   };
 });
@@ -57,6 +58,10 @@ vi.mock("@/lib/enrichment/rephonic", () => ({
   getRephonicClientSafe: () => null,
 }));
 
+vi.mock("@/lib/catalog/read", () => ({
+  matchOpenCatalogShow: (...args: unknown[]) => matchOpenCatalogShow(...args),
+}));
+
 import { SHOW_READ_COLUMNS } from "@/lib/shows/read-columns";
 import { POST } from "./route";
 
@@ -81,6 +86,7 @@ beforeEach(() => {
   getPodscanClientSafe.mockReturnValue(null);
   getPodcastDetails.mockResolvedValue({ podcast: null, sponsors: [], hosts: [] });
   isVerifiedPodcastMatch.mockReturnValue(false);
+  matchOpenCatalogShow.mockResolvedValue(null);
   backfillShowPodscanData.mockResolvedValue(true);
   showQuery({ id: "show-1", name: "Night Desk", platform: "podcast" });
 });
@@ -215,5 +221,68 @@ describe("POST /api/shows/[id]/enrich", () => {
     } finally {
       errorSpy.mockRestore();
     }
+  });
+
+  it("fills an empty rss url and apple id from the open catalog", async () => {
+    canEditShow.mockResolvedValue(true);
+    getPodscanClientSafe.mockReturnValue(null);
+    matchOpenCatalogShow.mockResolvedValue({
+      podcast_index_id: 42,
+      apple_id: "55",
+      feed_url: "https://feeds.example/night.xml",
+      title: "Night Desk",
+      author: "Night",
+      categories: ["Society"],
+      owner_email: "owner@example.com",
+      recent_episodes: [{ title: "secret" }],
+    });
+    showQuery({
+      id: "show-1",
+      name: "Night Desk",
+      platform: "podcast",
+      rss_url: null,
+      apple_id: null,
+    });
+    updateShowEnrichment.mockResolvedValue({ id: "show-1" });
+
+    const res = await POST(new NextRequest("http://x/api/shows/show-1/enrich", { method: "POST" }), {
+      params: Promise.resolve({ id: "show-1" }),
+    });
+    expect(res.status).toBe(200);
+    expect(updateShowEnrichment).toHaveBeenCalledWith("show-1", {
+      rss_url: "https://feeds.example/night.xml",
+      apple_id: "55",
+      data_sources: ["open_catalog"],
+    });
+    const body = await res.json();
+    expect(body.source).toBe("open_catalog");
+    expect(JSON.stringify(body)).not.toContain("owner@example.com");
+    expect(JSON.stringify(body)).not.toContain("recent_episodes");
+  });
+
+  it("does not overwrite an rss url or apple id that is already set", async () => {
+    canEditShow.mockResolvedValue(true);
+    getPodscanClientSafe.mockReturnValue({});
+    getPodcastDetails.mockResolvedValue({ podcast: null, sponsors: [], hosts: [] });
+    matchOpenCatalogShow.mockResolvedValue({
+      podcast_index_id: 42,
+      apple_id: "55",
+      feed_url: "https://feeds.example/other.xml",
+      title: "Night Desk",
+    });
+    showQuery({
+      id: "show-1",
+      name: "Night Desk",
+      platform: "podcast",
+      rss_url: "https://feeds.example/kept.xml",
+      apple_id: "9",
+    });
+
+    const res = await POST(new NextRequest("http://x/api/shows/show-1/enrich", { method: "POST" }), {
+      params: Promise.resolve({ id: "show-1" }),
+    });
+    expect(res.status).toBe(200);
+    expect(updateShowEnrichment).not.toHaveBeenCalled();
+    expect((await res.json()).source).toBe("open_catalog");
   });
 });
