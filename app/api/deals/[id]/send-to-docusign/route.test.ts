@@ -23,7 +23,6 @@ const {
   verifyEnvelopeTabsPlaced,
   logEvent,
   showLogin,
-  getUserById,
   supabaseAdmin,
 } = vi.hoisted(() => {
   const builders: Record<string, SingleBuilder> = {};
@@ -340,13 +339,18 @@ describe("POST /api/deals/[id]/send-to-docusign", () => {
     stageHappyPath();
     getWave12DealById.mockResolvedValueOnce(planningDeal());
     persistIoForDeal.mockRejectedValueOnce(new Error("db down"));
-
-    const res = await POST(req() as never, { params });
-    expect(res.status).toBe(500);
-    const body = await res.json();
-    expect(body.error).toContain("Couldn't record the insertion order");
-    expect(createEnvelope).not.toHaveBeenCalled();
-    expect(getBrandSigningUrl).not.toHaveBeenCalled();
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const res = await POST(req() as never, { params });
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body.error).toBe("Could not record the insertion order.");
+      expect(JSON.stringify(body)).not.toContain("db down");
+      expect(createEnvelope).not.toHaveBeenCalled();
+      expect(getBrandSigningUrl).not.toHaveBeenCalled();
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 
   it("RESUME still persists the IO record (heals deals whose envelope predates persistence)", async () => {
@@ -441,5 +445,84 @@ describe("POST /api/deals/[id]/send-to-docusign", () => {
     expect(res.status).toBe(409);
     expect(getShowSigningUrl).not.toHaveBeenCalled();
     expect(getBrandSigningUrl).not.toHaveBeenCalled();
+  });
+
+  async function expectHidden(
+    status: number,
+    clientError: string,
+    logPrefix: string,
+    thrown: unknown,
+    logged: string
+  ) {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const res = await POST(req() as never, { params });
+      expect(res.status).toBe(status);
+      const body = await res.json();
+      expect(body).toEqual({ error: clientError });
+      const leak = thrown instanceof Error ? thrown.message : JSON.stringify(thrown);
+      expect(JSON.stringify(body)).not.toContain("does not exist");
+      expect(JSON.stringify(body)).not.toContain("23505");
+      if (typeof leak === "string" && leak.length > 0) {
+        expect(JSON.stringify(body)).not.toContain(leak);
+      }
+      expect(errorSpy).toHaveBeenCalledWith(logPrefix, logged);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  }
+
+  it("hides a database Error and a non-Error from the show signing link", async () => {
+    const leak = 'relation "envelopes" does not exist';
+    getAuthenticatedUser.mockResolvedValue({
+      id: "u_show",
+      email: "show@x.com",
+      user_metadata: { full_name: "Show Owner" },
+    });
+    getWave12DealById.mockResolvedValue(
+      planningDeal({ status: "brand_signed", docusign_envelope_id: "env_existing" })
+    );
+    getShowProfileByUserId.mockResolvedValue({ id: "sp_1", show_name: "The Daily Build" });
+    getShowSigningUrl.mockRejectedValueOnce(new Error(leak));
+    await expectHidden(502, "Could not generate the signing link.", "[send-to-docusign] show signing url failed:", new Error(leak), leak);
+
+    getShowSigningUrl.mockRejectedValueOnce({ message: leak, code: "42P01" });
+    await expectHidden(502, "Could not generate the signing link.", "[send-to-docusign] show signing url failed:", { message: leak }, "Unknown error");
+  });
+
+  it("hides a database Error and a non-Error from IO persistence", async () => {
+    const leak = 'relation "insertion_orders" does not exist';
+    stageHappyPath();
+    getWave12DealById.mockResolvedValue(planningDeal());
+    persistIoForDeal.mockRejectedValueOnce(new Error(leak));
+    await expectHidden(500, "Could not record the insertion order.", "[send-to-docusign] IO persistence failed:", new Error(leak), leak);
+    expect(createEnvelope).not.toHaveBeenCalled();
+
+    persistIoForDeal.mockRejectedValueOnce({ message: leak, code: "23505" });
+    await expectHidden(500, "Could not record the insertion order.", "[send-to-docusign] IO persistence failed:", { message: leak, code: "23505" }, "Unknown error");
+  });
+
+  it("hides a database Error and a non-Error from envelope creation", async () => {
+    const leak = 'relation "docusign_envelopes" does not exist';
+    stageHappyPath();
+    getWave12DealById.mockResolvedValue(planningDeal());
+    createEnvelope.mockRejectedValueOnce(new Error(leak));
+    await expectHidden(502, "Could not reach DocuSign.", "[send-to-docusign] envelope create failed:", new Error(leak), leak);
+    expect(getBrandSigningUrl).not.toHaveBeenCalled();
+
+    createEnvelope.mockRejectedValueOnce({ message: leak, code: "42P01" });
+    await expectHidden(502, "Could not reach DocuSign.", "[send-to-docusign] envelope create failed:", { message: leak }, "Unknown error");
+  });
+
+  it("hides a database Error and a non-Error from the brand signing link", async () => {
+    const leak = 'relation "recipient_view" does not exist';
+    stageHappyPath();
+    getWave12DealById.mockResolvedValue(planningDeal());
+    createEnvelope.mockResolvedValue({ envelopeId: "env_new" });
+    getBrandSigningUrl.mockRejectedValueOnce(new Error(leak));
+    await expectHidden(502, "Could not generate the signing link.", "[send-to-docusign] signing url failed:", new Error(leak), leak);
+
+    getBrandSigningUrl.mockRejectedValueOnce({ message: leak, code: "42P01" });
+    await expectHidden(502, "Could not generate the signing link.", "[send-to-docusign] signing url failed:", { message: leak }, "Unknown error");
   });
 });

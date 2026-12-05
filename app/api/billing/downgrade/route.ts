@@ -20,10 +20,7 @@ export async function POST() {
       },
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json(
-      { error: `Downgrade failed: ${message}` },
-      { status: 400 }
-    );
+    console.error("[billing/downgrade]", err instanceof Error ? err.message : "Unknown error");
+    return NextResponse.json({ error: "Downgrade failed." }, { status: 400 });
   }
 }

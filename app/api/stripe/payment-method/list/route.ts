@@ -1,9 +1,9 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/data/queries";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { stripe } from "@/lib/stripe/server";
 
-export async function GET(request: NextRequest) {
+export async function GET() {
   try {
     const user = await getAuthenticatedUser();
     if (!user) {
@@ -39,10 +39,7 @@ export async function GET(request: NextRequest) {
       })),
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json(
-      { error: `Failed to list payment methods: ${message}` },
-      { status: 500 }
-    );
+    console.error("[stripe/payment-method/list]", err instanceof Error ? err.message : "Unknown error");
+    return NextResponse.json({ error: "Could not load payment methods." }, { status: 500 });
   }
 }

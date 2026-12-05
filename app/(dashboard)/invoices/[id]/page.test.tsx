@@ -76,4 +76,30 @@ describe("invoice detail recipient", () => {
     expect(screen.getByText(`Jordan Lee <Sent through Taylslate>`)).toBeTruthy();
     expect(screen.queryByText(SECRET)).toBeNull();
   });
+
+  it("shows the masked publisher contact when the API sends it", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify({
+              invoice: { ...invoice, from_email: "Sent through Taylslate" },
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          ),
+        ),
+      ),
+    );
+    const params = {
+      then() {},
+      status: "fulfilled",
+      value: { id: "inv-1" },
+    } as unknown as Promise<{ id: string }>;
+    render(<InvoiceDetailPage params={params} />);
+    expect(await screen.findByText("INV-1001")).toBeTruthy();
+    expect(screen.getAllByText("Sent through Taylslate").length).toBeGreaterThan(1);
+    expect(screen.queryByText(invoice.from_email)).toBeNull();
+    expect(screen.queryByText(SECRET)).toBeNull();
+  });
 });
