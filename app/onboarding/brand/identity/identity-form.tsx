@@ -41,7 +41,7 @@ export default function IdentityForm({
         onChange={(e) => setBrandName(e.target.value)}
         maxLength={80}
         placeholder="e.g. Aurora Sleep"
-        className="mb-4 w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-3 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:outline-none"
+        className="mb-4 w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-3 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none"
       />
 
       <textarea
@@ -50,7 +50,7 @@ export default function IdentityForm({
         rows={5}
         autoFocus
         placeholder="Start typing..."
-        className="w-full resize-none rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-3 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:outline-none"
+        className="w-full resize-none rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-3 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none"
       />
       <p className="mt-2 text-xs text-[var(--ts-ink-muted-on-paper)]">
         What do you sell and who&apos;s it for? Include your product type, price range, and what makes it different.

@@ -42,7 +42,7 @@ function clean(drafts: EntryDraft[]): ShowBrandHistoryEntry[] {
 }
 
 const inputClass =
-  "w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2.5 text-sm text-[var(--ts-ink-on-paper)] focus:outline-none";
+  "w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2.5 text-sm text-[var(--ts-ink-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none";
 
 export default function BrandHistoryForm({ initialValue }: { initialValue: ShowBrandHistoryEntry[] }) {
   const [drafts, setDrafts] = useState<EntryDraft[]>(

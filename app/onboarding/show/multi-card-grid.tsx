@@ -50,20 +50,20 @@ export function MultiCardGrid<T extends string>({
             type="button"
             onClick={() => onToggle(opt.value)}
             disabled={disabled}
-            className={`rounded-[var(--ts-radius)] border bg-[var(--ts-paper)] p-3.5 text-left transition-all ${
+            className={`rounded-[var(--ts-radius)] border p-3.5 text-left transition-all ${
               isSelected
-                ? "border-[var(--ts-ink-on-paper)] ring-2 ring-inset ring-[var(--ts-ink-on-paper)]"
+                ? "border-[var(--ts-accent)] bg-[var(--ts-accent)] text-[var(--ts-accent-foreground)]"
                 : disabled
-                  ? "cursor-not-allowed border-[var(--ts-hairline-on-paper)] opacity-40"
-                  : "border-[var(--ts-hairline-on-paper)] hover:border-[var(--ts-ink-on-paper)]"
+                  ? "cursor-not-allowed border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] text-[var(--ts-ink-on-paper)] opacity-40"
+                  : "border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] text-[var(--ts-ink-on-paper)] hover:border-[var(--ts-accent)]"
             }`}
           >
             {opt.emoji && <div className="mb-1 text-xl">{opt.emoji}</div>}
-            <div className="text-sm font-semibold leading-tight text-[var(--ts-ink-on-paper)]">
+            <div className="text-sm font-semibold leading-tight">
               {opt.title}
             </div>
             {opt.sub && (
-              <div className="mt-1 text-xs leading-snug text-[var(--ts-ink-muted-on-paper)]">
+              <div className={`mt-1 text-xs leading-snug ${isSelected ? "text-[var(--ts-accent-foreground)]" : "text-[var(--ts-ink-muted-on-paper)]"}`}>
                 {opt.sub}
               </div>
             )}
