@@ -4770,6 +4770,41 @@ No migration. The show-surfaces route was not edited.
 - The surfaces step copy, layout, and classes are unchanged. Before and after screenshots match.
 - The settings form still does not guard a missing `surfaces` array. This lane did not edit it.
 
+## STYLE-EMAIL1
+
+### What was built
+
+Every Taylslate email that uses `lib/email/layout.ts` now uses Ink and Gold hexes: ink `#141c2b`, muted `#46526a`, hairline `#ddd8ce`, navy buttons `#1b2a4a` with cream text `#fbf7ee` and an 8px radius, a navy top bar, gold links `#8c6e1f`, and a white field. Headings and the wordmark use Georgia in place of Fraunces. Body copy stays on the system sans stack.
+
+Copy, subjects, links, from, reply-to, and variables are unchanged. `lib/email/templates/outreach.ts` was not edited, so the reply-to override is the same. Auth template safety checks still require a white field and reject the paper hex. The apply script was not run. Hosted Supabase auth templates are unchanged until Chris says to push them.
+
+No migration. No email was sent.
+
+### Where
+
+- `lib/email/layout.ts`
+- `lib/email/layout.test.ts`, `lib/email/preview.test.ts`
+- `lib/email/templates/auth.test.ts`, `login-otp.test.ts`, `outreach.test.ts`
+- `docs/screenshots/STYLE-EMAIL1/`
+- `docs/jobs/STYLE-EMAIL1.md`
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 559 files, 4453 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on the six changed TypeScript files: 0 errors.
+
+`npx next build` compiled successfully and generated 150 pages.
+
+### Known gaps
+
+- Checked-in `docs/email-previews/*.html` still show the old ink button. That directory was outside this lane.
+- `docs/EMAILS.md`, `README.md`, and `STATUS.md` still describe a thin ink header.
+- Invoice and IO table headers stay on ink, not navy.
+- Auth HTML is in the repo only. It is not on the hosted Supabase project.
+
 ## OPEN-CATALOG-RSS-304
 
 ### What was built
@@ -4804,7 +4839,7 @@ Add `--dump` only when `.open-catalog/podcastindex_feeds.db` is not already ther
 
 `npx tsc --noEmit --incremental false` is clean.
 
-`npx vitest run --maxWorkers=4`: 559 files, 4466 passed, 41 skipped.
+`npx vitest run --maxWorkers=4`: 559 files, 4468 passed, 41 skipped. This count is after merging `c6c830a`.
 
 `npx eslint --max-warnings 0` on `scripts/open-catalog/rss-phase.ts` and `scripts/open-catalog/rss-phase.test.ts`: 0 errors, 0 warnings.
 

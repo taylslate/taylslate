@@ -29,6 +29,23 @@ describe("renderOutreachEmail", () => {
     expect(out.subject).toBe("A sponsorship offer from Aurora Sleep for The Daily Briefing");
   });
 
+  it("uses the Ink and Gold field, navy button, and serif wordmark", () => {
+    const out = renderOutreachEmail(baseInput);
+    expect(out.html).toContain("#141c2b");
+    expect(out.html).toContain("#46526a");
+    expect(out.html).toContain("#ddd8ce");
+    expect(out.html).toContain("#ffffff");
+    expect(out.html).toContain("#8c6e1f");
+    expect(out.html).toContain("background:#1b2a4a");
+    expect(out.html).toContain("color:#fbf7ee");
+    expect(out.html).toContain("border-radius:8px");
+    expect(out.html).toContain("Georgia, 'Times New Roman', serif");
+    expect(out.html).not.toContain("#f2ebe1");
+    expect(out.html).not.toContain("#1c1915");
+    expect(out.html).not.toContain("#c17a45");
+    expect(out.html).not.toContain("border-radius:4px");
+  });
+
   it("escapes HTML in body and surfaces proposed terms", () => {
     const out = renderOutreachEmail({
       ...baseInput,
