@@ -22,20 +22,26 @@ const EMAIL =
 // Bare @handle. Dots are internal only, so a sentence period stays.
 const HANDLE = /@[A-Za-z0-9_](?:[A-Za-z0-9_]|[.][A-Za-z0-9_]){1,63}/g;
 
-// @3pm, @10am, @10:30, @10:30pm, and a 1-2 digit hour (@10).
+// @3pm, @10am, @10:30, @10:30pm, a 1-2 digit hour (@10), @noon, and @midnight.
 // A trailing period is sentence punctuation, not part of the hour.
 // A space after @ never reaches this check.
-const CLOCK = /^@\d{1,2}(?::\d{2})?(?:\s*[ap]\.?m\.?)?(?![A-Za-z0-9_])/i;
+const CLOCK =
+  /^@(?:\d{1,2}(?::\d{2})?(?:\s*[ap]\.?m\.?)?|noon|midnight)(?![A-Za-z0-9_])/i;
+
+// @100k, @2x, and the same shape with K, M, or X. Not @2xx.
+const MULTIPLIER = /^\d+[kKmMxX]$/;
 
 const DATE = /\b\d{4}-\d{2}-\d{2}\b/g;
 const MONEY = /\$\d{1,3}(?:,\d{3})*(?:\.\d{1,2})?|\$\d+(?:\.\d{1,2})?/g;
 
 // Profile hosts removed while a thread is locked. Add a host here.
+// Up to three labels may sit in front (www, m, mobile, vm, web).
 // youtube.com counts only for /@handle, /c/, /channel/, and /user/.
 // substack.com counts for a newsletter subdomain, not the bare site.
 // linkedin.com counts for any path, including country subdomains.
 export const SOCIAL_PROFILE_HOSTS = [
   "instagram.com",
+  "instagr.am",
   "x.com",
   "twitter.com",
   "tiktok.com",
@@ -43,15 +49,19 @@ export const SOCIAL_PROFILE_HOSTS = [
   "youtu.be",
   "facebook.com",
   "fb.com",
+  "fb.me",
   "threads.net",
+  "threads.com",
   "snapchat.com",
   "pinterest.com",
   "twitch.tv",
+  "bsky.app",
   "linkedin.com",
   "linktr.ee",
   "beacons.ai",
   "substack.com",
   "patreon.com",
+  "onlyfans.com",
 ] as const;
 
 const SOCIAL_URL = buildSocialUrlPattern(SOCIAL_PROFILE_HOSTS);
@@ -71,26 +81,28 @@ function escapeRegExp(value: string): string {
 }
 
 function buildSocialUrlPattern(hosts: readonly string[]): RegExp {
+  const labels = "(?:[a-z0-9-]{1,63}\\.){0,3}";
+  const prefix = `(?:https?://)?${labels}`;
   const general: string[] = [];
   const parts: string[] = [];
   for (const host of hosts) {
     const escaped = escapeRegExp(host);
     if (host === "youtube.com") {
       parts.push(
-        `(?:https?://)?(?:www\\.)?${escaped}/(?:@[^\\s<>"'/]+|c/[^\\s<>"']*|channel/[^\\s<>"']*|user/[^\\s<>"']*)`
+        `${prefix}${escaped}/(?:@[^\\s<>"'/]+|c/[^\\s<>"']*|channel/[^\\s<>"']*|user/[^\\s<>"']*)`
       );
     } else if (host === "substack.com") {
       parts.push(
-        `(?:https?://)?(?:www\\.)?(?!www\\.)[a-z0-9-]{1,63}\\.${escaped}(?![A-Za-z0-9.-])(?:/[^\\s<>"']*)?`
+        `${prefix}(?!www\\.)[a-z0-9-]{1,63}\\.${escaped}(?![A-Za-z0-9.-])(?:/[^\\s<>"']*)?`
       );
     } else if (host === "linkedin.com") {
-      parts.push(`(?:https?://)?(?:[a-z0-9-]{1,63}\\.){0,3}${escaped}/[^\\s<>"']+`);
+      parts.push(`${prefix}${escaped}/[^\\s<>"']+`);
     } else {
       general.push(escaped);
     }
   }
   if (general.length > 0) {
-    parts.unshift(`(?:https?://)?(?:www\\.)?(?:${general.join("|")})/[^\\s<>"']+`);
+    parts.unshift(`${prefix}(?:${general.join("|")})/[^\\s<>"']+`);
   }
   return new RegExp(parts.join("|"), "gi");
 }
@@ -103,7 +115,7 @@ function replaceAll(input: string, pattern: RegExp, value: string): string {
 function hostBoundary(input: string, index: number): boolean {
   if (index <= 0) return true;
   const prev = input[index - 1];
-  return /[\s<>"'(]/.test(prev);
+  return /[\s<>"'(\[{,;:|=]/.test(prev);
 }
 
 function replaceHosts(input: string): string {
@@ -163,6 +175,7 @@ function replaceHandles(input: string): string {
     if (isEmailLocalPrefix(input, offset)) return match;
     if (hasUnicodeTail(input, offset + match.length)) return match;
     if (CLOCK.test(input.slice(offset))) return match;
+    if (MULTIPLIER.test(match.slice(1))) return match;
     return REMOVED;
   });
 }
