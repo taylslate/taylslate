@@ -31,7 +31,7 @@ Two test files outside the Owns list had to change or the suite would not pass:
 
 `npx tsc --noEmit --incremental false` is clean.
 
-`npx vitest run --maxWorkers=4`: 535 files, 4316 passed, 41 skipped.
+`npx vitest run --maxWorkers=4`: 550 files, 4382 passed, 41 skipped.
 
 `npx eslint --max-warnings 0` on the changed TypeScript files: 0 errors.
 

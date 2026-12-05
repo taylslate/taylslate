@@ -4551,6 +4551,43 @@ No test sends real mail.
 - `createInvoiceFromIO` still copies the editable IO contact columns into `bill_to_email`. Send ignores that column. `docs/EMAILS.md` still describes the old recipient.
 - The from address on the invoice detail screen is unchanged.
 
+## ERR-LEAK3: billing error text and invoice contact mask (2026-12-05)
+
+### What was built
+
+The 18 billing and payment routes that ERR-LEAK2 left still leaked `err.message` or a provider message. Each catch now logs the real message and returns a fixed sentence. Status codes are unchanged. A throw that is not an `Error` is logged as `Unknown error`.
+
+`bill_to_email` is always `Sent through Taylslate` on `GET /api/invoices`, `GET` and `PATCH /api/invoices/[id]`, `POST /api/invoices/generate`, and the invoice passed into `generateInvoicePdf`. `from_email` stays only for an admin, the publisher (`agent_id` or the caller's show profile), or an unlocked Wave 12 brand. The invoice detail page already prints `invoice.from_email`, so it shows the masked value with no JSX change.
+
+No migration. No live charge, webhook, or email. `lib/stripe`, `lib/payouts`, `lib/billing`, `lib/airchecks`, `plans.ts`, `lib/relay`, `lib/pdf`, and `lib/data/queries.ts` were not edited. `POST /api/invoices/send` was already clean and was not edited.
+
+### Where
+
+- The 18 route files listed in `docs/jobs/ERR-LEAK3.md`, plus their tests
+- `lib/invoices/contact-mask.ts` and `lib/invoices/contact-mask.test.ts`
+- `app/(dashboard)/invoices/[id]/page.test.tsx` (the page already rendered the API value)
+- `docs/screenshots/ERR-LEAK3/`
+- `docs/jobs/ERR-LEAK3.md`
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 543 files, 4326 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on the changed TypeScript files: 0 errors, 0 warnings.
+
+`npx next build` compiled successfully and generated 150 pages.
+
+No test calls Stripe, DocuSign, or Resend.
+
+### Known gaps
+
+- Address lines on the invoice (`bill_to_address`, `from_address`) are still returned and printed on the PDF.
+- `POST /api/invoices/pdf` still accepts a client-supplied invoice.
+- The party lookup is one service-role embed, `deals!deal_id`. A failed embed becomes the fixed 500, not a revealed email.
+- The card setup route still logs an 8-character prefix of the Stripe secret key. That line was already there.
+
 ## SOCIAL1
 
 ### What was built
@@ -4571,7 +4608,7 @@ Migration 105 is already applied to prod (Dec 5, 2026, Chris's OK). This PR only
 
 `npx tsc --noEmit --incremental false` is clean.
 
-`npx vitest run --maxWorkers=4`: 535 files, 4316 passed, 41 skipped.
+`npx vitest run --maxWorkers=4`: 550 files, 4382 passed, 41 skipped.
 
 `npx eslint --max-warnings 0` on the changed TypeScript files: 0 errors.
 
