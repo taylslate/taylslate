@@ -33,6 +33,10 @@ Last resort, only while the RSS phase is running: `uncaughtException` and `unhan
 - If it cannot be tied to one feed, or that feed cannot be written, the line is `RSS fatal`. The dump is closed, `rss.jsonl` is fsynced, and the process exits non-zero.
 - Those two lines are fixed text. The exception message is not printed.
 
+A failed checkpoint write is the same fatal stop. If `appendRss` throws (disk full, EIO, permissions), the run logs `RSS fatal`, fsyncs what it can, and exits non-zero. It does not keep going and exit 0.
+
+500 retries in a row, with no recorded feed between them, is the same fatal stop. An ok, skipped, or too-large feed resets that streak. A 5xx or 429 is still a retry: counted in `RSS failed`, not checkpointed, fetched again on the next run.
+
 The 5 MB caps, resume, concurrency, timeout, dry run, and `--commit --confirm=<Kept>` flow are unchanged.
 
 ## Founder command
@@ -63,3 +67,4 @@ npm run open-catalog:import -- --commit --confirm=<Kept>
 - `lib/catalog/rss.ts` `fetchFeed` is unchanged. The npm script does not call it.
 - A 304 or any other rejected status is not retried on the next run. It is stored as not ok.
 - A timeout, 5xx, 429, or thrown socket error is still not checkpointed, so the next run tries it again.
+- 500 retries in a row stop the run. A recorded feed resets that count.

@@ -15,11 +15,13 @@ import { runImport } from "./import";
 import {
   consumeFeedResponse,
   FEED_COMPRESSED_BYTE_CAP,
+  FEED_CONCURRENCY,
   FEED_DECODED_BYTE_CAP,
   rawCatalogFetch,
   readDoneIds,
   reportRssFault,
   responseFromIncoming,
+  RSS_RETRY_STREAK_LIMIT,
   runRssPhase,
 } from "./rss-phase";
 
@@ -652,6 +654,109 @@ describe("runImport rss", () => {
     const saved = readRss(paths.checkpointDir);
     expect(saved.get(61)?.ok).toBe(false);
     expect(saved.get(62)?.ok).toBe(true);
+  });
+
+  it("exits non-zero when the checkpoint cannot be written", async () => {
+    const paths = await fixture([
+      emptyShow({ id: 71, newestItemPubdate: FRESH, feedUrl: "https://shows.example/write.xml" }),
+    ]);
+    await writeFile(paths.checkpointDir, "not-a-directory");
+    const lines: string[] = [];
+    const exits: number[] = [];
+    const code = await runRssPhase(
+      { dumpPath: paths.dumpPath, checkpointDir: paths.checkpointDir, fresh: false, now: NOW },
+      {
+        log: (line) => lines.push(line),
+        lookup: async () => ["1.1.1.1"],
+        exit: (status) => exits.push(status),
+        fetchImpl: async () => new Response(FEED, { status: 200 }),
+      }
+    );
+    expect(code).not.toBe(0);
+    expect(exits).toContain(1);
+    expect(lines).toContain("RSS fatal");
+    expect(lines.join("\n")).not.toContain("@");
+  });
+
+  it("retries 500 and 429 and does not checkpoint them", async () => {
+    const paths = await fixture([
+      emptyShow({ id: 81, newestItemPubdate: FRESH, feedUrl: "https://shows.example/server.xml" }),
+      emptyShow({ id: 82, newestItemPubdate: FRESH, feedUrl: "https://shows.example/rate.xml" }),
+      emptyShow({ id: 83, newestItemPubdate: FRESH, feedUrl: "https://shows.example/fine.xml" }),
+    ]);
+    const seen: string[] = [];
+    const lines: string[] = [];
+    const fetchImpl = async (url: string) => {
+      seen.push(String(url));
+      if (String(url).endsWith("/server.xml")) return new Response(null, { status: 500 });
+      if (String(url).endsWith("/rate.xml")) return new Response(null, { status: 429 });
+      return new Response(FEED, { status: 200 });
+    };
+    const code = await runImport(args(paths, ["--rss"]), {
+      now: NOW,
+      log: (line) => lines.push(line),
+      lookup: async () => ["1.1.1.1"],
+      fetchImpl,
+    });
+    expect(code).toBe(0);
+    expect(lines).toContain("RSS failed: 2");
+    expect(lines).toContain("RSS fetched: 1");
+    const saved = readRss(paths.checkpointDir);
+    expect(saved.has(81)).toBe(false);
+    expect(saved.has(82)).toBe(false);
+    expect(saved.get(83)?.ok).toBe(true);
+
+    seen.length = 0;
+    const again: string[] = [];
+    const second = await runImport(args(paths, ["--rss"]), {
+      now: NOW,
+      log: (line) => again.push(line),
+      lookup: async () => ["1.1.1.1"],
+      fetchImpl: async (url) => {
+        seen.push(String(url));
+        return new Response(FEED, { status: 200 });
+      },
+    });
+    expect(second).toBe(0);
+    expect(again).toContain("RSS skipped: 1");
+    expect(seen.some((url) => url.endsWith("/server.xml"))).toBe(true);
+    expect(seen.some((url) => url.endsWith("/rate.xml"))).toBe(true);
+    expect(seen.some((url) => url.endsWith("/fine.xml"))).toBe(false);
+  });
+
+  it("aborts after a long streak of retries", async () => {
+    const total = RSS_RETRY_STREAK_LIMIT + FEED_CONCURRENCY + 8;
+    const paths = await fixture(
+      Array.from({ length: total }, (_, index) =>
+        emptyShow({
+          id: index + 1,
+          newestItemPubdate: FRESH,
+          feedUrl: `https://shows.example/${index + 1}.xml`,
+        })
+      )
+    );
+    let calls = 0;
+    const lines: string[] = [];
+    const exits: number[] = [];
+    const code = await runRssPhase(
+      { dumpPath: paths.dumpPath, checkpointDir: paths.checkpointDir, fresh: false, now: NOW },
+      {
+        log: (line) => lines.push(line),
+        lookup: async () => ["1.1.1.1"],
+        exit: (status) => exits.push(status),
+        fetchImpl: async () => {
+          calls += 1;
+          return new Response(null, { status: 503 });
+        },
+      }
+    );
+    expect(code).not.toBe(0);
+    expect(exits).toContain(1);
+    expect(lines).toContain("RSS fatal");
+    expect(calls).toBeGreaterThanOrEqual(RSS_RETRY_STREAK_LIMIT);
+    expect(calls).toBeLessThanOrEqual(RSS_RETRY_STREAK_LIMIT + FEED_CONCURRENCY);
+    expect(calls).toBeLessThan(total);
+    expect(readRss(paths.checkpointDir).size).toBe(0);
   });
 });
 

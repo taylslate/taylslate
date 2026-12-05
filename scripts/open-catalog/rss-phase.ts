@@ -35,6 +35,7 @@ import { loadCounts, logged, openLoggedDump } from "./dump-log";
 export const FEED_DECODED_BYTE_CAP = 5 * 1024 * 1024;
 export const FEED_COMPRESSED_BYTE_CAP = 5 * 1024 * 1024;
 export const FEED_CONCURRENCY = RSS_CONCURRENCY;
+export const RSS_RETRY_STREAK_LIMIT = 500;
 const FIELD_CHAR_CAP = 8000;
 const OWNER_CHAR_CAP = 4000;
 const SCAN_TAIL = 64;
@@ -211,9 +212,31 @@ export async function runRssPhase(args: RssPhaseArgs, deps: RssPhaseDeps = {}): 
       const stats: FeedStats = { fetched: 0, failed: 0, owners: 0, tooLarge: 0, recorded: 0 };
       const nowIso = args.now.toISOString();
       const nowMs = args.now.getTime();
-      await runPool(work, FEED_CONCURRENCY, async (show) => {
-        await runFeed(show, args.checkpointDir, deps, nowMs, nowIso, stats, log);
-      });
+      const exit = deps.exit ?? ((code: number) => process.exit(code));
+      const retryStreak = { count: 0 };
+      let stopped = false;
+      const fatal = (): boolean => {
+        if (stopped) return false;
+        stopped = true;
+        reportRssFault(faultLog, args.checkpointDir, exit, undefined, closeDump);
+        return true;
+      };
+      try {
+        await runPool(
+          work,
+          FEED_CONCURRENCY,
+          async (show) => {
+            await runFeed(show, args.checkpointDir, deps, nowMs, nowIso, stats, log, {
+              fatal,
+              stopped: () => stopped,
+              retryStreak,
+            });
+          },
+          () => stopped
+        );
+      } catch {
+        return 1;
+      }
       log(`RSS skipped: ${skipped}`);
       log(`RSS fetched: ${stats.fetched}`);
       log(`RSS failed: ${stats.failed}`);
@@ -228,6 +251,12 @@ export async function runRssPhase(args: RssPhaseArgs, deps: RssPhaseDeps = {}): 
   }
 }
 
+interface FeedControl {
+  fatal: () => boolean;
+  stopped: () => boolean;
+  retryStreak: { count: number };
+}
+
 async function runFeed(
   show: Work,
   checkpointDir: string,
@@ -235,12 +264,15 @@ async function runFeed(
   nowMs: number,
   nowIso: string,
   stats: FeedStats,
-  log: (line: string) => void
+  log: (line: string) => void,
+  control: FeedControl
 ): Promise<void> {
-  await new Promise<void>((resolve) => {
+  if (control.stopped()) return;
+  await new Promise<void>((resolve, reject) => {
     let settled = false;
     const finish = (outcome: Outcome) => {
-      if (settled) {
+      if (settled || control.stopped()) {
+        settled = true;
         resolve();
         return;
       }
@@ -248,7 +280,18 @@ async function runFeed(
       try {
         commitOutcome(show, outcome, checkpointDir, nowIso, stats, log);
       } catch {
-        stats.failed += 1;
+        if (control.fatal()) reject(new Error("checkpoint"));
+        else resolve();
+        return;
+      }
+      if (outcome.kind === "retry") {
+        control.retryStreak.count += 1;
+        if (control.retryStreak.count >= RSS_RETRY_STREAK_LIMIT && control.fatal()) {
+          reject(new Error("retry"));
+          return;
+        }
+      } else {
+        control.retryStreak.count = 0;
       }
       resolve();
     };
@@ -338,12 +381,18 @@ function idAtLineStart(line: string): number | null {
   return id;
 }
 
-async function runPool(items: readonly Work[], limit: number, fn: (item: Work) => Promise<void>): Promise<void> {
+async function runPool(
+  items: readonly Work[],
+  limit: number,
+  fn: (item: Work) => Promise<void>,
+  shouldStop: () => boolean = () => false
+): Promise<void> {
   if (items.length === 0) return;
   let cursor = 0;
   const workers = Math.max(1, Math.min(limit, items.length));
   async function worker(): Promise<void> {
     for (;;) {
+      if (shouldStop()) return;
       const index = cursor;
       cursor += 1;
       if (index >= items.length) return;

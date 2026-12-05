@@ -4780,6 +4780,8 @@ Throws that used to escape the per-feed try/catch (response callback, bad header
 
 While the RSS phase is running, `uncaughtException` and `unhandledRejection` are a last resort. Tied to the feed in flight: log `RSS feed error`, checkpoint that feed as not ok, keep going. Otherwise: log `RSS fatal`, fsync `rss.jsonl`, exit non-zero. The log lines are fixed text.
 
+If `appendRss` throws, the run takes that fatal path and does not exit 0. 500 retries in a row, with no recorded feed between them, do the same. A 5xx or 429 stays a retry and is not checkpointed.
+
 No migration. No live database write. No new dependency. `--fresh` is unchanged and must not be used on the founder's rerun.
 
 ### Where
@@ -4802,7 +4804,7 @@ Add `--dump` only when `.open-catalog/podcastindex_feeds.db` is not already ther
 
 `npx tsc --noEmit --incremental false` is clean.
 
-`npx vitest run --maxWorkers=4`: 559 files, 4463 passed, 41 skipped.
+`npx vitest run --maxWorkers=4`: 559 files, 4466 passed, 41 skipped.
 
 `npx eslint --max-warnings 0` on `scripts/open-catalog/rss-phase.ts` and `scripts/open-catalog/rss-phase.test.ts`: 0 errors, 0 warnings.
 
@@ -4813,3 +4815,4 @@ Local mock under `node --max-old-space-size=128`: 80 feeds, two real HTTP 304 re
 - `lib/catalog/rss.ts` `fetchFeed` still uses the old reader. The npm script does not call it.
 - A 304 is stored as not ok, so a later run does not fetch it again.
 - A process fault that cannot be tied to one feed still exits non-zero after the checkpoint is flushed.
+- A checkpoint write error and a streak of 500 retries also exit non-zero. A 5xx or 429 is still fetched again on the next run.
