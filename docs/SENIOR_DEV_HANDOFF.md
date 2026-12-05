@@ -4805,6 +4805,53 @@ No migration. No email was sent.
 - Invoice and IO table headers stay on ink, not navy.
 - Auth HTML is in the repo only. It is not on the hosted Supabase project.
 
+## OPEN-CATALOG-RSS-304
+
+### What was built
+
+An HTTP 304 from one feed no longer kills `npm run open-catalog:import -- --rss`. `responseFromIncoming` does not pass 304, or any other status the Fetch `Response` constructor rejects, into `new Response` with a body. 304 is checkpointed as not ok and counted in `RSS failed`. Status 0, 101, 103, and anything outside 200-599 take that same failed path. The next feed still runs.
+
+Throws that used to escape the per-feed try/catch (response callback, bad headers, bad redirect targets, redirect loops, stream and inflate errors, abort and socket handlers) are caught. The feed counts as `RSS failed` and the pool continues. Timeouts, 5xx, and 429 stay retries and are not checkpointed.
+
+While the RSS phase is running, `uncaughtException` and `unhandledRejection` are a last resort. Tied to the feed in flight: log `RSS feed error`, checkpoint that feed as not ok, keep going. Otherwise: log `RSS fatal`, fsync `rss.jsonl`, exit non-zero. The log lines are fixed text.
+
+If `appendRss` throws, the run takes that fatal path and does not exit 0. 500 retries in a row, with no recorded feed between them, do the same. A 5xx or 429 stays a retry and is not checkpointed.
+
+No migration. No live database write. No new dependency. `--fresh` is unchanged and must not be used on the founder's rerun.
+
+### Where
+
+- `scripts/open-catalog/rss-phase.ts`
+- `scripts/open-catalog/rss-phase.test.ts`
+- `docs/jobs/OPEN-CATALOG-RSS-304.md`
+
+### How to run
+
+Do not pass `--fresh`. The checkpoint at 152,179 feeds is kept. The 304 feed is recorded as failed, then the import continues.
+
+```
+npm run open-catalog:import -- --rss
+```
+
+Add `--dump` only when `.open-catalog/podcastindex_feeds.db` is not already there. Dry run and `--commit --confirm=<Kept>` are unchanged. `Kept` is still the filter kept count.
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 559 files, 4468 passed, 41 skipped. This count is after merging `c6c830a`.
+
+`npx eslint --max-warnings 0` on `scripts/open-catalog/rss-phase.ts` and `scripts/open-catalog/rss-phase.test.ts`: 0 errors, 0 warnings.
+
+Local mock under `node --max-old-space-size=128`: 80 feeds, two real HTTP 304 responses and one status 0, exit 0. `RSS failed: 3`. The feeds after each 304 were checkpointed ok. Peak RSS (VmHWM) 113204 kB. No public network calls. No heap out of memory.
+
+### Known gaps
+
+- `lib/catalog/rss.ts` `fetchFeed` still uses the old reader. The npm script does not call it.
+- A 304 is stored as not ok, so a later run does not fetch it again.
+- A process fault that cannot be tied to one feed still exits non-zero after the checkpoint is flushed.
+- A checkpoint write error and a streak of 500 retries also exit non-zero. A 5xx or 429 is still fetched again on the next run.
+
 ## RELAY-SOCIAL1
 
 ### What was built
@@ -4824,7 +4871,7 @@ No migration. No other relay file was edited.
 
 `npx tsc --noEmit --incremental false` is clean.
 
-`npx vitest run --maxWorkers=4`: 559 files, 4559 passed, 41 skipped.
+`npx vitest run --maxWorkers=4`: 559 files, 4574 passed, 41 skipped.
 
 `npx eslint --max-warnings 0` on `lib/relay/strip-contacts.ts` and `lib/relay/strip-contacts.test.ts`: 0 errors, 0 warnings.
 

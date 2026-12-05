@@ -1,7 +1,10 @@
 import { randomBytes } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdirSync } from "node:fs";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { readRss } from "../../lib/catalog/checkpoint";
@@ -9,7 +12,18 @@ import { createCatalogFixture } from "../../lib/catalog/fixture";
 import { emptyShow, type DumpShow } from "../../lib/catalog/filter";
 import { parseFeed } from "../../lib/catalog/rss";
 import { runImport } from "./import";
-import { consumeFeedResponse, FEED_COMPRESSED_BYTE_CAP, FEED_DECODED_BYTE_CAP, readDoneIds } from "./rss-phase";
+import {
+  consumeFeedResponse,
+  FEED_COMPRESSED_BYTE_CAP,
+  FEED_CONCURRENCY,
+  FEED_DECODED_BYTE_CAP,
+  rawCatalogFetch,
+  readDoneIds,
+  reportRssFault,
+  responseFromIncoming,
+  RSS_RETRY_STREAK_LIMIT,
+  runRssPhase,
+} from "./rss-phase";
 
 const NOW = new Date("2026-11-30T00:00:00.000Z");
 const NOW_MS = NOW.getTime();
@@ -32,10 +46,34 @@ const FEED = `<?xml version="1.0"?>
 </channel></rss>`;
 
 const dirs: string[] = [];
+const closers: Array<() => Promise<void>> = [];
 
 afterEach(async () => {
+  await Promise.all(closers.splice(0).map((close) => close()));
   await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
 });
+
+function fakeIncoming(status: number, headers: IncomingMessage["headers"] = {}, body = ""): IncomingMessage {
+  const stream = Readable.from(body ? [Buffer.from(body)] : []) as IncomingMessage;
+  stream.statusCode = status;
+  stream.headers = headers;
+  return stream;
+}
+
+function listen(onRequest: (req: IncomingMessage, res: ServerResponse) => void): Promise<number> {
+  const server = createServer(onRequest);
+  return new Promise((resolve, reject) => {
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      if (!address || typeof address === "string") {
+        reject(new Error("port"));
+        return;
+      }
+      closers.push(() => new Promise((done) => server.close(() => done())));
+      resolve(address.port);
+    });
+  });
+}
 
 function shows(): DumpShow[] {
   return [
@@ -420,5 +458,397 @@ describe("runImport rss", () => {
       "Dropped newest episode older than 90 days: 0",
       "Dropped no categories: 0",
     ]);
+  });
+
+  it("counts a 304 and a status 0 as failed feeds and continues", async () => {
+    const port = await listen((req, res) => {
+      if (req.url === "/304") {
+        res.writeHead(304, { etag: "abc" });
+        res.end();
+        return;
+      }
+      res.writeHead(200, { "content-type": "text/xml" });
+      res.end(FEED);
+    });
+    const paths = await fixture([
+      emptyShow({ id: 11, newestItemPubdate: FRESH, feedUrl: "https://shows.example/not-modified.xml" }),
+      emptyShow({ id: 12, newestItemPubdate: FRESH, feedUrl: "https://shows.example/zero.xml" }),
+      emptyShow({ id: 13, newestItemPubdate: FRESH, feedUrl: "https://shows.example/next.xml" }),
+    ]);
+    const seen: string[] = [];
+    const fetchImpl = async (url: string) => {
+      seen.push(String(url));
+      if (String(url).endsWith("/not-modified.xml")) return rawCatalogFetch(`http://127.0.0.1:${port}/304`);
+      if (String(url).endsWith("/zero.xml")) return responseFromIncoming(fakeIncoming(0));
+      return rawCatalogFetch(`http://127.0.0.1:${port}/ok`);
+    };
+    const lines: string[] = [];
+    const code = await runImport(args(paths, ["--rss"]), {
+      now: NOW,
+      log: (line) => lines.push(line),
+      lookup: async () => ["1.1.1.1"],
+      fetchImpl,
+    });
+    expect(code).toBe(0);
+    expect(lines).toContain("RSS fetched: 1");
+    expect(lines).toContain("RSS failed: 2");
+    expect(lines.join("\n")).not.toContain("@");
+    const saved = readRss(paths.checkpointDir);
+    expect(saved.get(11)?.ok).toBe(false);
+    expect(saved.get(12)?.ok).toBe(false);
+    expect(saved.get(13)?.ok).toBe(true);
+    expect(saved.get(13)?.ownerEmail).toBe("owner@show.example");
+
+    seen.length = 0;
+    const again: string[] = [];
+    const second = await runImport(args(paths, ["--rss"]), {
+      now: NOW,
+      log: (line) => again.push(line),
+      lookup: async () => ["1.1.1.1"],
+      fetchImpl,
+    });
+    expect(second).toBe(0);
+    expect(again).toContain("RSS skipped: 3");
+    expect(again).toContain("RSS fetched: 0");
+    expect(seen).toEqual([]);
+  });
+
+  it("counts a bad header, a bad redirect, and a redirect loop as failed feeds", async () => {
+    const paths = await fixture([
+      emptyShow({ id: 21, newestItemPubdate: FRESH, feedUrl: "https://shows.example/header.xml" }),
+      emptyShow({ id: 22, newestItemPubdate: FRESH, feedUrl: "https://shows.example/redirect.xml" }),
+      emptyShow({ id: 23, newestItemPubdate: FRESH, feedUrl: "https://shows.example/loop.xml" }),
+      emptyShow({ id: 24, newestItemPubdate: FRESH, feedUrl: "https://shows.example/after.xml" }),
+    ]);
+    const lines: string[] = [];
+    const code = await runImport(args(paths, ["--rss"]), {
+      now: NOW,
+      log: (line) => lines.push(line),
+      lookup: async () => ["1.1.1.1"],
+      fetchImpl: async (url) => {
+        const target = String(url);
+        if (target.endsWith("/header.xml")) return responseFromIncoming(fakeIncoming(200, { "x-bad": "a\nb" }, FEED));
+        if (target.endsWith("/redirect.xml")) return new Response(null, { status: 302, headers: { location: "http://[" } });
+        if (target.endsWith("/loop.xml")) return new Response(null, { status: 302, headers: { location: target } });
+        return new Response(FEED, { status: 200 });
+      },
+    });
+    expect(code).toBe(0);
+    expect(lines).toContain("RSS failed: 3");
+    expect(lines).toContain("RSS fetched: 1");
+    const saved = readRss(paths.checkpointDir);
+    expect(saved.get(21)?.ok).toBe(false);
+    expect(saved.get(22)?.ok).toBe(false);
+    expect(saved.get(23)?.ok).toBe(false);
+    expect(saved.get(24)?.ok).toBe(true);
+  });
+
+  it("continues after a socket closes mid-body", async () => {
+    const port = await listen((req, res) => {
+      if (req.url === "/cut") {
+        res.writeHead(200, { "content-type": "text/xml" });
+        res.write("<rss>");
+        setTimeout(() => res.destroy(), 15);
+        return;
+      }
+      res.writeHead(200, { "content-type": "text/xml" });
+      res.end(FEED);
+    });
+    const paths = await fixture([
+      emptyShow({ id: 31, newestItemPubdate: FRESH, feedUrl: "https://shows.example/cut.xml" }),
+      emptyShow({ id: 32, newestItemPubdate: FRESH, feedUrl: "https://shows.example/kept.xml" }),
+    ]);
+    const lines: string[] = [];
+    const code = await runImport(args(paths, ["--rss"]), {
+      now: NOW,
+      log: (line) => lines.push(line),
+      lookup: async () => ["1.1.1.1"],
+      fetchImpl: async (url) => rawCatalogFetch(`http://127.0.0.1:${port}${String(url).endsWith("/cut.xml") ? "/cut" : "/ok"}`),
+    });
+    expect(code).toBe(0);
+    expect(lines).toContain("RSS fetched: 1");
+    expect(lines).toContain("RSS failed: 1");
+    expect(readRss(paths.checkpointDir).get(32)?.ok).toBe(true);
+  });
+
+  it("retries a thrown fetch and still records the next feed", async () => {
+    const paths = await fixture([
+      emptyShow({ id: 41, newestItemPubdate: FRESH, feedUrl: "https://shows.example/throw.xml" }),
+      emptyShow({ id: 42, newestItemPubdate: FRESH, feedUrl: "https://shows.example/ok.xml" }),
+    ]);
+    const lines: string[] = [];
+    const code = await runImport(args(paths, ["--rss"]), {
+      now: NOW,
+      log: (line) => lines.push(line),
+      lookup: async () => ["1.1.1.1"],
+      fetchImpl: async (url) => {
+        if (String(url).endsWith("/throw.xml")) throw new Error("socket");
+        return new Response(FEED, { status: 200 });
+      },
+    });
+    expect(code).toBe(0);
+    expect(lines).toContain("RSS failed: 1");
+    expect(lines).toContain("RSS fetched: 1");
+    const saved = readRss(paths.checkpointDir);
+    expect(saved.has(41)).toBe(false);
+    expect(saved.get(42)?.ok).toBe(true);
+  });
+
+  it("installs the process guard for the phase and removes it afterward", async () => {
+    const paths = await fixture([
+      emptyShow({ id: 51, newestItemPubdate: FRESH, feedUrl: "https://shows.example/guard.xml" }),
+    ]);
+    const beforeUncaught = process.listenerCount("uncaughtException");
+    const beforeRejection = process.listenerCount("unhandledRejection");
+    let duringUncaught = beforeUncaught;
+    let duringRejection = beforeRejection;
+    const code = await runImport(args(paths, ["--rss"]), {
+      now: NOW,
+      lookup: async () => ["1.1.1.1"],
+      fetchImpl: async () => {
+        duringUncaught = process.listenerCount("uncaughtException");
+        duringRejection = process.listenerCount("unhandledRejection");
+        return new Response(FEED, { status: 200 });
+      },
+    });
+    expect(code).toBe(0);
+    expect(duringUncaught).toBe(beforeUncaught + 1);
+    expect(duringRejection).toBe(beforeRejection + 1);
+    expect(process.listenerCount("uncaughtException")).toBe(beforeUncaught);
+    expect(process.listenerCount("unhandledRejection")).toBe(beforeRejection);
+  });
+
+  it("records the current feed when the process guard fires and then fetches the next one", async () => {
+    const paths = await fixture([
+      emptyShow({ id: 61, newestItemPubdate: FRESH, feedUrl: "https://shows.example/fault.xml" }),
+      emptyShow({ id: 62, newestItemPubdate: FRESH, feedUrl: "https://shows.example/later.xml" }),
+    ]);
+    const before = new Set(process.listeners("uncaughtException"));
+    const lines: string[] = [];
+    const exits: number[] = [];
+    const code = await runRssPhase(
+      { dumpPath: paths.dumpPath, checkpointDir: paths.checkpointDir, fresh: false, now: NOW },
+      {
+        log: (line) => lines.push(line),
+        lookup: async () => ["1.1.1.1"],
+        exit: (status) => exits.push(status),
+        fetchImpl: async (url) => {
+          if (String(url).endsWith("/fault.xml")) {
+            const added = process.listeners("uncaughtException").filter((listener) => !before.has(listener));
+            expect(added).toHaveLength(1);
+            const guard = added[0];
+            if (!guard) throw new Error("guard");
+            guard(new Error("synthetic"), "uncaughtException");
+          }
+          return new Response(FEED, { status: 200 });
+        },
+      }
+    );
+    expect(code).toBe(0);
+    expect(exits).toEqual([]);
+    expect(lines).toContain("RSS feed error");
+    expect(lines).not.toContain("RSS fatal");
+    expect(lines).toContain("RSS failed: 1");
+    expect(lines).toContain("RSS fetched: 1");
+    expect(lines.join("\n")).not.toContain("synthetic");
+    const saved = readRss(paths.checkpointDir);
+    expect(saved.get(61)?.ok).toBe(false);
+    expect(saved.get(62)?.ok).toBe(true);
+  });
+
+  it("exits non-zero when the checkpoint cannot be written", async () => {
+    const paths = await fixture([
+      emptyShow({ id: 71, newestItemPubdate: FRESH, feedUrl: "https://shows.example/write.xml" }),
+    ]);
+    await writeFile(paths.checkpointDir, "not-a-directory");
+    const lines: string[] = [];
+    const exits: number[] = [];
+    const code = await runRssPhase(
+      { dumpPath: paths.dumpPath, checkpointDir: paths.checkpointDir, fresh: false, now: NOW },
+      {
+        log: (line) => lines.push(line),
+        lookup: async () => ["1.1.1.1"],
+        exit: (status) => exits.push(status),
+        fetchImpl: async () => new Response(FEED, { status: 200 }),
+      }
+    );
+    expect(code).not.toBe(0);
+    expect(exits).toContain(1);
+    expect(lines).toContain("RSS fatal");
+    expect(lines.join("\n")).not.toContain("@");
+  });
+
+  it("retries 500 and 429 and does not checkpoint them", async () => {
+    const paths = await fixture([
+      emptyShow({ id: 81, newestItemPubdate: FRESH, feedUrl: "https://shows.example/server.xml" }),
+      emptyShow({ id: 82, newestItemPubdate: FRESH, feedUrl: "https://shows.example/rate.xml" }),
+      emptyShow({ id: 83, newestItemPubdate: FRESH, feedUrl: "https://shows.example/fine.xml" }),
+    ]);
+    const seen: string[] = [];
+    const lines: string[] = [];
+    const fetchImpl = async (url: string) => {
+      seen.push(String(url));
+      if (String(url).endsWith("/server.xml")) return new Response(null, { status: 500 });
+      if (String(url).endsWith("/rate.xml")) return new Response(null, { status: 429 });
+      return new Response(FEED, { status: 200 });
+    };
+    const code = await runImport(args(paths, ["--rss"]), {
+      now: NOW,
+      log: (line) => lines.push(line),
+      lookup: async () => ["1.1.1.1"],
+      fetchImpl,
+    });
+    expect(code).toBe(0);
+    expect(lines).toContain("RSS failed: 2");
+    expect(lines).toContain("RSS fetched: 1");
+    const saved = readRss(paths.checkpointDir);
+    expect(saved.has(81)).toBe(false);
+    expect(saved.has(82)).toBe(false);
+    expect(saved.get(83)?.ok).toBe(true);
+
+    seen.length = 0;
+    const again: string[] = [];
+    const second = await runImport(args(paths, ["--rss"]), {
+      now: NOW,
+      log: (line) => again.push(line),
+      lookup: async () => ["1.1.1.1"],
+      fetchImpl: async (url) => {
+        seen.push(String(url));
+        return new Response(FEED, { status: 200 });
+      },
+    });
+    expect(second).toBe(0);
+    expect(again).toContain("RSS skipped: 1");
+    expect(seen.some((url) => url.endsWith("/server.xml"))).toBe(true);
+    expect(seen.some((url) => url.endsWith("/rate.xml"))).toBe(true);
+    expect(seen.some((url) => url.endsWith("/fine.xml"))).toBe(false);
+  });
+
+  it("aborts after a long streak of retries", async () => {
+    const total = RSS_RETRY_STREAK_LIMIT + FEED_CONCURRENCY + 8;
+    const paths = await fixture(
+      Array.from({ length: total }, (_, index) =>
+        emptyShow({
+          id: index + 1,
+          newestItemPubdate: FRESH,
+          feedUrl: `https://shows.example/${index + 1}.xml`,
+        })
+      )
+    );
+    let calls = 0;
+    const lines: string[] = [];
+    const exits: number[] = [];
+    const code = await runRssPhase(
+      { dumpPath: paths.dumpPath, checkpointDir: paths.checkpointDir, fresh: false, now: NOW },
+      {
+        log: (line) => lines.push(line),
+        lookup: async () => ["1.1.1.1"],
+        exit: (status) => exits.push(status),
+        fetchImpl: async () => {
+          calls += 1;
+          return new Response(null, { status: 503 });
+        },
+      }
+    );
+    expect(code).not.toBe(0);
+    expect(exits).toContain(1);
+    expect(lines).toContain("RSS fatal");
+    expect(calls).toBeGreaterThanOrEqual(RSS_RETRY_STREAK_LIMIT);
+    expect(calls).toBeLessThanOrEqual(RSS_RETRY_STREAK_LIMIT + FEED_CONCURRENCY);
+    expect(calls).toBeLessThan(total);
+    expect(readRss(paths.checkpointDir).size).toBe(0);
+  });
+});
+
+describe("responseFromIncoming", () => {
+  it("does not throw for 304, 0, or other statuses the Response constructor rejects", () => {
+    const notModified = responseFromIncoming(fakeIncoming(304, { etag: "abc" }));
+    expect(notModified.status).toBe(304);
+    expect(notModified.ok).toBe(false);
+    expect(notModified.body).toBeNull();
+
+    for (const status of [0, 101, 103, 600]) {
+      const response = responseFromIncoming(fakeIncoming(status));
+      expect(response.ok).toBe(false);
+      expect(response.status).toBe(400);
+    }
+
+    const noContent = responseFromIncoming(fakeIncoming(204));
+    expect(noContent.status).toBe(204);
+    expect(noContent.body).toBeNull();
+
+    const reset = responseFromIncoming(fakeIncoming(205));
+    expect(reset.status).toBe(205);
+    expect(reset.body).toBeNull();
+
+    const badHeader = responseFromIncoming(fakeIncoming(200, { "x-bad": "a\nb" }, FEED));
+    expect(badHeader.ok).toBe(false);
+    expect(badHeader.status).toBe(400);
+  });
+});
+
+describe("rawCatalogFetch", () => {
+  it("resolves a local 304 without throwing", async () => {
+    const port = await listen((_req, res) => {
+      res.writeHead(304, { etag: "abc" });
+      res.end();
+    });
+    const response = await rawCatalogFetch(`http://127.0.0.1:${port}/feed.xml`);
+    expect(response.status).toBe(304);
+    expect(response.ok).toBe(false);
+  });
+
+  it("rejects when the request times out", async () => {
+    const port = await listen(() => {});
+    await expect(rawCatalogFetch(`http://127.0.0.1:${port}/feed.xml`, { signal: AbortSignal.timeout(40) })).rejects.toThrow();
+  });
+});
+
+describe("reportRssFault", () => {
+  it("keeps going when the fault is tied to one feed", () => {
+    const lines: string[] = [];
+    const exits: number[] = [];
+    let failed = 0;
+    reportRssFault((line) => lines.push(line), "/tmp/unused-checkpoint", (code) => exits.push(code), {
+      id: 7,
+      fail: () => {
+        failed += 1;
+      },
+    });
+    expect(lines).toEqual(["RSS feed error"]);
+    expect(exits).toEqual([]);
+    expect(failed).toBe(1);
+  });
+
+  it("flushes the checkpoint and exits when the fault is not tied to a feed", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "open-catalog-fault-"));
+    dirs.push(dir);
+    mkdirSync(dir, { recursive: true });
+    await writeFile(join(dir, "rss.jsonl"), "{\"id\":1}\n");
+    const lines: string[] = [];
+    const exits: number[] = [];
+    let closed = 0;
+    reportRssFault((line) => lines.push(line), dir, (code) => exits.push(code), undefined, () => {
+      closed += 1;
+    });
+    expect(lines).toEqual(["RSS fatal"]);
+    expect(exits).toEqual([1]);
+    expect(closed).toBe(1);
+    expect(await readFile(join(dir, "rss.jsonl"), "utf8")).toBe("{\"id\":1}\n");
+  });
+
+  it("exits when the tied feed cannot be recorded", () => {
+    const lines: string[] = [];
+    const exits: number[] = [];
+    reportRssFault((line) => lines.push(line), "/tmp/unused-checkpoint", (code) => exits.push(code), {
+      id: 8,
+      fail: () => {
+        throw new Error("disk full at shows.example/secret.xml");
+      },
+    });
+    expect(lines).toEqual(["RSS feed error", "RSS fatal"]);
+    expect(exits).toEqual([1]);
+    expect(lines.join("\n")).not.toContain("@");
+    expect(lines.join("\n")).not.toContain("secret");
   });
 });
