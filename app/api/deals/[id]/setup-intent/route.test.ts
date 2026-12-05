@@ -6,6 +6,7 @@ interface Builder {
   eq: ReturnType<typeof vi.fn>;
   single: ReturnType<typeof vi.fn>;
   _updates: unknown[];
+  _updateError: unknown;
   _setSingle: (data: unknown, error?: unknown) => void;
 }
 
@@ -25,6 +26,7 @@ const {
     let single: { data: unknown; error: unknown } = { data: null, error: null };
     const b: Builder = {
       _updates: [],
+      _updateError: null,
       _setSingle: (data: unknown, error: unknown = null) => {
         single = { data, error };
       },
@@ -37,7 +39,7 @@ const {
         const r: Record<string, unknown> = { ...b };
         r.single = b.single;
         r.then = (onF: (v: unknown) => unknown) =>
-          Promise.resolve({ data: null, error: null }).then(onF);
+          Promise.resolve({ data: null, error: b._updateError ?? null }).then(onF);
         return r;
       }),
       single: vi.fn(async () => single),
@@ -325,5 +327,90 @@ describe("POST /api/deals/[id]/setup-intent", () => {
     expect(supabaseAdmin._builders.deals._updates).toContainEqual({
       setup_intent_id: "seti_new",
     });
+  });
+
+  it("returns Could not save card setup when the deal row update fails", async () => {
+    const leak = 'duplicate key value violates unique constraint "deals_pkey"';
+    getAuthenticatedUser.mockResolvedValueOnce({ id: "u_brand", email: "b@x.com" });
+    getWave12DealById.mockResolvedValueOnce(signedDeal());
+    getBrandProfileByUserId.mockResolvedValueOnce({ id: "bp_1", brand_identity: "Acme Co." });
+    supabaseAdmin.from("profiles")._setSingle({
+      id: "u_brand",
+      email: "b@x.com",
+      full_name: null,
+      company_name: null,
+      stripe_customer_id: "cus_1",
+    });
+    supabaseAdmin.from("deals")._updateError = { message: leak };
+    createSetupIntentForBrand.mockResolvedValueOnce({
+      setupIntentId: "seti_new",
+      clientSecret: "seti_new_secret",
+      stripeCustomerId: "cus_1",
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const res = await POST(req() as never, { params });
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body).toEqual({ error: "Could not save card setup." });
+      expect(JSON.stringify(body)).not.toContain(leak);
+      expect(errorSpy).toHaveBeenCalledWith("[deals/setup-intent]", leak);
+      expect(saveDealSetupSecret).not.toHaveBeenCalled();
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("returns Could not start card setup when Stripe throws", async () => {
+    const leak = 'relation "profiles" does not exist';
+    getAuthenticatedUser.mockResolvedValueOnce({ id: "u_brand", email: "b@x.com" });
+    getWave12DealById.mockResolvedValueOnce(signedDeal());
+    getBrandProfileByUserId.mockResolvedValueOnce({ id: "bp_1", brand_identity: "Acme Co." });
+    supabaseAdmin.from("profiles")._setSingle({
+      id: "u_brand",
+      email: "b@x.com",
+      full_name: null,
+      company_name: null,
+      stripe_customer_id: "cus_1",
+    });
+    createSetupIntentForBrand.mockRejectedValueOnce(new Error(leak));
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const res = await POST(req() as never, { params });
+      expect(res.status).toBe(502);
+      const body = await res.json();
+      expect(body).toEqual({ error: "Could not start card setup." });
+      expect(JSON.stringify(body)).not.toContain(leak);
+      expect(errorSpy).toHaveBeenCalledWith("[deals/setup-intent] create failed:", leak);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("returns Could not start card setup when Stripe throws a non-Error", async () => {
+    const leak = 'duplicate key value violates unique constraint "deals_setup_intent_id_key"';
+    getAuthenticatedUser.mockResolvedValueOnce({ id: "u_brand", email: "b@x.com" });
+    getWave12DealById.mockResolvedValueOnce(signedDeal());
+    getBrandProfileByUserId.mockResolvedValueOnce({ id: "bp_1", brand_identity: "Acme Co." });
+    supabaseAdmin.from("profiles")._setSingle({
+      id: "u_brand",
+      email: "b@x.com",
+      full_name: null,
+      company_name: null,
+      stripe_customer_id: "cus_1",
+    });
+    createSetupIntentForBrand.mockRejectedValueOnce({ message: leak, code: "23505" });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const res = await POST(req() as never, { params });
+      expect(res.status).toBe(502);
+      const body = await res.json();
+      expect(body).toEqual({ error: "Could not start card setup." });
+      expect(JSON.stringify(body)).not.toContain(leak);
+      expect(JSON.stringify(body)).not.toContain("23505");
+      expect(errorSpy).toHaveBeenCalledWith("[deals/setup-intent] create failed:", "Unknown error");
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });

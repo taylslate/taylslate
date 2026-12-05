@@ -38,11 +38,8 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json(
-      { error: `Seat change failed: ${message}` },
-      { status: 400 }
-    );
+    console.error("[billing/seats]", err instanceof Error ? err.message : "Unknown error");
+    return NextResponse.json({ error: "Seat change failed." }, { status: 400 });
   }
 }
 
@@ -71,10 +68,7 @@ export async function DELETE(request: NextRequest) {
       },
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json(
-      { error: `Seat change failed: ${message}` },
-      { status: 400 }
-    );
+    console.error("[billing/seats]", err instanceof Error ? err.message : "Unknown error");
+    return NextResponse.json({ error: "Seat change failed." }, { status: 400 });
   }
 }

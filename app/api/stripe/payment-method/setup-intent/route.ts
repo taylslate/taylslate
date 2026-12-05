@@ -66,26 +66,18 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ clientSecret: setupIntent.client_secret });
   } catch (err: unknown) {
-    // Log full Stripe error details for debugging
     const isStripeError = err && typeof err === "object" && "type" in err;
+    console.error("[setup-intent]", err instanceof Error ? err.message : "Unknown error");
     if (isStripeError) {
       const stripeErr = err as {
         type: string;
         code?: string;
         message?: string;
         statusCode?: number;
-        raw?: unknown;
       };
-      console.error("[setup-intent] Stripe error:", {
-        type: stripeErr.type,
-        code: stripeErr.code,
-        message: stripeErr.message,
-        statusCode: stripeErr.statusCode,
-        raw: stripeErr.raw,
-      });
 
-      // Check for key mismatch (test vs live mode)
-      if (stripeErr.code === "secret_key_required" || stripeErr.message?.includes("mode")) {
+      // Check for key mismatch (test vs live mode). The response stays a fixed sentence.
+      if (stripeErr.code === "secret_key_required" || (err instanceof Error && /mode/.test(String(err)))) {
         console.error(
           "[setup-intent] Possible key mismatch: ensure STRIPE_SECRET_KEY and NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY are both test or both live mode. " +
           "Test keys start with sk_test_ / pk_test_, live keys start with sk_live_ / pk_live_."
@@ -93,20 +85,11 @@ export async function POST(request: NextRequest) {
       }
 
       return NextResponse.json(
-        {
-          error: `Stripe error: ${stripeErr.message}`,
-          code: stripeErr.code,
-          type: stripeErr.type,
-        },
+        { error: "Could not start card setup." },
         { status: stripeErr.statusCode || 500 }
       );
     }
 
-    const message = err instanceof Error ? err.message : "Unknown error";
-    console.error("[setup-intent] Unexpected error:", err);
-    return NextResponse.json(
-      { error: `Failed to create setup intent: ${message}` },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Could not start card setup." }, { status: 500 });
   }
 }

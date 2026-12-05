@@ -45,14 +45,36 @@ describe("POST /api/webhooks/stripe", () => {
   });
 
   it("returns 400 when verification throws (bad signature)", async () => {
-    verifyAndHandleStripeEvent.mockRejectedValueOnce(
-      new Error("Invalid Stripe signature")
-    );
+    const leak = "Invalid Stripe signature: No signatures found matching the expected signature";
+    verifyAndHandleStripeEvent.mockRejectedValueOnce(new Error(leak));
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const res = await POST(makeReq({ "stripe-signature": "wrong" }, "{}") as never);
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body).toEqual({ error: "Webhook rejected" });
+      expect(JSON.stringify(body)).not.toContain(leak);
+      expect(errorSpy).toHaveBeenCalledWith("[stripe webhook]", leak);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
 
-    const res = await POST(makeReq({ "stripe-signature": "wrong" }, "{}") as never);
-    expect(res.status).toBe(400);
-    const body = await res.json();
-    expect(body.error).toMatch(/Invalid Stripe signature/);
+  it("returns 400 Webhook rejected when verification throws a non-Error", async () => {
+    const leak = 'relation "payments" does not exist';
+    verifyAndHandleStripeEvent.mockRejectedValueOnce({ message: leak, code: "42P01" });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const res = await POST(makeReq({}, "{}") as never);
+      expect(res.status).toBe(400);
+      const body = await res.json();
+      expect(body).toEqual({ error: "Webhook rejected" });
+      expect(JSON.stringify(body)).not.toContain(leak);
+      expect(JSON.stringify(body)).not.toContain("42P01");
+      expect(errorSpy).toHaveBeenCalledWith("[stripe webhook]", "Unknown error");
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 
   it("forwards the raw body bytes (not re-serialised JSON) to the verifier", async () => {

@@ -84,11 +84,7 @@ export async function POST(
         { status: 404 }
       );
     }
-    const message = err instanceof Error ? err.message : "Charge failed";
-    console.error(
-      `[charge-episode] deal ${dealId} line ${body.ioLineItemId}:`,
-      message
-    );
-    return NextResponse.json({ error: message }, { status: 502 });
+    console.error(`[charge-episode] deal ${dealId} line ${body.ioLineItemId}:`, err instanceof Error ? err.message : "Unknown error");
+    return NextResponse.json({ error: "Charge failed." }, { status: 502 });
   }
 }

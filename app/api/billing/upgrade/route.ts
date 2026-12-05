@@ -37,10 +37,7 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json(
-      { error: `Upgrade failed: ${message}` },
-      { status: 400 }
-    );
+    console.error("[billing/upgrade]", err instanceof Error ? err.message : "Unknown error");
+    return NextResponse.json({ error: "Upgrade failed." }, { status: 400 });
   }
 }
