@@ -3,8 +3,11 @@
 // transcription failure is written onto the same row and returned.
 // This module does not mark the line delivered and does not charge.
 
-import { redactAircheckError } from "./redact";
+import { downloadEpisodeAudio, splitAudioForWhisper } from "./audio";
+import type { TranscriptProvider } from "./provider";
+import { selectTranscriptProvider } from "./provider-select";
 import { lookupPodscanTranscript } from "./podscan-transcript";
+import { redactAircheckError } from "./redact";
 import { resolveEpisode } from "./resolve-episode";
 import {
   findAircheckByLine,
@@ -19,6 +22,9 @@ import {
 import type { AircheckRow, AircheckWrite } from "./types";
 
 const MAX_ERROR_CHARS = 2000;
+const NO_TRANSCRIPTION =
+  "No episode audio URL or transcription provider configured.";
+const YOUTUBE_NO_AUDIO = "YouTube line has no episode audio URL.";
 
 export class AircheckLineNotFound extends Error {
   constructor(ioLineItemId: string) {
@@ -28,7 +34,10 @@ export class AircheckLineNotFound extends Error {
 }
 
 function clip(message: string): string {
-  const trimmed = redactAircheckError(message).trim();
+  const safe = /podscan|PODSCAN_API_KEY/i.test(message)
+    ? "Transcription failed."
+    : message;
+  const trimmed = redactAircheckError(safe).trim();
   if (trimmed.length <= MAX_ERROR_CHARS) return trimmed;
   return trimmed.slice(0, MAX_ERROR_CHARS);
 }
@@ -70,6 +79,32 @@ function blankWrite(
   };
 }
 
+// Manual path only. The cron runner keeps its own cost cap and time budget.
+async function transcribeDownloadedAudio(
+  audioUrl: string,
+  provider: TranscriptProvider
+): Promise<string> {
+  const downloaded = await downloadEpisodeAudio(audioUrl);
+  if (!downloaded.ok) throw new Error(downloaded.error || "Transcription failed.");
+  const pieces = splitAudioForWhisper(downloaded.audio.bytes);
+  if (!pieces) {
+    throw new Error("Episode audio is over 24MB and could not be split.");
+  }
+  const texts: string[] = [];
+  for (const piece of pieces) {
+    const result = await provider.transcribe({
+      bytes: piece,
+      filename: downloaded.audio.filename,
+      mimeType: downloaded.audio.mimeType,
+    });
+    if (!result.ok) throw new Error(result.message || "Transcription failed.");
+    if (result.text.trim()) texts.push(result.text.trim());
+  }
+  const text = texts.join(" ").trim();
+  if (!text) throw new Error("Transcript was empty");
+  return text;
+}
+
 export async function transcribeIoLine(ioLineItemId: string): Promise<AircheckRow> {
   const line = await loadIoLine(ioLineItemId);
   if (!line) throw new AircheckLineNotFound(ioLineItemId);
@@ -97,7 +132,6 @@ export async function transcribeIoLine(ioLineItemId: string): Promise<AircheckRo
 
     const lookupTarget = audioUrl ?? httpUrl(episodeIdentifier);
     let transcript: string | null = null;
-    let podscanError: string | null = null;
 
     if (lookupTarget) {
       const hit = await lookupPodscanTranscript(lookupTarget);
@@ -108,39 +142,28 @@ export async function transcribeIoLine(ioLineItemId: string): Promise<AircheckRo
       if (hit.transcript) {
         transcript = hit.transcript;
         provider = "podscan";
-      } else if (hit.error) {
-        provider = "podscan";
-        podscanError = hit.error;
       }
     }
 
     if (!transcript) {
-      const fallback = activeTranscriptionProvider();
-      if (line.format === "youtube" && !audioUrl && !fallback) {
-        throw new Error(
-          "YouTube line has no episode audio URL. Aircheck step 1 stores a transcript from a podcast enclosure or an existing Podscan transcript."
-        );
-      }
-      if (fallback) {
-        if (!audioUrl) {
-          throw new Error(
-            resolved.note ??
-              "No episode audio URL to send to the transcription provider"
-          );
+      if (audioUrl) {
+        const selection = selectTranscriptProvider(new Date());
+        if (
+          selection.reason === "deepgram" ||
+          selection.reason === "whisper_fallback"
+        ) {
+          provider = selection.provider.id;
+          transcript = await transcribeDownloadedAudio(audioUrl, selection.provider);
+        } else {
+          const fallback = activeTranscriptionProvider();
+          if (!fallback) throw new Error(NO_TRANSCRIPTION);
+          provider = fallback;
+          transcript = await transcribeWithProvider(audioUrl, fallback);
         }
-        provider = fallback;
-        transcript = await transcribeWithProvider(audioUrl, fallback);
-      } else if (podscanError) {
-        throw new Error(podscanError);
-      } else if (!lookupTarget) {
-        throw new Error(
-          resolved.note ??
-            "No episode audio URL on the IO line or show RSS, and AIRCHECK_TRANSCRIPTION_PROVIDER is off"
-        );
+      } else if (line.format === "youtube") {
+        throw new Error(YOUTUBE_NO_AUDIO);
       } else {
-        throw new Error(
-          "Podscan returned no transcript and AIRCHECK_TRANSCRIPTION_PROVIDER is off"
-        );
+        throw new Error(resolved.note ?? NO_TRANSCRIPTION);
       }
     }
 

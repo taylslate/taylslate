@@ -4652,3 +4652,41 @@ Migration 105 is already applied to prod (Dec 5, 2026, Chris's OK). This PR only
 
 - Settings writes the saved rows back into the editor, so a new surface keeps its id on the next save. Onboarding still has no id for a surface added in that session until reload.
 - `plan/page.test.tsx` and `media-plan-builder.test.tsx` were updated so the suite still typechecks. They were not on the Owns list.
+
+## AIRCHECK-PODSCAN1
+
+### What was built
+
+Admin and manual airchecks honor `podscanLiveEnabled()`. When `PODSCAN_LIVE=off`, or the key is missing or blank, `lookupPodscanTranscript` returns an empty hit and does not fetch. `transcribeIoLine` does not store provider `podscan` for a skipped or failed lookup. Saved errors use `No episode audio URL or transcription provider configured.` instead of a sentence that names the vendor or `AIRCHECK_TRANSCRIPTION_PROVIDER`.
+
+When the episode audio URL is known, the manual path uses `selectTranscriptProvider`: Deepgram (`deepgram-nova-3`) when `DEEPGRAM_API_KEY` is set, otherwise Whisper (`openai-whisper`) before the existing shutdown date, otherwise the generic transcription endpoint. The cron cost cap is not applied on this path. A line that is already transcribed still returns with no network. This module still does not mark the line delivered and does not charge.
+
+No migration. No UI change.
+
+### Where
+
+- `lib/airchecks/podscan-transcript.ts`
+- `lib/airchecks/transcribe.ts`
+- `lib/airchecks/transcribe.test.ts`
+- `lib/airchecks/podscan-transcript.test.ts`
+- `docs/jobs/AIRCHECK-PODSCAN1.md`
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 550 files, 4380 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on the four changed TypeScript files: 0 errors, 0 warnings.
+
+`npx next build` compiled successfully and generated 150 pages.
+
+`env -u PODSCAN_API_KEY npx next build` compiled successfully (Next.js 16.1.6, exit 0).
+
+Flag-off tests fail the run if a `podscan.fm` fetch is issued.
+
+### Known gaps
+
+- A live lookup still runs when the key is set and `PODSCAN_LIVE` is not `off`. It still sends `exclude_transcript=true` and still returns `transcript: null`.
+- Deepgram or Whisper failure text can still name that provider. A saved error that contains `podscan` or `PODSCAN_API_KEY` is replaced with `Transcription failed.`
+- The manual path does not apply the cron cost cap or time budget.
