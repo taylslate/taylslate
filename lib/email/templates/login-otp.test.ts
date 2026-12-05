@@ -8,8 +8,15 @@ describe("renderLoginOtpEmail", () => {
     expect(out.subject).toBe("Your Taylslate sign-in code");
     expect(out.html).toContain("482913");
     expect(out.html).toContain("#ffffff");
+    expect(out.html).toContain("#141c2b");
+    expect(out.html).toContain("#46526a");
+    expect(out.html).toContain("#ddd8ce");
+    expect(out.html).toContain("#1b2a4a");
+    expect(out.html).toContain("Georgia, 'Times New Roman', serif");
     expect(out.html).toContain('data-taylslate-email="1"');
     expect(out.html).not.toContain("#f2ebe1");
+    expect(out.html).not.toContain("#1c1915");
+    expect(out.html).not.toContain("#c17a45");
     expect(out.html).not.toContain("token_hash=");
     expect(out.html).not.toContain("type=magiclink");
     expect(out.html).toContain("It expires in 10 minutes.");

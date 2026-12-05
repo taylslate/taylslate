@@ -1,23 +1,28 @@
 // Shared layout for every Taylslate email.
 //
-// Email clients ignore CSS variables. The field is white so the message
-// reads the same in every client. Ink and muted match the site.
+// Email clients ignore CSS variables and web fonts, so this file uses
+// literal hex and a serif stack instead of the signed-in brand-app class.
+// The field stays white so the message reads the same in every client.
 // Links are gold on this white field. Gold on canvas would be #7a5f17.
-//   ink      #1c1915
-//   muted    #5c564c
-//   accent   #8c6e1f  (links only)
-// The hairline is ink at 12% over white, flattened to a solid hex.
-// A thin ink bar sits above the logo. The mark is ink on a transparent
-// ground, so it stays on the white field under that bar.
-// Buttons are ink fill with white text.
+//   ink         #141c2b
+//   muted       #46526a
+//   hairline    #ddd8ce
+//   button      #1b2a4a
+//   button text #fbf7ee
+//   accent      #8c6e1f  (links only)
+// A thin navy bar sits above the logo. The mark stays on the white field
+// under that bar. Headings and the wordmark use Georgia in place of
+// Fraunces. Body copy stays on EMAIL_FONT.
+// Buttons are navy fill with cream text and an 8px radius.
 
 export const emailColors = {
   canvas: "#ffffff",
-  ink: "#1c1915",
-  muted: "#5c564c",
+  ink: "#141c2b",
+  muted: "#46526a",
   accent: "#8c6e1f",
-  hairline: "#e4e3e3",
-  buttonText: "#ffffff",
+  hairline: "#ddd8ce",
+  button: "#1b2a4a",
+  buttonText: "#fbf7ee",
 } as const;
 
 export const EMAIL_WORDMARK = "taylslate";
@@ -25,6 +30,7 @@ export const EMAIL_SITE_URL = "https://www.taylslate.com";
 export const EMAIL_MARK_URL = `${EMAIL_SITE_URL}/mark.png`;
 export const EMAIL_FONT =
   "-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif";
+export const EMAIL_HEADING_FONT = "Georgia, 'Times New Roman', serif";
 
 const PRODUCT_LINE = "Podcast and YouTube sponsorships";
 
@@ -57,10 +63,10 @@ export function renderEmailLayout(input: EmailLayoutInput): {
   const preheader = escapeHtml(input.preheader);
   const year = new Date().getFullYear();
   const headline = input.headline
-    ? `<h1 style="margin:0 0 16px;font-size:20px;line-height:1.3;font-weight:600;color:${emailColors.ink};">${escapeHtml(input.headline)}</h1>`
+    ? `<h1 style="margin:0 0 16px;font-family:${EMAIL_HEADING_FONT};font-size:20px;line-height:1.3;font-weight:600;color:${emailColors.ink};">${escapeHtml(input.headline)}</h1>`
     : "";
   const cta = input.cta
-    ? `<p style="margin:20px 0 0;"><a href="${escapeHtml(input.cta.href)}" style="display:inline-block;background:${emailColors.ink};color:${emailColors.buttonText};text-decoration:none;font-weight:600;font-size:14px;line-height:1;padding:12px 18px;border-radius:4px;">${escapeHtml(input.cta.label)}</a></p>`
+    ? `<p style="margin:20px 0 0;"><a href="${escapeHtml(input.cta.href)}" style="display:inline-block;background:${emailColors.button};color:${emailColors.buttonText};text-decoration:none;font-weight:600;font-size:14px;line-height:1;padding:12px 18px;border-radius:8px;">${escapeHtml(input.cta.label)}</a></p>`
     : "";
   const note = input.note
     ? `<p style="margin:16px 0 0;font-size:13px;line-height:1.5;color:${emailColors.muted};">${escapeHtml(input.note)}</p>`
@@ -78,10 +84,10 @@ export function renderEmailLayout(input: EmailLayoutInput): {
 <table role="presentation" data-taylslate-email="1" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${emailColors.canvas};">
 <tr><td align="center" style="padding:24px 16px;">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:560px;background:${emailColors.canvas};">
-<tr><td data-taylslate-header="1" style="background:${emailColors.ink};height:4px;line-height:4px;font-size:0;">&nbsp;</td></tr>
+<tr><td data-taylslate-header="1" style="background:${emailColors.button};height:4px;line-height:4px;font-size:0;">&nbsp;</td></tr>
 <tr><td style="padding:16px 0 20px;font-family:${EMAIL_FONT};">
 <img src="${EMAIL_MARK_URL}" width="28" height="28" alt="" style="vertical-align:middle;border:0;display:inline-block;">
-<span style="font-size:15px;font-weight:600;letter-spacing:-0.01em;color:${emailColors.ink};vertical-align:middle;padding-left:8px;">${EMAIL_WORDMARK}</span>
+<span style="font-family:${EMAIL_HEADING_FONT};font-size:15px;font-weight:600;letter-spacing:-0.01em;color:${emailColors.ink};vertical-align:middle;padding-left:8px;">${EMAIL_WORDMARK}</span>
 </td></tr>
 <tr><td style="padding:0 0 8px;font-family:${EMAIL_FONT};color:${emailColors.ink};font-size:14px;line-height:1.6;">
 ${headline}${input.bodyHtml}${cta}${note}
