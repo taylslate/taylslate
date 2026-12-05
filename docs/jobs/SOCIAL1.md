@@ -53,7 +53,7 @@ A throwaway script (not committed) called `redactSurfaceSocials` with a null vie
 
 ## Open questions
 
-- Settings now writes the saved rows back into the editor, so a surface added in that session keeps its id on the next save. Onboarding still sends only the drafts it loaded. A surface added there has no id until reload, so a second save before reload inserts a new row and deletes the previous one.
+- SURFACES-ONBOARD-IDS closed the onboarding id gap. Continue writes the saved rows back, so a surface added in that session keeps its id on the next save.
 - Migration 105 is already on prod. This branch only adds the file. Do not paste it again.
 
 ## Screenshots

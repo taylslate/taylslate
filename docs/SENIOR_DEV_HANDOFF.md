@@ -4737,3 +4737,35 @@ Local mock under `node --max-old-space-size=512`: 2000 feeds finished, peak RSS 
 - `lib/catalog/rss.ts` and `lib/catalog/run.ts` still have the old reader. Direct callers of `runOpenCatalog` are unchanged.
 - Description text that starts after 8000 characters of markup inside one element is cut short.
 - `dump.kept()` still materializes the kept-show list once. That list already fit before the crash. The feed phase does not keep bodies on top of it.
+
+## SURFACES-ONBOARD-IDS
+
+### What was built
+
+Continue on the show onboarding surfaces step writes the rows from `PUT /api/show-surfaces` back into the draft. A surface added in that session keeps the server id, so a second Continue updates the row in place. This closes the onboarding id gap SOCIAL1 recorded.
+
+A second Continue while that PUT is in flight does not start another request. A 200 whose `surfaces` value is missing or not an array does not throw and does not clear the drafts. The shell, the step copy, and the editor are unchanged.
+
+No migration. The show-surfaces route was not edited.
+
+### Where
+
+- `app/onboarding/show/surfaces/surfaces-form.tsx`
+- `app/onboarding/show/surfaces/surfaces-form.test.tsx`
+- `docs/jobs/SURFACES-ONBOARD-IDS.md`
+- `docs/jobs/SOCIAL1.md` (the onboarding id note only)
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 558 files, 4439 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on the surfaces form and its test: 0 errors.
+
+`npx next build` compiled successfully and generated 150 pages.
+
+### Known gaps
+
+- The surfaces step copy, layout, and classes are unchanged. Before and after screenshots match.
+- The settings form still does not guard a missing `surfaces` array. This lane did not edit it.
