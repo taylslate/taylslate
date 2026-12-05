@@ -4582,5 +4582,5 @@ Migration 104 is already applied (checked Dec 5, 2026, 0 rows before the Mac imp
 - `lib/airchecks/podscan-transcript.ts` still reads `PODSCAN_API_KEY` and ignores `PODSCAN_LIVE`.
 - Privacy and onboarding still say Podscan. Other lanes own those trees.
 - The Podcast Index credit string is not on a screen yet.
-- Optional search indexes are written in the job doc only. `pg_trgm` is not installed.
+- Migration 106 is live in production. The file is in the repo. This lane did not apply it.
 - No live database write, no Vercel env change, no deploy.

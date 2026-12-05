@@ -2,7 +2,7 @@
 
 Move podcast discovery, plan show search, and show enrichment off live Podscan and onto `public.open_catalog`, so Podscan can be cancelled before the Dec 23 renewal. Podscan stays callable until `PODSCAN_LIVE=off` or the key is removed.
 
-No migration was written or applied. No Vercel env change. No deploy.
+Migration 106 is in the repo and is already live in production. This lane did not apply it, edit it, or re-run it. No Vercel env change. No deploy.
 
 ## What shipped
 
@@ -28,6 +28,7 @@ New:
 - `lib/podscan/no-key.test.ts`
 - `docs/jobs/OPEN-CATALOG-CUTOVER.md`
 - `docs/screenshots/OPEN-CATALOG-CUTOVER/`
+- `supabase/migrations/106_open_catalog_search_idx.sql` (already applied in production)
 
 Edited:
 
@@ -80,7 +81,7 @@ The no-key test covers a deleted key, a dummy key with `PODSCAN_LIVE=off`, and t
 
 ## Left alone
 
-`lib/podscan/live.ts`, `lib/podscan/types.ts`, both `PodscanClient` classes, `lib/discovery/podscan-persist.ts`, `lib/discovery/hydrate-demographics.ts`, `lib/discovery/spot-cost.ts`, `lib/airchecks/**`, `lib/data/queries.ts`, `lib/data/types.ts`, `lib/relay/**`, `lib/podscan-import/**`, existing `lib/catalog/` modules other than `boundary.test.ts`, `scripts/**`, `supabase/migrations/**`, `app/privacy/**`, `app/onboarding/**`, billing, Stripe, payouts, and aircheck product code. No Podscan column, env name, or `shows.podscan_id` value was deleted. `estimateAudienceRange` is still uncalled. No request-time call to Podcast Index, Apple, or a feed.
+`lib/podscan/live.ts`, `lib/podscan/types.ts`, both `PodscanClient` classes, `lib/discovery/podscan-persist.ts`, `lib/discovery/hydrate-demographics.ts`, `lib/discovery/spot-cost.ts`, `lib/airchecks/**`, `lib/data/queries.ts`, `lib/data/types.ts`, `lib/relay/**`, `lib/podscan-import/**`, existing `lib/catalog/` modules other than `boundary.test.ts`, `scripts/**`, migrations other than the already-applied `106_open_catalog_search_idx.sql`, `app/privacy/**`, `app/onboarding/**`, billing, Stripe, payouts, and aircheck product code. No Podscan column, env name, or `shows.podscan_id` value was deleted. `estimateAudienceRange` is still uncalled. No request-time call to Podcast Index, Apple, or a feed.
 
 ## Open questions
 
@@ -89,19 +90,7 @@ The no-key test covers a deleted key, a dummy key with `PODSCAN_LIVE=off`, and t
 - `PODCAST_INDEX_CREDIT` is "Data from Podcast Index (podcastindex.org)". No screen renders it. Where the credit should sit is still open.
 - Aircheck enclosure lookup in `lib/airchecks/podscan-transcript.ts` ignores `PODSCAN_LIVE` and returns a fixed error without `PODSCAN_API_KEY`. Airchecks then need `DEEPGRAM_API_KEY` or `OPENAI_API_KEY`.
 - Dead after cancel, delete in a later lane: the scripts and `scoreShows` in the table above, plus the Podscan client modules once nothing imports them.
-- Optional index, not a file. `pg_trgm` is not installed. Bounded `ilike` on about 100k to 230k rows is inside the 4 second timeout, and it will seq-scan. If search gets slow after the import, the text for `106_open_catalog_search_idx.sql` is:
-
-```sql
-create extension if not exists pg_trgm;
-create index if not exists open_catalog_title_trgm_idx
-  on public.open_catalog using gin (title gin_trgm_ops);
-create index if not exists open_catalog_author_trgm_idx
-  on public.open_catalog using gin (author gin_trgm_ops);
-create index if not exists open_catalog_categories_gin_idx
-  on public.open_catalog using gin (categories);
-create index if not exists open_catalog_last_episode_at_idx
-  on public.open_catalog (last_episode_at desc);
-```
+- Migration 106 (`supabase/migrations/106_open_catalog_search_idx.sql`) is live in production. It adds `pg_trgm` in the `extensions` schema and the title, author, category, last-episode, and feed URL indexes. This lane did not apply it, edit it, or re-run it.
 
 ## Chris checklist
 
