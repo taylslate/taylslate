@@ -27,7 +27,7 @@ A second ref blocks `onContinue` while a PUT is in flight. That call returns `fa
 
 `npx tsc --noEmit --incremental false` is clean.
 
-`npx vitest run --maxWorkers=4`: 557 files, 4424 passed, 41 skipped. The new file is included.
+`npx vitest run --maxWorkers=4`: 558 files, 4439 passed, 41 skipped. The new file is included. Re-run after rebasing onto main, which already included AIRCHECK-PODSCAN1.
 
 `npx eslint --max-warnings 0 app/onboarding/show/surfaces/surfaces-form.tsx app/onboarding/show/surfaces/surfaces-form.test.tsx`: 0 errors, 0 warnings.
 
