@@ -67,7 +67,7 @@ export default function WelcomeForm({ initialValue }: { initialValue: string }) 
         onChange={(e) => setValue(e.target.value)}
         autoFocus
         placeholder="yourbrand.com"
-        className="w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-3 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:outline-none"
+        className="w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-3 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none"
       />
       <p className="mt-2 text-xs text-[var(--ts-ink-muted-on-paper)]">
         Leave blank if you don&apos;t have one yet.
@@ -84,7 +84,7 @@ export default function WelcomeForm({ initialValue }: { initialValue: string }) 
 function Bullet({ num, title, body }: { num: number; title: string; body: string }) {
   return (
     <div className="flex gap-4">
-      <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] text-xs font-bold text-[var(--ts-ink-on-paper)]">
+      <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-[var(--ts-radius)] border border-[var(--ts-gold)] text-xs font-bold text-[var(--ts-accent-text)]">
         {num}
       </div>
       <div>

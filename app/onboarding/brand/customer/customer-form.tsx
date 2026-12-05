@@ -20,7 +20,7 @@ export default function CustomerForm({ initialValue }: { initialValue: string })
         rows={5}
         autoFocus
         placeholder="Start typing..."
-        className="w-full resize-none rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-3 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:outline-none"
+        className="w-full resize-none rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-3 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none"
       />
       <p className="mt-2 text-xs text-[var(--ts-ink-muted-on-paper)]">
         Think about who actually buys from you — their age, interests, lifestyle, and what problems they&apos;re solving.

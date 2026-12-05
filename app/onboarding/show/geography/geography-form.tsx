@@ -71,7 +71,7 @@ export default function GeographyForm({ initialText }: { initialText: string }) 
         }}
         rows={8}
         placeholder={"Audience geography\nUnited States 62%\nUnited Kingdom 11%\nCanada 8%\nAustralia 5%"}
-        className="mt-2 w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-3 text-sm text-[var(--ts-ink-on-paper)] focus:outline-none"
+        className="mt-2 w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-3 text-sm text-[var(--ts-ink-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none"
       />
       <label className="mt-4 block text-xs font-medium uppercase tracking-wider text-[var(--ts-ink-muted-on-paper)]" htmlFor="media-kit-file">
         Or upload a text or PDF kit
@@ -86,7 +86,7 @@ export default function GeographyForm({ initialText }: { initialText: string }) 
           void onFile(file);
           e.target.value = "";
         }}
-        className="mt-2 block w-full text-sm text-[var(--ts-ink-on-paper)] file:mr-3 file:rounded-[var(--ts-radius)] file:border file:border-[var(--ts-hairline-on-paper)] file:bg-[var(--ts-paper)] file:px-3 file:py-2 file:text-sm file:text-[var(--ts-ink-on-paper)]"
+        className="mt-2 block w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] text-sm text-[var(--ts-ink-on-paper)] file:mr-3 file:rounded-[var(--ts-radius)] file:border file:border-[var(--ts-hairline-on-paper)] file:bg-[var(--ts-paper)] file:px-3 file:py-2 file:text-sm file:text-[var(--ts-ink-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none"
       />
       {summary ? (
         <p className="mt-4 text-sm text-[var(--ts-ink-on-paper)]" data-testid="geo-preview">
@@ -98,7 +98,7 @@ export default function GeographyForm({ initialText }: { initialText: string }) 
         </p>
       ) : (
         <p className="mt-4 text-sm text-[var(--ts-ink-muted-on-paper)]">
-          Skip this if you don't have a kit handy. You can add it later.
+          Skip this if you don&apos;t have a kit handy. You can add it later.
         </p>
       )}
       {note && (

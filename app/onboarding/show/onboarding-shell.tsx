@@ -99,51 +99,47 @@ export default function OnboardingShell({
   const back = prevStepSlug(slug);
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--ts-paper)] text-[var(--ts-ink-on-paper)]">
-      <div className="h-1 w-full bg-[var(--ts-hairline-on-paper)]">
+    <div className="text-[var(--ts-ink-on-paper)]">
+      <div className="mb-4 h-1 w-full overflow-hidden rounded-full bg-[var(--ts-hairline-on-paper)]">
         <div
-          className="h-full bg-[var(--ts-ink-on-paper)] transition-all duration-300"
+          className="h-full bg-[var(--ts-gold)] transition-all duration-300"
           style={{ width: `${progressPct}%` }}
         />
       </div>
 
-      <div className="flex items-center border-b border-[var(--ts-hairline-on-paper)] px-8 py-5">
-        <div className="text-xs text-[var(--ts-ink-muted-on-paper)]">
+      <div className="rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] p-6 shadow-sm sm:p-8">
+        <div className="mb-6 text-xs text-[var(--ts-ink-muted-on-paper)]">
           Step {current + 1} of {TOTAL_STEPS} · {SHOW_ONBOARDING_STEPS[current].label}
         </div>
-      </div>
+        <h1 className="text-3xl tracking-tight text-[var(--ts-ink-on-paper)]">{title}</h1>
+        {subtitle && <p className="mt-2 mb-8 text-[var(--ts-ink-muted-on-paper)]">{subtitle}</p>}
+        {!subtitle && <div className="mb-8" />}
 
-      <div className="flex flex-1 items-start justify-center p-8 pt-16">
-        <div className="w-full max-w-xl">
-          <h1 className="text-3xl font-bold tracking-tight text-[var(--ts-ink-on-paper)]">{title}</h1>
-          {subtitle && <p className="mt-2 mb-8 text-[var(--ts-ink-muted-on-paper)]">{subtitle}</p>}
-          {!subtitle && <div className="mb-8" />}
+        <div className="mb-8">{children}</div>
 
-          <div className="mb-8">{children}</div>
+        {error && (
+          <div className="mb-4 rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] p-3 text-sm text-[var(--ts-accent-text)]">
+            {error}
+          </div>
+        )}
 
-          {error && (
-            <div className="mb-4 rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] p-3 text-sm text-[var(--ts-accent-text)]">
-              {error}
-            </div>
-          )}
-
-          <div className="flex items-center justify-between">
-            {!hideBack && back ? (
-              <Link
-                href={`/onboarding/show/${back}`}
-                className="text-sm text-[var(--ts-ink-muted-on-paper)] transition-colors hover:text-[var(--ts-ink-on-paper)]"
-              >
-                ← Back
-              </Link>
-            ) : (
-              <span />
-            )}
-            <button
-              type="button"
-              onClick={handleContinue}
-              disabled={continueDisabled || submitting}
-              className="inline-flex items-center gap-2 rounded-[var(--ts-radius)] bg-[var(--ts-ink-on-paper)] px-6 py-3 text-sm font-semibold text-[var(--ts-paper)] transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+        <div className="flex items-center justify-between">
+          {!hideBack && back ? (
+            <Link
+              href={`/onboarding/show/${back}`}
+              className="text-sm text-[var(--ts-ink-muted-on-paper)] transition-colors hover:text-[var(--ts-ink-on-paper)]"
             >
+              ← Back
+            </Link>
+          ) : (
+            <span />
+          )}
+          <button
+            type="button"
+            onClick={handleContinue}
+            disabled={continueDisabled || submitting}
+            className="inline-flex items-center gap-2 rounded-[var(--ts-radius)] bg-[var(--ts-accent)] px-6 py-3 text-sm font-semibold text-[var(--ts-accent-foreground)] transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+          >
               {submitting ? (
                 <>
                   <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
@@ -162,7 +158,6 @@ export default function OnboardingShell({
               )}
             </button>
           </div>
-        </div>
       </div>
     </div>
   );

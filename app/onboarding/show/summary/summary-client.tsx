@@ -122,23 +122,19 @@ export default function SummaryClient({
   const marketHigh = bench ? spotPrice(audience, bench.cpmMax) : null;
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--ts-paper)] text-[var(--ts-ink-on-paper)]">
-      <div className="h-1 w-full bg-[var(--ts-hairline-on-paper)]">
+    <div className="text-[var(--ts-ink-on-paper)]">
+      <div className="mb-4 h-1 w-full overflow-hidden rounded-full bg-[var(--ts-hairline-on-paper)]">
         <div
-          className="h-full bg-[var(--ts-ink-on-paper)] transition-all duration-300"
+          className="h-full bg-[var(--ts-gold)] transition-all duration-300"
           style={{ width: `${progressPct}%` }}
         />
       </div>
 
-      <div className="flex items-center border-b border-[var(--ts-hairline-on-paper)] px-8 py-5">
-        <div className="text-xs text-[var(--ts-ink-muted-on-paper)]">
+      <div className="rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] p-6 shadow-sm sm:p-8">
+        <div className="mb-6 text-xs text-[var(--ts-ink-muted-on-paper)]">
           Step {current + 1} of {TOTAL_STEPS} · {SHOW_ONBOARDING_STEPS[current].label}
         </div>
-      </div>
-
-      <div className="flex flex-1 items-start justify-center p-8 pt-12">
-        <div className="w-full max-w-2xl">
-          <h1 className="text-3xl font-bold tracking-tight text-[var(--ts-ink-on-paper)]">Does this look right?</h1>
+        <h1 className="text-3xl tracking-tight text-[var(--ts-ink-on-paper)]">Does this look right?</h1>
           <p className="mt-2 mb-8 text-[var(--ts-ink-muted-on-paper)]">
             Edit any section that needs tweaking. You can always change this later in settings.
           </p>
@@ -262,12 +258,11 @@ export default function SummaryClient({
               type="button"
               onClick={complete}
               disabled={finishing}
-              className="inline-flex items-center gap-2 rounded-[var(--ts-radius)] bg-[var(--ts-ink-on-paper)] px-6 py-3 text-sm font-semibold text-[var(--ts-paper)] transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex items-center gap-2 rounded-[var(--ts-radius)] bg-[var(--ts-accent)] px-6 py-3 text-sm font-semibold text-[var(--ts-accent-foreground)] transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {finishing ? "Finishing…" : "Next: prove you own the show"}
             </button>
           </div>
-        </div>
       </div>
     </div>
   );
