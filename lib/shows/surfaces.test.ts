@@ -32,6 +32,8 @@ function surface(over: Partial<SellableSurface> = {}): SellableSurface {
     price: 500,
     notes: null,
     published: true,
+    handle: null,
+    profile_url: null,
     ...over,
   };
 }
@@ -63,7 +65,38 @@ describe("sanitizeShowSurfaceDrafts", () => {
       price: 750,
       notes: "pinned",
       published: true,
+      handle: null,
+      profile_url: null,
     });
+  });
+
+  it("keeps a uuid, a handle, and an https profile link", () => {
+    const [draft] = sanitizeShowSurfaceDrafts([
+      {
+        id: "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA",
+        type: "facebook",
+        handle: " @DailyBrief ",
+        profile_url: "https://facebook.com/daily",
+      },
+    ]);
+    expect(draft.id).toBe("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+    expect(draft.type).toBe("facebook");
+    expect(draft.handle).toBe("DailyBrief");
+    expect(draft.profile_url).toBe("https://facebook.com/daily");
+  });
+
+  it("drops a bad id, handle, and profile link", () => {
+    const [draft] = sanitizeShowSurfaceDrafts([
+      {
+        id: "not-a-uuid",
+        type: "instagram",
+        handle: "has space",
+        profile_url: "http://example.com/insecure",
+      },
+    ]);
+    expect(draft.id).toBeUndefined();
+    expect(draft.handle).toBeNull();
+    expect(draft.profile_url).toBeNull();
   });
 
   it("drops unknown types and caps the list", () => {

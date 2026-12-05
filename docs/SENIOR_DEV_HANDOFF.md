@@ -4550,3 +4550,34 @@ No test sends real mail.
 - `GET /api/invoices`, `GET /api/invoices/[id]`, and `POST /api/invoices/pdf` are unchanged. The GET payloads still include the stored `bill_to_email`. The PDF download route still accepts a client invoice. The dashboard does not render that address.
 - `createInvoiceFromIO` still copies the editable IO contact columns into `bill_to_email`. Send ignores that column. `docs/EMAILS.md` still describes the old recipient.
 - The from address on the invoice detail screen is unchanged.
+
+## SOCIAL1
+
+### What was built
+
+Creators can store a handle and an https profile link on each sellable surface, including a new Facebook post type. Brands see those two fields only after both sides have signed, using the same visibility rule as the contact email. The show owner and an admin see them earlier. On a signed IO, the show side can save an https proof link on a social line. The brand sees that link. The link does not mark the line delivered and does not charge or pay out.
+
+Migration 105 is already applied to prod (Dec 5, 2026, Chris's OK). This PR only adds the file. Merge needs no DB step. The app selects `handle` and `profile_url`. Those columns exist.
+
+### Where
+
+- `lib/shows/surfaces.ts`, `lib/shows/social-links.ts`, `lib/shows/surface-visibility.ts`
+- `lib/data/show-surfaces.ts` and the two proof fields on `IOLineItem`
+- `components/shows/SurfaceEditor.tsx`, `components/shows/SurfaceAddons.tsx`, `components/io/DeliveryProof.tsx`
+- `app/api/deals/[id]/delivery-proof/route.ts`
+- `docs/jobs/SOCIAL1.md`
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 535 files, 4316 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on the changed TypeScript files: 0 errors.
+
+`npx next build` compiled and generated 150 pages.
+
+### Known gaps
+
+- A surface added in the same settings session has no id until reload. A second save before reload replaces that row. The forms were limited to `toDraft`.
+- `plan/page.test.tsx` and `media-plan-builder.test.tsx` were updated so the suite still typechecks. They were not on the Owns list.
