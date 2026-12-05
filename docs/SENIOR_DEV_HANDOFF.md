@@ -4691,6 +4691,53 @@ Flag-off tests fail the run if a `podscan.fm` fetch is issued.
 - Deepgram or Whisper failure text can still name that provider. A saved error that contains `podscan` or `PODSCAN_API_KEY` is replaced with `Transcription failed.`
 - The manual path does not apply the cron cost cap or time budget.
 
+## OPEN-CATALOG-RSS-MEM
+
+### What was built
+
+`npm run open-catalog:import -- --rss` no longer calls `runOpenCatalog` or `fetchFeed`. The RSS phase reads each feed on the socket, stops at 5 MB compressed or 5 MB decoded, and does not concatenate the body. Concurrency stays 4. The per-feed timeout stays 10 seconds. Finished feeds are appended to `rss.jsonl` as they complete. A rerun skips those ids and prints `RSS skipped: N`. `--fresh` still clears the checkpoint first.
+
+New summary lines: `RSS recorded: N` (every 1000), `RSS skipped: N`, and `Dropped feed too large: N`, plus the existing `RSS fetched`, `RSS failed`, and `RSS owner stored` lines.
+
+`Kept` is still the filter kept count. `--confirm` must match that number. Dry run prints the filter counts and does not read the checkpoint. `--commit` streams the checkpoint through a temporary sqlite index and deletes that file afterward.
+
+No migration. No live database write. `lib/catalog` was not edited. No new dependency.
+
+### Where
+
+- `scripts/open-catalog/import.ts`
+- `scripts/open-catalog/rss-phase.ts`, `apple-phase.ts`, `commit-phase.ts`, `dump-log.ts`
+- `scripts/open-catalog/rss-phase.test.ts`
+- `docs/jobs/OPEN-CATALOG-RSS-MEM.md`
+
+### How to run
+
+Do not pass `--fresh` unless the checkpoint should be ignored. The crashed Mac run left no checkpoint.
+
+```
+npm run open-catalog:import -- --rss
+npm run open-catalog:import
+npm run open-catalog:import -- --commit --confirm=<Kept>
+```
+
+`Kept` is the dry-run `Kept: N` line. Add `--dump` when `.open-catalog/podcastindex_feeds.db` is not already there.
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 558 files, 4448 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on `scripts/open-catalog/*.ts`: 0 errors, 0 warnings.
+
+Local mock under `node --max-old-space-size=512`: 2000 feeds finished, peak RSS 50.7 MB. A 3000-feed run stopped with SIGINT at 259 checkpointed feeds (peak RSS 50.6 MB). The rerun printed `RSS skipped: 259`. No heap out of memory. No test calls the public network.
+
+### Known gaps
+
+- `lib/catalog/rss.ts` and `lib/catalog/run.ts` still have the old reader. Direct callers of `runOpenCatalog` are unchanged.
+- Description text that starts after 8000 characters of markup inside one element is cut short.
+- `dump.kept()` still materializes the kept-show list once. That list already fit before the crash. The feed phase does not keep bodies on top of it.
+
 ## SURFACES-ONBOARD-IDS
 
 ### What was built
