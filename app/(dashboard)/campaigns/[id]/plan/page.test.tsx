@@ -5,6 +5,7 @@ const CAMP = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
 const mocks = vi.hoisted(() => ({
   getCampaignById: vi.fn(),
+  getAuthenticatedUser: vi.fn(),
   listPublishedSurfacesForShows: vi.fn(),
 }));
 
@@ -20,6 +21,7 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@/lib/data/queries", () => ({
   getCampaignById: (...args: unknown[]) => mocks.getCampaignById(...args),
+  getAuthenticatedUser: (...args: unknown[]) => mocks.getAuthenticatedUser(...args),
 }));
 
 vi.mock("@/lib/data/show-surfaces", () => ({
@@ -56,6 +58,7 @@ function campaign(over: Record<string, unknown> = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getCampaignById.mockResolvedValue(campaign());
+  mocks.getAuthenticatedUser.mockResolvedValue(null);
   mocks.listPublishedSurfacesForShows.mockResolvedValue({});
 });
 
@@ -88,6 +91,6 @@ describe("PlanBuilderPage", () => {
       children[1].props as { selectedShows: Array<{ podcastId: string }> }
     ).selectedShows;
     expect(selected.map((show) => show.podcastId)).toEqual(["show-a", "show-c"]);
-    expect(mocks.listPublishedSurfacesForShows).toHaveBeenCalledWith(["show-a", "show-c"]);
+    expect(mocks.listPublishedSurfacesForShows).toHaveBeenCalledWith(["show-a", "show-c"], null);
   });
 });

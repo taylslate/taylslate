@@ -129,7 +129,7 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
     const surfaceIds = tiered
       ? [...tiered.test, ...tiered.scale, ...tiered.bench].map((show) => show.showId)
       : [];
-    const surfacesByShowId = await listPublishedSurfacesForShows(surfaceIds);
+    const surfacesByShowId = await listPublishedSurfacesForShows(surfaceIds, user?.id ?? null);
 
     const visibleIds = isAdmin
       ? null
@@ -156,7 +156,7 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
     );
   }
 
-  await userPromise;
+  const legacyUser = await userPromise;
 
   // Wave 6 (legacy): campaigns scored by the flat fit-score engine carry
   // scored_shows — render those via the original discovery list.
@@ -166,7 +166,8 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
     campaign.scored_shows.length > 0;
   if (hasScoredShows) {
     const surfacesByShowId = await listPublishedSurfacesForShows(
-      (campaign.scored_shows ?? []).map((show) => show.podcastId)
+      (campaign.scored_shows ?? []).map((show) => show.podcastId),
+      legacyUser?.id ?? null
     );
     return (
       <DiscoveryList

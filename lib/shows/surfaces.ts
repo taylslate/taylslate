@@ -3,6 +3,7 @@
 // paid media, and they never change a discovery score or hide a show.
 
 import type { Placement } from "@/lib/data/types";
+import { parseHttpsUrl, sanitizeHandle } from "@/lib/shows/social-links";
 
 export const SHOW_SURFACE_TYPES = [
   "newsletter",
@@ -17,6 +18,7 @@ export const SHOW_SURFACE_TYPES = [
   "community",
   "live_event",
   "bonus_episode",
+  "facebook",
 ] as const;
 
 export type ShowSurfaceType = (typeof SHOW_SURFACE_TYPES)[number];
@@ -36,6 +38,7 @@ export const SURFACE_TYPE_LABELS: Record<ShowSurfaceType, string> = {
   community: "Community mention",
   live_event: "Live event",
   bonus_episode: "Bonus episode package",
+  facebook: "Facebook post",
 };
 
 /** What a brand sees and what an IO line is built from. No owner id. */
@@ -52,10 +55,13 @@ export interface SellableSurface {
   price: number | null;
   notes: string | null;
   published: boolean;
+  handle: string | null;
+  profile_url: string | null;
 }
 
 /** Onboarding / settings draft. The server assigns show_id and owner. */
 export interface ShowSurfaceDraft {
+  id?: string;
   type: ShowSurfaceType;
   audience_size: number | null;
   format: string | null;
@@ -66,6 +72,8 @@ export interface ShowSurfaceDraft {
   price: number | null;
   notes: string | null;
   published: boolean;
+  handle: string | null;
+  profile_url: string | null;
 }
 
 const UUID_RE =
@@ -115,6 +123,8 @@ export function emptySurfaceDraft(): ShowSurfaceDraft {
     price: null,
     notes: null,
     published: true,
+    handle: null,
+    profile_url: null,
   };
 }
 
@@ -142,7 +152,11 @@ export function sanitizeShowSurfaceDrafts(input: unknown): ShowSurfaceDraft[] {
     const entry = raw as Record<string, unknown>;
     if (typeof entry.type !== "string" || !TYPE_SET.has(entry.type)) continue;
     const posting: SurfacePostingOwner = entry.posting_owner === "brand" ? "brand" : "creator";
-    out.push({
+    const id =
+      typeof entry.id === "string" && UUID_RE.test(entry.id.trim())
+        ? entry.id.trim().toLowerCase()
+        : undefined;
+    const draft: ShowSurfaceDraft = {
       type: entry.type as ShowSurfaceType,
       audience_size: intOrNull(entry.audience_size, 1_000_000_000),
       format: textOrNull(entry.format, FORMAT_MAX),
@@ -153,7 +167,11 @@ export function sanitizeShowSurfaceDrafts(input: unknown): ShowSurfaceDraft[] {
       price: moneyOrNull(entry.price),
       notes: textOrNull(entry.notes, TEXT_MAX),
       published: entry.published !== false,
-    });
+      handle: sanitizeHandle(entry.handle),
+      profile_url: parseHttpsUrl(entry.profile_url),
+    };
+    if (id) draft.id = id;
+    out.push(draft);
     if (out.length >= MAX_SURFACES) break;
   }
   return out;

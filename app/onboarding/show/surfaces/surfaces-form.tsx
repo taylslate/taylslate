@@ -11,6 +11,7 @@ import {
 
 function toDraft(surface: SellableSurface): ShowSurfaceDraft {
   return {
+    id: surface.id,
     type: surface.type,
     audience_size: surface.audience_size,
     format: surface.format,
@@ -21,6 +22,8 @@ function toDraft(surface: SellableSurface): ShowSurfaceDraft {
     price: surface.price,
     notes: surface.notes,
     published: surface.published,
+    handle: surface.handle ?? null,
+    profile_url: surface.profile_url ?? null,
   };
 }
 
