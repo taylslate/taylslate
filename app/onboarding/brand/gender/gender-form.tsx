@@ -30,14 +30,14 @@ export default function GenderForm({ initialValue }: { initialValue: BrandTarget
               key={opt.value}
               type="button"
               onClick={() => setValue(opt.value)}
-              className={`rounded-[var(--ts-radius)] border bg-[var(--ts-paper)] p-4 text-left transition-all ${
+              className={`rounded-[var(--ts-radius)] border p-4 text-left transition-all ${
                 selected
-                  ? "border-[var(--ts-ink-on-paper)] ring-2 ring-inset ring-[var(--ts-ink-on-paper)]"
-                  : "border-[var(--ts-hairline-on-paper)] hover:border-[var(--ts-ink-on-paper)]"
+                  ? "border-[var(--ts-accent)] bg-[var(--ts-accent)] text-[var(--ts-accent-foreground)]"
+                  : "border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] text-[var(--ts-ink-on-paper)] hover:border-[var(--ts-accent)]"
               }`}
             >
-              <div className="font-semibold text-[var(--ts-ink-on-paper)]">{opt.label}</div>
-              <div className="mt-0.5 text-xs text-[var(--ts-ink-muted-on-paper)]">{opt.sub}</div>
+              <div className="font-semibold">{opt.label}</div>
+              <div className={`mt-0.5 text-xs ${selected ? "text-[var(--ts-accent-foreground)]" : "text-[var(--ts-ink-muted-on-paper)]"}`}>{opt.sub}</div>
             </button>
           );
         })}

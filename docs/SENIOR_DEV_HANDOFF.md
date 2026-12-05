@@ -4851,3 +4851,34 @@ Local mock under `node --max-old-space-size=128`: 80 feeds, two real HTTP 304 re
 - A 304 is stored as not ok, so a later run does not fetch it again.
 - A process fault that cannot be tied to one feed still exits non-zero after the checkpoint is flushed.
 - A checkpoint write error and a streak of 500 retries also exit non-zero. A 5xx or 429 is still fetched again on the next run.
+
+## STYLE-ONBOARD1
+
+### What was built
+
+Brand and show onboarding, including the role picker, use the signed-in Ink and Gold shell. The layout is `brand-app` on the canvas, with Fraunces and Figtree, a white header, and a Fraunces wordmark. `onboarding-flow` stays so the focus rings keep working. Each step sits on a white card. Primary actions and selected choices are navy. Unselected choices are white with a hairline. Progress marks are gold. Fields are white with a hairline and a navy focus border.
+
+Copy is unchanged. One existing apostrophe in the geography empty state is escaped so the changed file lints. The sentence still reads the same. No migration.
+
+### Where
+
+- `app/onboarding/layout.tsx`, `page.tsx`, `ink-gold.test.tsx`
+- `app/onboarding/brand/**` and `app/onboarding/show/**` except `app/onboarding/show/surfaces/**`
+- `docs/jobs/STYLE-ONBOARD1.md`
+- `docs/screenshots/STYLE-ONBOARD1/`
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 560 files, 4454 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on the changed TypeScript files: 0 errors.
+
+`npx next build` compiled successfully and generated 150 pages.
+
+### Known gaps
+
+- Existing em dashes in onboarding copy were left for the copy pass, including `app/onboarding/show/welcome/welcome-form.tsx`.
+- `app/onboarding/show/surfaces/**` was not edited. That step uses the shared show shell, so it gets the card, the navy continue button, and the gold progress mark.
+- No migration. Do not merge. Skeen reviews.

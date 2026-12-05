@@ -47,7 +47,7 @@ export default function PricingForm({
           step={0.01}
           autoFocus
           placeholder="28.50"
-          className="w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] py-3 pr-20 pl-8 text-base text-[var(--ts-ink-on-paper)] focus:outline-none"
+          className="w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] py-3 pr-20 pl-8 text-base text-[var(--ts-ink-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none"
         />
         <span className="absolute top-1/2 right-4 -translate-y-1/2 text-xs text-[var(--ts-ink-muted-on-paper)]">
           CPM

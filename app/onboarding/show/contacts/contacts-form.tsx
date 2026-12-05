@@ -54,7 +54,7 @@ export default function ContactsForm({
             value={adCopyEmail}
             onChange={(e) => setAdCopyEmail(e.target.value)}
             placeholder={signingEmail || "ads@yourshow.com"}
-            className="w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-3 text-base text-[var(--ts-ink-on-paper)] focus:outline-none"
+            className="w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-3 text-base text-[var(--ts-ink-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none"
           />
         </div>
 
@@ -70,7 +70,7 @@ export default function ContactsForm({
             value={billingEmail}
             onChange={(e) => setBillingEmail(e.target.value)}
             placeholder={signingEmail || "billing@yourshow.com"}
-            className="w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-3 text-base text-[var(--ts-ink-on-paper)] focus:outline-none"
+            className="w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-3 text-base text-[var(--ts-ink-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none"
           />
         </div>
 
