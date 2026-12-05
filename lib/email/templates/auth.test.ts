@@ -17,6 +17,13 @@ describe("Supabase auth email templates", () => {
     expect(magic).toContain("type=magiclink");
     expect(magic).toContain("next=/dashboard");
     expect(magic).toContain("Here is your sign-in link. It expires in 24 hours.");
+    expect(magic).toContain("background:#1b2a4a");
+    expect(magic).toContain("color:#fbf7ee");
+    expect(magic).toContain("border-radius:8px");
+    expect(magic).toContain("Georgia, 'Times New Roman', serif");
+    expect(magic).toContain("#141c2b");
+    expect(magic).not.toContain("#1c1915");
+    expect(magic).not.toContain("#c17a45");
     expect(magic).not.toContain(".ConfirmationURL");
 
     const recovery = byId["recovery"].html;
@@ -51,7 +58,12 @@ describe("Supabase auth email templates", () => {
     expect(otp.html).toContain("{{ .Token }}");
     expect(otp.html).toContain('data-taylslate-email="1"');
     expect(otp.html).toContain("#ffffff");
+    expect(otp.html).toContain("#141c2b");
+    expect(otp.html).toContain("#1b2a4a");
+    expect(otp.html).toContain("Georgia, 'Times New Roman', serif");
     expect(otp.html).not.toContain("#f2ebe1");
+    expect(otp.html).not.toContain("#1c1915");
+    expect(otp.html).not.toContain("#c17a45");
     expect(otp.html).not.toContain(".ConfirmationURL");
     expect(otp.html).not.toContain("token_hash=");
     expect(() => assertShowOtpTemplate()).not.toThrow();

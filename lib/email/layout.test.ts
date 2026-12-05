@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  EMAIL_HEADING_FONT,
   EMAIL_MARK_URL,
   EMAIL_SITE_URL,
   EMAIL_WORDMARK,
@@ -22,18 +23,32 @@ describe("renderEmailLayout", () => {
     text: "Plain body\n\nhttps://www.taylslate.com/callback?token_hash=abc&type=magiclink",
   });
 
-  it("uses a white field, a thin ink header, the logo, and the footer", () => {
+  it("uses a white field, a thin navy header, the logo, and the footer", () => {
+    expect(emailColors.canvas).toBe("#ffffff");
+    expect(emailColors.ink).toBe("#141c2b");
+    expect(emailColors.muted).toBe("#46526a");
+    expect(emailColors.hairline).toBe("#ddd8ce");
+    expect(emailColors.button).toBe("#1b2a4a");
+    expect(emailColors.buttonText).toBe("#fbf7ee");
+    expect(emailColors.accent).toBe("#8c6e1f");
+    expect(EMAIL_HEADING_FONT).toBe("Georgia, 'Times New Roman', serif");
     expect(laid.html).toContain(`background:${emailColors.canvas}`);
     expect(laid.html).toContain('data-taylslate-header="1"');
-    expect(laid.html).toContain(`background:${emailColors.ink};height:4px`);
+    expect(laid.html).toContain(`background:${emailColors.button};height:4px`);
     expect(laid.html).toContain(EMAIL_WORDMARK);
+    expect(laid.html).toContain(`font-family:${EMAIL_HEADING_FONT}`);
     expect(laid.html).toContain(EMAIL_MARK_URL);
     expect(laid.html).toContain('data-taylslate-email="1"');
     expect(laid.html).toContain("Podcast and YouTube sponsorships");
     expect(laid.html).toContain(`© ${year} Taylslate`);
     expect(laid.html).toContain(emailColors.ink);
-    expect(laid.html).toContain("border-radius:4px");
+    expect(laid.html).toContain(
+      `background:${emailColors.button};color:${emailColors.buttonText};text-decoration:none;font-weight:600;font-size:14px;line-height:1;padding:12px 18px;border-radius:8px;`,
+    );
     expect(laid.html).not.toContain("#f2ebe1");
+    expect(laid.html).not.toContain("#1c1915");
+    expect(laid.html).not.toContain("#c17a45");
+    expect(laid.html).not.toContain("border-radius:4px");
     expect(laid.text).not.toContain("\u2014");
   });
 
