@@ -74,7 +74,7 @@ export default function ForgotPasswordPage() {
     return (
       <AuthShell>
         <div className="text-center">
-          <h1 className="text-2xl font-semibold tracking-tight">
+          <h1 className="text-2xl tracking-tight">
             Check your email
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-[var(--ts-ink-muted-on-paper)]">
@@ -95,7 +95,7 @@ export default function ForgotPasswordPage() {
   return (
     <AuthShell>
       <div className="mb-8">
-        <h1 className="text-2xl font-semibold tracking-tight">
+        <h1 className="text-2xl tracking-tight">
           Reset your password
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-[var(--ts-ink-muted-on-paper)]">

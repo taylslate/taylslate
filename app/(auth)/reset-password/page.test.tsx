@@ -17,6 +17,10 @@ vi.mock("next/link", () => ({
 vi.mock("next/image", () => ({
   default: () => null,
 }));
+vi.mock("@/lib/brand/app-fonts", () => ({
+  appDisplayFont: { variable: "font-display-var" },
+  appBodyFont: { variable: "font-body-var" },
+}));
 // Sentinel — asserting the form component is (or isn't) rendered, without
 // pulling its client-side supabase dependency into this gate test.
 vi.mock("./reset-password-form", () => ({
@@ -31,16 +35,25 @@ afterEach(() => cleanup());
 describe("ResetPasswordPage (recovery gate)", () => {
   it("renders the form only when the recovery marker cookie is present", async () => {
     cookieGet.mockReturnValue({ value: "1" });
-    render(await ResetPasswordPage());
+    const { container } = render(await ResetPasswordPage());
     expect(screen.getByText("RESET_FORM")).toBeInTheDocument();
     expect(screen.queryByText(/invalid or has expired/i)).toBeNull();
+    const shell = container.querySelector(".brand-app");
+    expect(shell).not.toBeNull();
+    expect(shell?.className).toContain("font-display-var");
+    expect(shell?.className).toContain("font-body-var");
+    expect(container.innerHTML).not.toContain("#c17a45");
+    expect(container.innerHTML).not.toContain("#f2ebe1");
   });
 
   it("renders the invalid/expired state (no form) when the recovery marker is absent", async () => {
     cookieGet.mockReturnValue(undefined);
-    render(await ResetPasswordPage());
+    const { container } = render(await ResetPasswordPage());
     expect(screen.queryByText("RESET_FORM")).toBeNull();
     expect(screen.getByText(/invalid or has expired/i)).toBeInTheDocument();
+    expect(container.querySelector(".brand-app")).not.toBeNull();
+    expect(container.innerHTML).not.toContain("#c17a45");
+    expect(container.innerHTML).not.toContain("#f2ebe1");
   });
 
   it("renders the invalid state for a stray non-'1' cookie value", async () => {

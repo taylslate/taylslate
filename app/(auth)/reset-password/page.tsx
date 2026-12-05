@@ -21,7 +21,7 @@ export default async function ResetPasswordPage() {
     return (
       <AuthShell>
         <div className="text-center">
-          <h1 className="text-2xl font-semibold tracking-tight">
+          <h1 className="text-2xl tracking-tight">
             Reset link invalid
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-[var(--ts-ink-muted-on-paper)]">

@@ -20,6 +20,10 @@ vi.mock("next/image", () => ({
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({ auth: { updateUser } }),
 }));
+vi.mock("@/lib/brand/app-fonts", () => ({
+  appDisplayFont: { variable: "font-display-var" },
+  appBodyFont: { variable: "font-body-var" },
+}));
 vi.mock("./actions", () => ({ clearRecoveryCookie }));
 
 import ResetPasswordForm from "./reset-password-form";
@@ -41,6 +45,21 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("ResetPasswordForm", () => {
+  it("uses the navy primary button and no copper or paper hex", () => {
+    const { container } = render(<ResetPasswordForm />);
+    const submit = screen.getByRole("button", { name: "Update password" });
+    expect(submit.className).toContain("bg-[var(--ts-accent)]");
+    expect(submit.className).toContain("text-[var(--ts-accent-foreground)]");
+    expect(container.innerHTML).not.toContain("#c17a45");
+    expect(container.innerHTML).not.toContain("#f2ebe1");
+    expect(screen.getByLabelText("New password").className).toContain(
+      "border-[var(--ts-hairline-on-paper)]",
+    );
+    expect(screen.getByLabelText("New password").className).toContain(
+      "focus:border-[var(--ts-accent)]",
+    );
+  });
+
   it("updates the password and redirects to /dashboard", async () => {
     updateUser.mockResolvedValue({ error: null });
     render(<ResetPasswordForm />);
