@@ -4622,6 +4622,37 @@ Migration 104 is already applied (checked Dec 5, 2026, 0 rows before the Mac imp
 - Migration 106 is live in production. The file is in the repo. This lane did not apply it.
 - No live database write, no Vercel env change, no deploy.
 
+## SOCIAL1
+
+### What was built
+
+Creators can store a handle and an https profile link on each sellable surface, including a new Facebook post type. Brands see those two fields only after both sides have signed, using the same visibility rule as the contact email. The show owner and an admin see them earlier. On a signed IO, the show side can save an https proof link on a social line. The brand sees that link. The link does not mark the line delivered and does not charge or pay out.
+
+Migration 105 is already applied to prod (Dec 5, 2026, Chris's OK). This PR only adds the file. Merge needs no DB step. The app selects `handle` and `profile_url`. Those columns exist.
+
+### Where
+
+- `lib/shows/surfaces.ts`, `lib/shows/social-links.ts`, `lib/shows/surface-visibility.ts`
+- `lib/data/show-surfaces.ts` and the two proof fields on `IOLineItem`
+- `components/shows/SurfaceEditor.tsx`, `components/shows/SurfaceAddons.tsx`, `components/io/DeliveryProof.tsx`
+- `app/api/deals/[id]/delivery-proof/route.ts`
+- `docs/jobs/SOCIAL1.md`
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 556 files, 4421 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on the changed TypeScript files: 0 errors.
+
+`npx next build` compiled and generated 150 pages.
+
+### Known gaps
+
+- Settings writes the saved rows back into the editor, so a new surface keeps its id on the next save. Onboarding still has no id for a surface added in that session until reload.
+- `plan/page.test.tsx` and `media-plan-builder.test.tsx` were updated so the suite still typechecks. They were not on the Owns list.
+
 ## AIRCHECK-PODSCAN1
 
 ### What was built

@@ -1,4 +1,4 @@
-import { getCampaignById } from "@/lib/data/queries";
+import { getAuthenticatedUser, getCampaignById } from "@/lib/data/queries";
 import { listPublishedSurfacesForShows } from "@/lib/data/show-surfaces";
 import { notFound, redirect } from "next/navigation";
 import type { ScoredShowRecord } from "@/lib/data/types";
@@ -30,8 +30,10 @@ export default async function PlanBuilderPage({ params }: PlanPageProps) {
     redirect(`/campaigns/${id}`);
   }
 
+  const viewer = await getAuthenticatedUser();
   const surfacesByShowId = await listPublishedSurfacesForShows(
-    selectedShows.map((show) => show.podcastId)
+    selectedShows.map((show) => show.podcastId),
+    viewer?.id ?? null
   );
 
   return (

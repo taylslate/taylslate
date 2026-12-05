@@ -287,6 +287,8 @@ describe("MediaPlanBuilder — paper/ink", () => {
             price: 500,
             notes: null,
             published: true,
+            handle: null,
+            profile_url: null,
           },
         ],
       },

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { tokens } from "@/lib/brand/tokens";
 import { MASKED_CONTACT } from "@/lib/relay/io-contact";
+import DeliveryProof from "@/components/io/DeliveryProof";
 import type { Deal, Show, InsertionOrder, Profile, IOLineItem, Placement, IoPayer } from "@/lib/data/types";
 
 const radiusStyle = { borderRadius: tokens.radius };
@@ -910,7 +911,10 @@ export default function IOGeneratorForm({
               ) : (
                 <div className={`mt-3 flex flex-wrap items-center gap-4 text-xs ${mutedText}`}>
                   {item.show_surface_id ? (
-                    <span data-testid="io-surface-line">Add-on · {item.spot_format || "Creator surface"}</span>
+                    <>
+                      <span data-testid="io-surface-line">Add-on · {item.spot_format || "Creator surface"}</span>
+                      <DeliveryProof dealId={deal.id} lineItemId={item.id} />
+                    </>
                   ) : item.spot_format ? (
                     <span>{item.spot_format}</span>
                   ) : null}

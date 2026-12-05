@@ -1,5 +1,6 @@
 "use client";
 
+import { parseHttpsUrl } from "@/lib/shows/social-links";
 import {
   SHOW_SURFACE_TYPES,
   SURFACE_TYPE_LABELS,
@@ -199,6 +200,38 @@ export default function SurfaceEditor({
               onChange={(e) => update(index, { notes: e.target.value })}
               className={inputClass}
             />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelClass} htmlFor={`surface-handle-${index}`}>
+                Handle
+              </label>
+              <input
+                id={`surface-handle-${index}`}
+                type="text"
+                value={draft.handle ?? ""}
+                onChange={(e) => update(index, { handle: e.target.value })}
+                placeholder="@yourshow"
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label className={labelClass} htmlFor={`surface-profile-${index}`}>
+                Profile link
+              </label>
+              <input
+                id={`surface-profile-${index}`}
+                type="text"
+                value={draft.profile_url ?? ""}
+                onChange={(e) => update(index, { profile_url: e.target.value })}
+                placeholder="https://"
+                className={inputClass}
+              />
+              {draft.profile_url && parseHttpsUrl(draft.profile_url) == null ? (
+                <p className="mt-1 text-xs text-[var(--ts-ink-muted-on-paper)]">Use a full https link.</p>
+              ) : null}
+            </div>
           </div>
 
           <label className="flex items-center gap-2 text-sm text-[var(--ts-ink-on-paper)]">
