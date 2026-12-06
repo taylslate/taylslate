@@ -80,6 +80,53 @@ describe("deliverAndChargeLine price record hook", () => {
     expect(recordDeliveryOutcome).not.toHaveBeenCalled();
   });
 
+  it("rolls the delivery write back when the charge fails", async () => {
+    const updates: unknown[] = [];
+    from.mockImplementation((table: string) => {
+      if (table === "io_line_items") {
+        const builder = chain({
+          id: "line-1",
+          io_id: "io-1",
+          verified: false,
+          actual_post_date: "2026-01-02",
+          actual_downloads: 100,
+        });
+        builder.update.mockImplementation((payload: unknown) => {
+          updates.push(payload);
+          return builder;
+        });
+        return builder;
+      }
+      return chain({ id: "io-1", deal_id: "deal-1" });
+    });
+    chargeForEpisode.mockRejectedValue(new Error("card declined"));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const result = await deliverAndChargeLine({
+        ioLineItemId: "line-1",
+        actualDownloads: 9000,
+      });
+      expect(result).toMatchObject({
+        ok: false,
+        status: 502,
+        chargeError: "card declined",
+        rolledBack: true,
+      });
+      expect(updates[0]).toMatchObject({ verified: true, actual_downloads: 9000 });
+      expect(updates[1]).toEqual({
+        verified: false,
+        actual_post_date: "2026-01-02",
+        actual_downloads: 100,
+      });
+      expect(recordDeliveryOutcome).not.toHaveBeenCalled();
+      expect(logEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ eventType: "io_line_item.delivery_rolled_back" })
+      );
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
   it("still returns the charge when the outcome write throws", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     recordDeliveryOutcome.mockRejectedValue(new Error("secret@example.com relation missing"));

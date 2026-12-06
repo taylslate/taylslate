@@ -4,9 +4,14 @@
 // brand user owning the deal, OR an internal admin email on the
 // INTERNAL_ADMIN_EMAILS allowlist (cron / ops).
 //
+// The charge itself refuses a line that is not verified. This route does
+// not mark delivery. Admin mark-delivered and aircheck confirm are the
+// paths that set verified and then charge. Nothing in the UI calls this
+// route; it stays for callers that already hold a delivered line id.
+//
 // Body: `{ ioLineItemId: string }`. Idempotency is handled by the lib
 // helper via Stripe idempotency key + the unique index on
-// payments.stripe_payment_intent_id, so safe to retry.
+// payments.stripe_payment_intent_id, so safe to retry a delivered line.
 
 import { NextRequest, NextResponse } from "next/server";
 import {
@@ -17,6 +22,7 @@ import {
 import { isInternalAdmin } from "@/lib/auth/admin";
 import { rejectSwitchedViewMoneyAction } from "@/lib/admin/view-guard";
 import {
+  ChargeNotDeliveredError,
   ChargeOwnershipError,
   chargeForEpisode,
 } from "@/lib/stripe/payment-intent";
@@ -82,6 +88,15 @@ export async function POST(
       return NextResponse.json(
         { error: "IO line item not found" },
         { status: 404 }
+      );
+    }
+    if (err instanceof ChargeNotDeliveredError) {
+      console.error(
+        `[charge-episode] deal ${dealId} line ${body.ioLineItemId}: line has not been delivered`
+      );
+      return NextResponse.json(
+        { error: "This line has not been delivered." },
+        { status: 409 }
       );
     }
     console.error(`[charge-episode] deal ${dealId} line ${body.ioLineItemId}:`, err instanceof Error ? err.message : "Unknown error");

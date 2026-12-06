@@ -22,16 +22,21 @@
 //   from Stripe.
 //
 // The flow:
-//   1. Caller passes `{ dealId, ioLineItemId }` after verifying delivery.
-//      An existing non-failed payments row for that pair short-circuits
+//   1. Caller passes `{ dealId, ioLineItemId }`.
+//   2. We load the deal and the io_line_item. The line's insertion order
+//      must belong to the deal. The line must already be verified
+//      (`io_line_items.verified`). An unverified line throws
+//      ChargeNotDeliveredError here — before the brand profile is
+//      loaded, before the platform fee is computed, and before any
+//      Stripe call or payments write. deliverAndChargeLine sets
+//      verified true and awaits that write before it calls this.
+//   3. An existing non-failed payments row for that pair short-circuits
 //      (idempotent re-entry — retries converge instead of erroring).
-//   2. We load the deal → brand profile → platform_fee_percentage.
-//   3. We load the io_line_item → gross_rate (the show's IO rate for
-//      this episode).
-//   4. We compute the fee from that gross and the brand's current
-//      platform_fee_percentage. The PaymentIntent amount is gross + fee,
-//      created against the brand's saved payment method (off-session,
-//      confirmed automatically).
+//      The short-circuit does not recompute the fee.
+//   4. We load the brand profile → platform_fee_percentage, and only
+//      then compute the fee from the IO gross. The PaymentIntent amount
+//      is gross + fee, created against the brand's saved payment method
+//      (off-session, confirmed automatically).
 //   5. We persist a `payments` row keyed by `stripe_payment_intent_id`
 //      with the snapshotted percentage, the fee, and the gross.
 //
@@ -74,6 +79,18 @@ export class ChargeOwnershipError extends Error {
   constructor() {
     super("IO line item does not belong to this deal.");
     this.name = "ChargeOwnershipError";
+  }
+}
+
+/**
+ * The IO line is not verified as delivered. Thrown before the brand
+ * profile is loaded, before the platform fee is computed, and before
+ * any Stripe call or payments write. The message carries no amount.
+ */
+export class ChargeNotDeliveredError extends Error {
+  constructor() {
+    super("IO line item has not been delivered.");
+    this.name = "ChargeNotDeliveredError";
   }
 }
 
@@ -123,6 +140,7 @@ interface IoLineItemRow {
   id: string;
   gross_rate: number | string;
   io_id: string | null;
+  verified: boolean | null;
 }
 
 interface ExistingPaymentRow {
@@ -214,30 +232,22 @@ async function loadBrandProfile(deal: DealRow): Promise<ProfileRow> {
 }
 
 /**
- * Charges the brand for one episode delivery. Idempotent on
- * `(deal_id, io_line_item_id)` three ways: the payments pre-check
- * (existing non-failed row returns without touching Stripe), Stripe's
- * idempotency key (a ~24h replay returns the same PaymentIntent), and
- * the `payments.stripe_payment_intent_id` unique index (a 23505 on
- * insert resolves to the existing row instead of throwing).
+ * Charges the brand for one delivered episode. Refuses a line whose
+ * `verified` flag is not true, before the fee is read and before Stripe.
+ * Idempotent on `(deal_id, io_line_item_id)` three ways once the line is
+ * delivered: the payments pre-check (existing non-failed row returns
+ * without touching Stripe or recomputing the fee), Stripe's idempotency
+ * key (a ~24h replay returns the same PaymentIntent), and the
+ * `payments.stripe_payment_intent_id` unique index (a 23505 on insert
+ * resolves to the existing row instead of throwing).
  *
- * Throws on missing data, Stripe error, or persistence error. Callers
- * should wrap in try/catch and surface the error to operations — we do
- * not silently swallow charge failures.
+ * Throws on an undelivered line, missing data, Stripe error, or
+ * persistence error. Callers should wrap in try/catch and surface the
+ * error to operations — we do not silently swallow charge failures.
  */
 export async function chargeForEpisode(
   input: ChargeForEpisodeInput
 ): Promise<ChargeForEpisodeResult> {
-  // ---- Idempotent re-entry: already charged? ----
-  // A prior charge for this (deal, line item) short-circuits here so
-  // route-level retries converge to a success response instead of
-  // replaying Stripe and tripping the stripe_payment_intent_id unique
-  // index on the payments insert.
-  const existing = await findExistingPayment(input.dealId, input.ioLineItemId);
-  if (existing) {
-    return existing;
-  }
-
   // ---- Load the deal ----
   const { data: deal, error: dealErr } = await supabaseAdmin
     .from("deals")
@@ -251,7 +261,7 @@ export async function chargeForEpisode(
   // ---- Load the IO line item to get the gross dollar amount ----
   const { data: lineItem, error: liErr } = await supabaseAdmin
     .from("io_line_items")
-    .select("id,gross_rate,io_id")
+    .select("id,gross_rate,io_id,verified")
     .eq("id", input.ioLineItemId)
     .single<IoLineItemRow>();
   if (liErr && liErr.code !== "PGRST116") {
@@ -264,7 +274,8 @@ export async function chargeForEpisode(
 
   // The line's insertion order must belong to this deal. A missing IO,
   // a null io_id, or a different deal_id is refused here, before the
-  // brand profile load and before any Stripe call or payments write.
+  // delivery check, the brand profile load, and any Stripe call or
+  // payments write.
   if (lineItem.io_id == null) {
     throw new ChargeOwnershipError();
   }
@@ -279,6 +290,24 @@ export async function chargeForEpisode(
   }
   if (!io || io.deal_id !== deal.id) {
     throw new ChargeOwnershipError();
+  }
+
+  // Delivery is `verified`. False, null, and a missing flag all refuse.
+  // This runs before the payments short-circuit so an old payments row
+  // cannot turn an undelivered line into a successful charge, and before
+  // loadBrandProfile so the platform fee is never read for it.
+  if (lineItem.verified !== true) {
+    throw new ChargeNotDeliveredError();
+  }
+
+  // ---- Idempotent re-entry: already charged? ----
+  // A prior charge for this delivered (deal, line item) short-circuits
+  // here so route-level retries converge to a success response instead
+  // of replaying Stripe and tripping the stripe_payment_intent_id unique
+  // index on the payments insert. The fee is not recomputed.
+  const existing = await findExistingPayment(input.dealId, input.ioLineItemId);
+  if (existing) {
+    return existing;
   }
 
   // ---- Resolve the brand profile and read fee percentage AT CHARGE TIME ----

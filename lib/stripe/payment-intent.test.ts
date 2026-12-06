@@ -22,7 +22,7 @@ const { stripe, supabaseAdmin, logEvent, supabaseTables } = vi.hoisted(() => {
   // The payments table has three distinct access shapes, staged under
   // separate keys:
   //   tables["payments:precheck"] — the existing-payment pre-check
-  //     (…maybeSingle at the top of chargeForEpisode)
+  //     (…maybeSingle after the delivery guard in chargeForEpisode)
   //   tables["payments_insert"]   — the insert result (stage an error
   //     with code "23505" to simulate the unique-index collision)
   //   tables["payments:lookup"]   — the select-by-stripe_payment_intent_id
@@ -98,6 +98,7 @@ vi.mock("@/lib/data/events", () => ({ logEvent }));
 import {
   computeApplicationFeeCents,
   chargeForEpisode,
+  ChargeNotDeliveredError,
   ChargeOwnershipError,
 } from "./payment-intent";
 
@@ -166,7 +167,7 @@ describe("chargeForEpisode", () => {
       error: null,
     };
     supabaseTables.io_line_items = {
-      row: { id: "li_1", gross_rate: "250.00", io_id: "io_1" },
+      row: { id: "li_1", gross_rate: "250.00", io_id: "io_1", verified: true },
       error: null,
     };
     supabaseTables.profiles = {
@@ -384,6 +385,8 @@ describe("chargeForEpisode", () => {
       status: "succeeded",
     });
     expect(stripe.paymentIntents.create).not.toHaveBeenCalled();
+    // Replay does not reload the brand fee.
+    expect(supabaseAdmin.from.mock.calls.map((call) => call[0])).not.toContain("profiles");
     // No state changed — no duplicate payment.charged event.
     expect(logEvent).not.toHaveBeenCalled();
   });
@@ -433,6 +436,65 @@ describe("chargeForEpisode", () => {
     ).rejects.toThrow(/Failed to persist payments row/);
   });
 
+  it("refuses an undelivered line before the platform fee is read or Stripe is called", async () => {
+    supabaseTables.io_line_items.row = {
+      id: "li_1",
+      gross_rate: "250.00",
+      io_id: "io_1",
+      verified: false,
+    };
+
+    await expect(
+      chargeForEpisode({ dealId: "deal_1", ioLineItemId: "li_1" })
+    ).rejects.toBeInstanceOf(ChargeNotDeliveredError);
+    expect(supabaseAdmin.from.mock.calls.map((call) => call[0])).not.toContain("profiles");
+    expect(supabaseAdmin.from.mock.calls.map((call) => call[0])).not.toContain("payments");
+    expect(stripe.customers.retrieve).not.toHaveBeenCalled();
+    expect(stripe.paymentIntents.create).not.toHaveBeenCalled();
+    expect(supabaseAdmin._builders.payments_insert).toBeUndefined();
+  });
+
+  it("refuses a line with no verified flag the same way", async () => {
+    supabaseTables.io_line_items.row = {
+      id: "li_1",
+      gross_rate: "250.00",
+      io_id: "io_1",
+      verified: null,
+    };
+
+    await expect(
+      chargeForEpisode({ dealId: "deal_1", ioLineItemId: "li_1" })
+    ).rejects.toBeInstanceOf(ChargeNotDeliveredError);
+    expect(stripe.paymentIntents.create).not.toHaveBeenCalled();
+    expect(supabaseAdmin.from.mock.calls.map((call) => call[0])).not.toContain("profiles");
+  });
+
+  it("refuses an undelivered line even when a payments row already exists", async () => {
+    supabaseTables.io_line_items.row = {
+      id: "li_1",
+      gross_rate: "250.00",
+      io_id: "io_1",
+      verified: false,
+    };
+    supabaseTables["payments:precheck"] = {
+      row: {
+        id: "pay_prior",
+        stripe_payment_intent_id: "pi_prior",
+        amount_charged_cents: 27500,
+        application_fee_amount_cents: 2500,
+        platform_fee_percentage_at_charge: "0.10",
+        status: "succeeded",
+      },
+    };
+
+    await expect(
+      chargeForEpisode({ dealId: "deal_1", ioLineItemId: "li_1" })
+    ).rejects.toBeInstanceOf(ChargeNotDeliveredError);
+    expect(stripe.paymentIntents.create).not.toHaveBeenCalled();
+    expect(supabaseAdmin.from.mock.calls.map((call) => call[0])).not.toContain("payments");
+    expect(supabaseAdmin.from.mock.calls.map((call) => call[0])).not.toContain("profiles");
+  });
+
   it("rejects a line whose insertion order belongs to another deal before any Stripe call or payments insert", async () => {
     supabaseTables.insertion_orders.row = { id: "io_1", deal_id: "deal_2" };
 
@@ -441,7 +503,7 @@ describe("chargeForEpisode", () => {
     ).rejects.toBeInstanceOf(ChargeOwnershipError);
     expect(stripe.customers.retrieve).not.toHaveBeenCalled();
     expect(stripe.paymentIntents.create).not.toHaveBeenCalled();
-    expect(supabaseAdmin._builders.payments_insert._inserted()).toBeNull();
+    expect(supabaseAdmin._builders.payments_insert?._inserted() ?? null).toBeNull();
   });
 
   it("rejects a line with a null io_id the same way", async () => {
@@ -456,7 +518,7 @@ describe("chargeForEpisode", () => {
     ).rejects.toBeInstanceOf(ChargeOwnershipError);
     expect(stripe.customers.retrieve).not.toHaveBeenCalled();
     expect(stripe.paymentIntents.create).not.toHaveBeenCalled();
-    expect(supabaseAdmin._builders.payments_insert._inserted()).toBeNull();
+    expect(supabaseAdmin._builders.payments_insert?._inserted() ?? null).toBeNull();
   });
 
   it("rejects a missing insertion order the same way", async () => {
@@ -473,7 +535,7 @@ describe("chargeForEpisode", () => {
     ).rejects.toBeInstanceOf(ChargeOwnershipError);
     expect(stripe.customers.retrieve).not.toHaveBeenCalled();
     expect(stripe.paymentIntents.create).not.toHaveBeenCalled();
-    expect(supabaseAdmin._builders.payments_insert._inserted()).toBeNull();
+    expect(supabaseAdmin._builders.payments_insert?._inserted() ?? null).toBeNull();
   });
 
   it("fails closed with a plain Error when the insertion order read errors, and does not call Stripe", async () => {
@@ -502,7 +564,7 @@ describe("chargeForEpisode", () => {
     warnSpy.mockRestore();
     expect(stripe.customers.retrieve).not.toHaveBeenCalled();
     expect(stripe.paymentIntents.create).not.toHaveBeenCalled();
-    expect(supabaseAdmin._builders.payments_insert._inserted()).toBeNull();
+    expect(supabaseAdmin._builders.payments_insert?._inserted() ?? null).toBeNull();
   });
 
   it("rejects a missing line with ChargeOwnershipError and does not call Stripe or insert a payment", async () => {
@@ -516,7 +578,7 @@ describe("chargeForEpisode", () => {
     ).rejects.toBeInstanceOf(ChargeOwnershipError);
     expect(stripe.customers.retrieve).not.toHaveBeenCalled();
     expect(stripe.paymentIntents.create).not.toHaveBeenCalled();
-    expect(supabaseAdmin._builders.payments_insert._inserted()).toBeNull();
+    expect(supabaseAdmin._builders.payments_insert?._inserted() ?? null).toBeNull();
   });
 
   it("fails closed with a fixed message when the line read errors", async () => {
@@ -545,6 +607,6 @@ describe("chargeForEpisode", () => {
     warnSpy.mockRestore();
     expect(stripe.customers.retrieve).not.toHaveBeenCalled();
     expect(stripe.paymentIntents.create).not.toHaveBeenCalled();
-    expect(supabaseAdmin._builders.payments_insert._inserted()).toBeNull();
+    expect(supabaseAdmin._builders.payments_insert?._inserted() ?? null).toBeNull();
   });
 });

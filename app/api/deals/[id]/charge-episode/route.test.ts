@@ -5,6 +5,7 @@ const {
   getBrandProfileByUserId,
   getWave12DealById,
   chargeForEpisode,
+  ChargeNotDeliveredError,
   ChargeOwnershipError,
 } = vi.hoisted(() => {
   class ChargeOwnershipError extends Error {
@@ -13,11 +14,18 @@ const {
       this.name = "ChargeOwnershipError";
     }
   }
+  class ChargeNotDeliveredError extends Error {
+    constructor() {
+      super("IO line item has not been delivered.");
+      this.name = "ChargeNotDeliveredError";
+    }
+  }
   return {
     getAuthenticatedUser: vi.fn(),
     getBrandProfileByUserId: vi.fn(),
     getWave12DealById: vi.fn(),
     chargeForEpisode: vi.fn(),
+    ChargeNotDeliveredError,
     ChargeOwnershipError,
   };
 });
@@ -29,6 +37,7 @@ vi.mock("@/lib/data/queries", () => ({
 }));
 vi.mock("@/lib/stripe/payment-intent", () => ({
   chargeForEpisode: (...a: unknown[]) => chargeForEpisode(...a),
+  ChargeNotDeliveredError,
   ChargeOwnershipError,
 }));
 
@@ -132,6 +141,32 @@ describe("POST /api/deals/[id]/charge-episode", () => {
     );
     expect(res.status).toBe(200);
     expect(getBrandProfileByUserId).not.toHaveBeenCalled();
+  });
+
+  it("returns 409 when the line has not been delivered", async () => {
+    getAuthenticatedUser.mockResolvedValueOnce({ id: "u_owner", email: "brand@x.com" });
+    getWave12DealById.mockResolvedValueOnce({
+      id: "d1",
+      brand_profile_id: "bp_owner",
+    });
+    getBrandProfileByUserId.mockResolvedValueOnce({ id: "bp_owner" });
+    chargeForEpisode.mockRejectedValueOnce(new ChargeNotDeliveredError());
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const res = await POST(
+        makeReq({ ioLineItemId: "li_1" }) as never,
+        { params }
+      );
+      expect(res.status).toBe(409);
+      const body = await res.json();
+      expect(body).toEqual({ error: "This line has not been delivered." });
+      expect(JSON.stringify(body)).not.toMatch(/amount|\$|gross|250/i);
+      expect(errorSpy).toHaveBeenCalledWith(
+        "[charge-episode] deal d1 line li_1: line has not been delivered"
+      );
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 
   it("returns 404 with no amount when the line does not belong to the deal", async () => {

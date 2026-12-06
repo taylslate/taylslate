@@ -312,7 +312,7 @@ describe("persistIoForDeal — reconcile existing", () => {
     expect(opNames(calls[4])).toContain("delete");
   });
 
-  it("skips repair when a payment references an UNVERIFIED item (chargeForEpisode never checks verified)", async () => {
+  it("skips repair when a payment references an unverified item", async () => {
     script.push(
       existing,
       {
