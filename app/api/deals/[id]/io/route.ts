@@ -67,7 +67,6 @@ const LINE_FIELDS = [
   "actual_downloads",
   "episode_url",
   "ad_timestamp",
-  "verified",
   "make_good_triggered",
   "make_good_reason",
 ] as const;
@@ -514,7 +513,12 @@ export async function PATCH(
           }
           keepIds.push(liId);
         } else if (syncLineItems) {
-          toInsert.push({ ...fields, io_id: io.id, verified: fields.verified === true, make_good_triggered: fields.make_good_triggered === true });
+          toInsert.push({
+            ...fields,
+            io_id: io.id,
+            verified: false,
+            make_good_triggered: fields.make_good_triggered === true,
+          });
         }
       }
 

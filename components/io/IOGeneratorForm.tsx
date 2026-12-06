@@ -147,7 +147,6 @@ function editorPayload(
       net_due: li.net_due,
       spot_format: li.spot_format?.trim() || null,
       ...(li.show_surface_id ? { show_surface_id: li.show_surface_id } : {}),
-      verified: li.verified,
       make_good_triggered: li.make_good_triggered,
     })),
   };
@@ -218,12 +217,7 @@ export default function IOGeneratorForm({
   const [sendResult, setSendResult] = useState<{ success: boolean; to?: string; toName?: string; error?: string } | null>(null);
   const [showSendConfirm, setShowSendConfirm] = useState(false);
 
-  // Delivery tracking state
-  const [deliveryEditing, setDeliveryEditing] = useState<Record<string, boolean>>({});
-  const [deliveryFields, setDeliveryFields] = useState<Record<string, { actual_downloads: number; episode_url: string }>>({});
-  const [isSavingDelivery, setIsSavingDelivery] = useState(false);
   const [isGeneratingInvoice, setIsGeneratingInvoice] = useState(false);
-  const [deliveryError, setDeliveryError] = useState<string | null>(null);
   const [invoiceError, setInvoiceError] = useState<string | null>(null);
 
   const totalDownloads = lineItems.reduce((sum, li) => sum + li.guaranteed_downloads, 0);
@@ -401,110 +395,6 @@ export default function IOGeneratorForm({
     } finally {
       setIsSending(false);
       setShowSendConfirm(false);
-    }
-  };
-
-  // Delivery tracking handlers
-  const handleMarkAsDelivered = (item: IOLineItem) => {
-    setDeliveryEditing((prev) => ({ ...prev, [item.id]: true }));
-    setDeliveryFields((prev) => ({
-      ...prev,
-      [item.id]: {
-        actual_downloads: item.actual_downloads ?? item.guaranteed_downloads,
-        episode_url: item.episode_url ?? "",
-      },
-    }));
-    // Update the line item in local state immediately
-    setLineItems((prev) =>
-      prev.map((li) =>
-        li.id === item.id
-          ? {
-              ...li,
-              actual_post_date: li.actual_post_date ?? new Date().toISOString().split("T")[0],
-              verified: true,
-              actual_downloads: li.actual_downloads ?? li.guaranteed_downloads,
-            }
-          : li
-      )
-    );
-  };
-
-  const handleCancelDelivery = (itemId: string) => {
-    setDeliveryEditing((prev) => ({ ...prev, [itemId]: false }));
-    // Revert local state if this item wasn't previously verified
-    const original = savedIO?.line_items?.find((li) => li.id === itemId);
-    if (original && !original.verified) {
-      setLineItems((prev) =>
-        prev.map((li) =>
-          li.id === itemId
-            ? { ...li, actual_post_date: original.actual_post_date, verified: false, actual_downloads: original.actual_downloads }
-            : li
-        )
-      );
-    }
-  };
-
-  const handleSaveDelivery = async (itemId: string) => {
-    setIsSavingDelivery(true);
-    setDeliveryError(null);
-    try {
-      const fields = deliveryFields[itemId];
-      const item = lineItems.find((li) => li.id === itemId);
-      if (!fields || !item) return;
-
-      const res = await fetch(`/api/deals/${deal.id}/io`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          line_items: [
-            {
-              id: itemId,
-              actual_post_date: item.actual_post_date ?? new Date().toISOString().split("T")[0],
-              actual_downloads: fields.actual_downloads,
-              episode_url: fields.episode_url,
-              verified: true,
-            },
-          ],
-        }),
-      });
-
-      if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.error || "Failed to save delivery data");
-      }
-
-      const { io: updatedIO } = await res.json();
-
-      // Update local line items from server response
-      if (updatedIO?.line_items) {
-        setLineItems(updatedIO.line_items);
-      } else {
-        // Fallback: update local state
-        setLineItems((prev) =>
-          prev.map((li) =>
-            li.id === itemId
-              ? { ...li, actual_downloads: fields.actual_downloads, episode_url: fields.episode_url, verified: true }
-              : li
-          )
-        );
-      }
-
-      setDeliveryEditing((prev) => ({ ...prev, [itemId]: false }));
-
-      // Check if all line items are now verified — auto-complete deal
-      const allItems = updatedIO?.line_items ?? lineItems;
-      const allVerified = allItems.every((li: IOLineItem) => li.verified);
-      if (allVerified) {
-        await fetch(`/api/deals/${deal.id}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ status: "completed" }),
-        });
-      }
-    } catch (err) {
-      setDeliveryError(err instanceof Error ? err.message : "Failed to save delivery");
-    } finally {
-      setIsSavingDelivery(false);
     }
   };
 
@@ -926,93 +816,28 @@ export default function IOGeneratorForm({
                 </div>
               )}
 
-              {/* Delivery Tracking */}
+              {/* Delivery is read-only here. An internal admin marks a line
+                  delivered through POST /api/admin/mark-delivered, which sets
+                  verified and charges. This form does not write verified. */}
               {hasExistingIO && !isEditing && (
                 <div className="mt-3 border-t border-[var(--ts-hairline-on-paper)] pt-3">
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center gap-2">
-                      <span className={`text-xs font-medium uppercase tracking-wider ${mutedText}`}>Delivery</span>
-                      {item.verified ? (
-                        <span className="inline-flex items-center gap-1 bg-[var(--ts-band-brands)] px-2 py-0.5 text-xs font-medium text-[var(--ts-ink-on-paper)]" style={radiusStyle}>
-                          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                            <path d="M20 6 9 17l-5-5" />
-                          </svg>
-                          Delivered
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center bg-[var(--ts-band-shows)] px-2 py-0.5 text-xs font-medium text-[var(--ts-ink-muted-on-paper)]" style={radiusStyle}>
-                          Pending
-                        </span>
-                      )}
-                    </div>
-                    {!item.verified && !deliveryEditing[item.id] && (
-                      <button
-                        type="button"
-                        onClick={() => handleMarkAsDelivered(item)}
-                        className={`text-xs font-medium ${accentText} hover:underline`}
-                      >
-                        Mark as Delivered
-                      </button>
+                  <div className="mb-2 flex items-center gap-2">
+                    <span className={`text-xs font-medium uppercase tracking-wider ${mutedText}`}>Delivery</span>
+                    {item.verified ? (
+                      <span className="inline-flex items-center gap-1 bg-[var(--ts-band-brands)] px-2 py-0.5 text-xs font-medium text-[var(--ts-ink-on-paper)]" style={radiusStyle}>
+                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M20 6 9 17l-5-5" />
+                        </svg>
+                        Delivered
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center bg-[var(--ts-band-shows)] px-2 py-0.5 text-xs font-medium text-[var(--ts-ink-muted-on-paper)]" style={radiusStyle}>
+                        Pending
+                      </span>
                     )}
                   </div>
 
-                  {/* Delivery edit fields */}
-                  {deliveryEditing[item.id] && (
-                    <div className="space-y-2">
-                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <div>
-                          <label className={labelClass}>Actual Downloads</label>
-                          <input
-                            type="number"
-                            value={deliveryFields[item.id]?.actual_downloads ?? item.guaranteed_downloads}
-                            onChange={(e) =>
-                              setDeliveryFields((prev) => ({
-                                ...prev,
-                                [item.id]: { ...prev[item.id], actual_downloads: Number(e.target.value) },
-                              }))
-                            }
-                            min="0"
-                            className={inputClass} style={radiusStyle}
-                          />
-                        </div>
-                        <div>
-                          <label className={labelClass}>Episode URL</label>
-                          <input
-                            type="text"
-                            value={deliveryFields[item.id]?.episode_url ?? ""}
-                            onChange={(e) =>
-                              setDeliveryFields((prev) => ({
-                                ...prev,
-                                [item.id]: { ...prev[item.id], episode_url: e.target.value },
-                              }))
-                            }
-                            placeholder="https://..."
-                            className={inputClass} style={radiusStyle}
-                          />
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handleSaveDelivery(item.id)}
-                          disabled={isSavingDelivery}
-                          className={`${inkBtnClass} px-3 py-1.5 text-xs`} style={radiusStyle}
-                        >
-                          {isSavingDelivery ? "Saving..." : "Save Delivery"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleCancelDelivery(item.id)}
-                          className={`${ghostBtnClass} px-3 py-1.5 text-xs`} style={radiusStyle}
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Delivery summary (when already verified and not editing) */}
-                  {item.verified && !deliveryEditing[item.id] && (
+                  {item.verified && (
                     <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
                       <div>
                         <span className={mutedText}>Actual DLs: </span>
@@ -1306,19 +1131,6 @@ export default function IOGeneratorForm({
         </div>
       )}
 
-      {/* Delivery / Invoice error messages */}
-      {deliveryError && (
-        <div className="mt-4 border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] p-3" style={radiusStyle}>
-          <div className="flex items-center justify-between">
-            <p className={`text-sm ${accentText}`}>{deliveryError}</p>
-            <button onClick={() => setDeliveryError(null)} className={`p-1 ${mutedText} hover:text-[var(--ts-ink-on-paper)]`}>
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M18 6 6 18M6 6l12 12" />
-              </svg>
-            </button>
-          </div>
-        </div>
-      )}
       {invoiceError && (
         <div className="mt-4 border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] p-3" style={radiusStyle}>
           <div className="flex items-center justify-between">
