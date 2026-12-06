@@ -290,6 +290,34 @@ describe("refresh", () => {
     expect(report.chunks).toBe(0);
     expect(store.channels.has("needs-tags")).toBe(true);
   });
+
+  it("sweeps stale public library rows when bulk discovery is off", async () => {
+    const store = createMemoryYoutubeStore();
+    await store.saveChannel(record("old-free", "2026-01-01T00:00:00.000Z"));
+    await store.saveChannel(record("old-linked", "2026-01-02T00:00:00.000Z", "show-1"));
+    await store.saveChannel(record("fresh", "2026-10-20T00:00:00.000Z"));
+    const list = vi.fn(async () => ({ found: [], missing: [] as string[] }));
+    const report = await runYoutubeLibraryRefresh({
+      store,
+      api: {
+        search: async () => [],
+        list,
+        seedLookupCost: () => 0,
+        lookupSeed: async () => ({ channelId: null, notFound: true }),
+      },
+      now: new Date("2026-10-26T00:00:00.000Z"),
+      log: () => {},
+    });
+    expect(report.reason).toBe("bulk_disabled");
+    expect(list).not.toHaveBeenCalled();
+    expect(report.deleted).toBe(1);
+    expect(report.nulled).toBe(1);
+    expect(store.channels.has("old-free")).toBe(false);
+    expect(store.channels.has("fresh")).toBe(true);
+    expect(store.channels.get("old-linked")?.title).toBeNull();
+    expect(store.channels.get("old-linked")?.subscriber_count).toBeNull();
+    expect(store.channels.get("old-linked")?.show_id).toBe("show-1");
+  });
 });
 
 function api(list: (ids: string[]) => Promise<{ found: YouTubeChannelDetails[]; missing: string[] }>, extra: Record<string, unknown> = {}) {

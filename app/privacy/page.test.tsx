@@ -112,7 +112,7 @@ describe("Privacy Policy page", () => {
       "If you remove Taylslate at Google, we treat that as a lapsed authorization and delete your tokens when our daily check detects it.",
     );
     expect(google).toContain(
-      "We delete or refresh stored YouTube API data within 30 days, and we delete it when you revoke access or ask us to.",
+      "We delete caption text and the sponsor-read excerpt within 30 days of fetch. We re-check authorization at least every 30 days. We delete stored Google user data when you disconnect in Taylslate, when you ask us to, or when a lapsed authorization reaches the periods above. Analytics values are kept only while the channel stays connected.",
     );
     expect(google).not.toMatch(/Whether/);
     expect(google).not.toContain("[CONFIRM WITH COUNSEL]");

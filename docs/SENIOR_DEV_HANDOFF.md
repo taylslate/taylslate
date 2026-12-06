@@ -4958,11 +4958,9 @@ No migration. No other relay file was edited.
 
 ### What was built
 
-Filled the locked company details on `/privacy` and `/terms`. The pages now name Taylslate LLC, a California limited liability company, at 30 E Broadway, Suite 203 #1340, Salt Lake City, UT 84111. Privacy and legal contact are hello@taylslate.com, each a mailto link. Governing law is Utah. Venue is the state and federal courts located in Salt Lake County, Utah. Effective date is December 3, 2026.
+Filled the locked company details on `/privacy` and `/terms`, then replaced the leftover counsel questions with finished clauses. The pages name Taylslate LLC, a California limited liability company, at 30 E Broadway, Suite 203 #1340, Salt Lake City, UT 84111. Privacy and legal contact are hello@taylslate.com, each a mailto link. Governing law is Utah. Venue is the state and federal courts located in Salt Lake County, Utah. Both pages say effective date December 3, 2026.
 
-`[CONFIRM WITH COUNSEL]` and `[CONFIRM CURRENT PRICING]` stay as written. `LEGAL_DRAFT_BANNER`, `CONSENT_LINE`, and `DataUseCopy` are unchanged. Current `main` was merged into this branch with a merge commit.
-
-Venue is the default Chris still has to confirm.
+The counsel markers are gone. `LEGAL_DRAFT_BANNER` is gone. `CONSENT_LINE` and `DataUseCopy` are unchanged. `/privacy` and `/terms` are indexable and use `tone="ink-gold"`. Current `main` was merged into this branch with a merge commit.
 
 ### Where
 
@@ -4983,7 +4981,7 @@ Venue is the default Chris still has to confirm.
 
 `npx next build` compiled and generated 150 pages. `/privacy` and `/terms` are static.
 
-Square brackets left in `app/privacy/page.tsx` and `app/terms/page.tsx` are only `[CONFIRM WITH COUNSEL]` and `[CONFIRM CURRENT PRICING]`.
+`app/privacy/page.tsx` and `app/terms/page.tsx` no longer contain counsel markers, the word draft, or an open question.
 
 Signed-out screenshots of both Contact sections. No cookies. Both pages returned 200 and stayed on `/privacy` and `/terms`.
 
@@ -4995,3 +4993,4 @@ Signed-out screenshots of both Contact sections. No cookies. Both pages returned
 - `LEGAL_DRAFT_BANNER` is gone. `LegalDocument` is used only by `/privacy` and `/terms`, with `tone="ink-gold"`. Auth and signup are untouched.
 - `/privacy` and `/terms` are indexable. Their descriptions no longer say draft.
 - This PR does not merge. Skeen reviews. Chris merges. Merging is publishing.
+- Run 4: live discovery can store public YouTube channel rows while `YOUTUBE_BULK_DISCOVERY` is off, so the 30-day library sweep in the refresh cron runs in that case too. Sign-in copy includes a password. Deepgram and OpenAI Whisper are named as transcription processors.

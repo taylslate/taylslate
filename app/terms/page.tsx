@@ -32,7 +32,8 @@ export default function TermsPage() {
 
       <LegalSection heading="Accounts and sign-in">
         <p>
-          You need an account. Sign-in is a 6-digit code sent to your email.
+          You need an account. You sign in with a 6-digit code sent to your
+          email, or with a password.
           You must be at least 18 to open an account, and you state that you
           have authority to bind the company you represent.
         </p>

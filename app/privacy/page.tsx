@@ -15,7 +15,8 @@ export default function PrivacyPage() {
     <LegalDocument title="Privacy Policy">
       <p>
         This policy describes what Taylslate LLC collects and how that
-        information is used. It is not legal advice.
+        information is used. It is not legal advice. Effective date:
+        December 3, 2026.
       </p>
 
       <LegalSection heading="What we collect">
@@ -99,8 +100,12 @@ export default function PrivacyPage() {
           delete your tokens right away, and delete the remaining Google data
           within 7 days. If you remove Taylslate at Google, we treat that as a lapsed
           authorization and delete your tokens when our daily check detects
-          it. We delete or refresh stored YouTube API data within 30 days,
-          and we delete it when you revoke access or ask us to.
+          it. We delete caption text and the sponsor-read excerpt within 30
+          days of fetch. We re-check authorization at least every 30 days.
+          We delete stored Google user data when you disconnect in
+          Taylslate, when you ask us to, or when a lapsed authorization
+          reaches the periods above. Analytics values are kept only while
+          the channel stays connected.
         </p>
         <p>
           Disconnect at any time on{" "}
@@ -148,6 +153,14 @@ export default function PrivacyPage() {
           <li>Anthropic: AI copy and scoring.</li>
           <li>Podscan: public podcast show data.</li>
           <li>
+            Deepgram: aircheck transcription. Episode audio is sent to
+            Deepgram for transcription.
+          </li>
+          <li>
+            OpenAI Whisper: fallback aircheck transcription. Episode audio
+            is sent to OpenAI for transcription when Deepgram is not used.
+          </li>
+          <li>
             Google (YouTube Data API and YouTube Analytics API): public channel
             data, and, for creators who connect a channel, the data described
             under Google and YouTube data.
@@ -174,7 +187,8 @@ export default function PrivacyPage() {
 
       <LegalSection heading="Security">
         <p>
-          Sign-in is an email code. Database access for a signed-in user is
+          You sign in with a 6-digit code sent to your email, or with a
+          password. Database access for a signed-in user is
           limited by row rules, and server-side writes use a separate service
           credential. Card numbers are collected by Stripe, not stored by
           Taylslate. We use reasonable administrative and technical

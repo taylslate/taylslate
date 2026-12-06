@@ -1,7 +1,8 @@
 // GET /api/cron/youtube-library-refresh
-// Vercel Cron, daily. While the bulk pull is off, this route only
-// re-verifies OAuth grants and clears Authorized stats 7 days after
-// revocation. It does not delete the stored channel library.
+// Vercel Cron, daily. While the bulk pull is off, this route still
+// re-verifies OAuth grants, clears Authorized stats 7 days after
+// revocation, and runs the 30-day public-library sweep. Live discovery
+// can store channel rows while YOUTUBE_BULK_DISCOVERY is off.
 //
 // Auth: Vercel Cron sends `Authorization: Bearer <CRON_SECRET>`.
 // A missing secret, or a request without that bearer token, is 401.
