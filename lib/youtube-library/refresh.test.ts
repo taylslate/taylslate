@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setAuthorizedChannelOverride } from "@/lib/youtube/authorized";
 import type { YouTubeChannelDetails } from "@/lib/enrichment/youtube";
-import { createMemoryYoutubeStore, type YoutubeChannelRecord } from "./store";
+import { createMemoryYoutubeStore, statsFreshCutoff, type YoutubeChannelRecord } from "./store";
 import { UPLOADS_STATS_UNITS } from "./store";
 import { uploadsBatchWorstCaseUnits } from "./pull";
 import {
@@ -164,7 +164,10 @@ describe("refresh", () => {
     expect(linked?.title).toBeNull();
     expect(linked?.subscriber_count).toBeNull();
     expect(linked?.topic_categories).toEqual([]);
-    expect(linked?.niche_tags).toEqual(["Health & Wellness"]);
+    expect(linked?.niche_tags).toEqual([]);
+    expect(linked?.niche_tags_version).toBe(0);
+    expect(linked?.tagged_at).toBeNull();
+    expect(linked?.made_for_kids).toBeNull();
     expect(linked?.passed_market_filter).toBe(false);
     expect(linked?.stats_refreshed_at).toBe("2026-08-01T00:00:00.000Z");
 
@@ -292,6 +295,7 @@ describe("refresh", () => {
   });
 
   it("sweeps stale public library rows when bulk discovery is off", async () => {
+    setAuthorizedChannelOverride([]);
     const store = createMemoryYoutubeStore();
     await store.saveChannel(record("old-free", "2026-01-01T00:00:00.000Z"));
     await store.saveChannel(record("old-linked", "2026-01-02T00:00:00.000Z", "show-1"));
@@ -316,7 +320,83 @@ describe("refresh", () => {
     expect(store.channels.has("fresh")).toBe(true);
     expect(store.channels.get("old-linked")?.title).toBeNull();
     expect(store.channels.get("old-linked")?.subscriber_count).toBeNull();
+    expect(store.channels.get("old-linked")?.niche_tags).toEqual([]);
+    expect(store.channels.get("old-linked")?.niche_tags_version).toBe(0);
+    expect(store.channels.get("old-linked")?.tagged_at).toBeNull();
+    expect(store.channels.get("old-linked")?.made_for_kids).toBeNull();
     expect(store.channels.get("old-linked")?.show_id).toBe("show-1");
+  });
+
+  it("keeps a row refreshed exactly 30 days ago and sweeps one millisecond older", async () => {
+    setAuthorizedChannelOverride([]);
+    const now = new Date("2026-10-26T12:00:00.000Z");
+    const cutoff = statsFreshCutoff(now);
+    const older = new Date(Date.parse(cutoff) - 1).toISOString();
+    const store = createMemoryYoutubeStore();
+    await store.saveChannel(record("exact", cutoff));
+    await store.saveChannel(record("older", older));
+    const report = await runYoutubeLibraryRefresh({
+      store,
+      api: {
+        search: async () => [],
+        list: async () => ({ found: [], missing: [] }),
+        seedLookupCost: () => 0,
+        lookupSeed: async () => ({ channelId: null, notFound: true }),
+      },
+      now,
+      log: () => {},
+    });
+    expect(report.deleted).toBe(1);
+    expect(store.channels.has("exact")).toBe(true);
+    expect(store.channels.get("exact")?.title).toBe("exact");
+    expect(store.channels.has("older")).toBe(false);
+  });
+
+  it("leaves an actively connected channel out of the flag-off sweep", async () => {
+    setAuthorizedChannelOverride(["connected"]);
+    const store = createMemoryYoutubeStore();
+    const connected = record("connected", "2026-01-01T00:00:00.000Z");
+    connected.made_for_kids = true;
+    connected.niche_tags = ["Health & Wellness"];
+    await store.saveChannel(connected);
+    await store.saveChannel(record("public", "2026-01-02T00:00:00.000Z"));
+    const report = await runYoutubeLibraryRefresh({
+      store,
+      api: {
+        search: async () => [],
+        list: async () => ({ found: [], missing: [] }),
+        seedLookupCost: () => 0,
+        lookupSeed: async () => ({ channelId: null, notFound: true }),
+      },
+      now: new Date("2026-10-26T00:00:00.000Z"),
+      log: () => {},
+    });
+    expect(report.deleted).toBe(1);
+    expect(store.channels.has("public")).toBe(false);
+    expect(store.channels.get("connected")?.title).toBe("connected");
+    expect(store.channels.get("connected")?.niche_tags).toEqual(["Health & Wellness"]);
+    expect(store.channels.get("connected")?.made_for_kids).toBe(true);
+  });
+
+  it("throws a sweep error instead of reporting a skipped refresh", async () => {
+    setAuthorizedChannelOverride([]);
+    const store = createMemoryYoutubeStore();
+    store.listStale = async () => {
+      throw new Error("sweep broke");
+    };
+    await expect(
+      runYoutubeLibraryRefresh({
+        store,
+        api: {
+          search: async () => [],
+          list: async () => ({ found: [], missing: [] }),
+          seedLookupCost: () => 0,
+          lookupSeed: async () => ({ channelId: null, notFound: true }),
+        },
+        now: new Date("2026-10-26T00:00:00.000Z"),
+        log: () => {},
+      })
+    ).rejects.toThrow("sweep broke");
   });
 });
 

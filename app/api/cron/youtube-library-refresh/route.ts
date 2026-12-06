@@ -35,7 +35,8 @@ export async function GET(request: NextRequest) {
     const result = await runYoutubeLibraryRefresh();
     return NextResponse.json(result);
   } catch (err) {
-    console.error("[youtube-library] refresh failed", safeError(err));
-    return NextResponse.json({ error: "refresh failed" }, { status: 500 });
+    const message = safeError(err);
+    console.error("[youtube-library] refresh failed", message);
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

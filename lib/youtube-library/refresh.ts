@@ -412,12 +412,18 @@ export async function sweepStalePublicLibrary(input: {
   now: Date;
   pastTime: () => boolean;
   keptIds?: ReadonlySet<string>;
+  /** Flag-off sweep only. An active OAuth connection is not public-library data. */
+  exemptAuthorized?: boolean;
 }): Promise<{ deleted: number; nulled: number; timedOut: boolean }> {
   if (input.pastTime()) return { deleted: 0, nulled: 0, timedOut: true };
   const cutoff = statsFreshCutoff(input.now);
-  const stale = (await input.store.listStale(cutoff)).filter(
+  let stale = (await input.store.listStale(cutoff)).filter(
     (row) => !input.keptIds?.has(row.channel_id)
   );
+  if (input.exemptAuthorized && stale.length > 0) {
+    const authorized = await loadActiveAuthorizedChannelIds(stale.map((row) => row.channel_id));
+    stale = stale.filter((row) => !authorized.has(row.channel_id));
+  }
   const deleteIds = stale.filter((row) => !row.show_id).map((row) => row.channel_id);
   const nullIds = stale.filter((row) => row.show_id).map((row) => row.channel_id);
   let deleted = 0;
@@ -498,14 +504,13 @@ export async function runYoutubeLibraryRefresh(input?: {
           store,
           now,
           pastTime: () => clock() >= timeDeadlineMs,
+          exemptAuthorized: true,
         });
         deleted = sweep.deleted;
         nulled = sweep.nulled;
         if (sweep.timedOut) stopped = "time";
       } catch (err) {
-        if (!isMissingLibraryTable(err)) {
-          log(`[youtube-library] sweep ${queueErrorText(err instanceof Error ? err.message : "failed")}`);
-        }
+        if (!isMissingLibraryTable(err)) throw err;
       }
     }
     log("[youtube-library] API refresh skipped: bulk_disabled");
