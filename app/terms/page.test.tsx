@@ -39,7 +39,7 @@ describe("Terms of Service page", () => {
     cleanup();
   });
 
-  it("renders the draft banner, the approved consent line, and the company details", () => {
+  it("renders the consent line and the company details", () => {
     render(<TermsPage />);
 
     expect(
@@ -71,14 +71,25 @@ describe("Terms of Service page", () => {
     expect(document.body.textContent).not.toContain("[VENUE]");
     expect(document.body.textContent).not.toContain("[EFFECTIVE DATE]");
     expect(document.body.textContent).not.toContain("[LEGAL CONTACT EMAIL]");
-    expect(
-      screen.getByRole("link", { name: "hello@taylslate.com" }),
-    ).toHaveAttribute("href", "mailto:hello@taylslate.com");
+    const legalMail = screen.getAllByRole("link", {
+      name: "hello@taylslate.com",
+    });
+    expect(legalMail).toHaveLength(2);
+    for (const link of legalMail) {
+      expect(link).toHaveAttribute("href", "mailto:hello@taylslate.com");
+    }
     expect(document.body.textContent).not.toMatch(/\[[^\]]+\]/);
+    expect(document.body.textContent).not.toMatch(/\?/);
+    expect(document.body.textContent).not.toMatch(/draft/i);
+    expect(document.body.textContent).not.toMatch(/Whether/);
+    expect(document.body.textContent).not.toMatch(/CONFIRM/);
+    expect(document.body.textContent).not.toMatch(/counsel/i);
     expect(document.querySelector(".brand-app")).not.toBeNull();
-    expect(
-      screen.getByRole("link", { name: "pricing page" }),
-    ).toHaveAttribute("href", "/#pricing");
+    const pricingLinks = screen.getAllByRole("link", { name: "pricing page" });
+    expect(pricingLinks).toHaveLength(2);
+    for (const link of pricingLinks) {
+      expect(link).toHaveAttribute("href", "/#pricing");
+    }
     expect(document.body.textContent).toContain(
       "See current prices and fees on the pricing page.",
     );

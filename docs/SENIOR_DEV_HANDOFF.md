@@ -4989,9 +4989,9 @@ Signed-out screenshots of both Contact sections. No cookies. Both pages returned
 
 ### Known gaps
 
-- `[CONFIRM WITH COUNSEL]` and `[CONFIRM CURRENT PRICING]` remain. Chris decides those.
-- Venue is filled with the Salt Lake County default and is not yet confirmed.
-- `LEGAL_DRAFT_BANNER` stays. Removing it is separate.
+- The leftover counsel questions are now finished clauses. No `CONFIRM` markers, no draft wording, and no open questions remain on `/privacy` or `/terms`.
+- Venue stays the state and federal courts located in Salt Lake County, Utah.
+- Payments links to `/#pricing`. There is no `/pricing` route, and the pages do not print prices.
+- `LEGAL_DRAFT_BANNER` is gone. `LegalDocument` is used only by `/privacy` and `/terms`, with `tone="ink-gold"`. Auth and signup are untouched.
+- `/privacy` and `/terms` are indexable. Their descriptions no longer say draft.
 - This PR does not merge. Skeen reviews. Chris merges. Merging is publishing.
-
-Chris approved the venue, the pricing link, removal of every counsel marker, and removal of the draft banner. Venue stays the state and federal courts located in Salt Lake County, Utah. Payments links to `/#pricing` (there is no `/pricing` route) with no prices on the page. `LEGAL_DRAFT_BANNER` is gone. `LegalDocument` is used only by `/privacy` and `/terms`. Both pages use `tone="ink-gold"`. Auth and signup are untouched.

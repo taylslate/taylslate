@@ -33,8 +33,8 @@ export default function TermsPage() {
       <LegalSection heading="Accounts and sign-in">
         <p>
           You need an account. Sign-in is a 6-digit code sent to your email.
-          Who may open an account, including any rule about age or authority
-          to bind a company.
+          You must be at least 18 to open an account, and you state that you
+          have authority to bind the company you represent.
         </p>
       </LegalSection>
 
@@ -67,8 +67,9 @@ export default function TermsPage() {
       <LegalSection heading="User content and uploads">
         <p>
           You may submit a campaign brief, brand or show profile details, and
-          uploaded past-campaign files (CSV, XLSX, or PDF). What license you
-          grant Taylslate to host and process that material. An uploaded file
+          uploaded past-campaign files (CSV, XLSX, or PDF). You grant
+          Taylslate a license to host and process that material so we can
+          operate the service for you. An uploaded file
           stays private to the brand that uploaded
           it unless that brand opts in, as described under How we use data.
         </p>
@@ -95,7 +96,11 @@ export default function TermsPage() {
           does not apply.
         </p>
         <p>
-          Refunds, chargebacks, and what happens if a charge fails.
+          Fees are charged as listed on the{" "}
+          <LegalBodyLink href="/#pricing">pricing page</LegalBodyLink> through
+          our payment processor. Fees are non-refundable except where the law
+          requires otherwise. A failed charge may pause paid features. A
+          chargeback may lead to suspension.
         </p>
       </LegalSection>
 
@@ -104,8 +109,8 @@ export default function TermsPage() {
           Do not use Taylslate for unlawful activity, and do not upload
           material you do not have the right to share. The insertion order
           Taylslate generates includes a morality and take-down clause between
-          the advertiser and the publisher. Taylslate&apos;s own process for
-          suspending an account or removing material.
+          the advertiser and the publisher. We may suspend an account, or
+          remove material, when these terms are broken.
         </p>
       </LegalSection>
 
@@ -116,38 +121,55 @@ export default function TermsPage() {
           signature lines are Advertiser and Publisher. An on-platform order
           says the brand is charged the rate on the order plus the platform
           fee, and the show is paid the full rate on the order. The order can
-          name an agency of record when one is set. Whether Taylslate is a
-          party to that advertising agreement.
+          name an agency of record when one is set. Taylslate provides software
+          and is not a party to advertising agreements between brands and
+          shows, unless a written agreement says otherwise.
         </p>
       </LegalSection>
 
       <LegalSection heading="Disclaimers">
         <p>
-          Whether Taylslate disclaims warranties, and whether discovery
-          scores, download estimates, or recommendations are a promise of
-          results. These terms do not promise a refund, an
-          uptime level, or a particular advertising result.
+          The service is provided as is and as available. To the extent the
+          law allows, Taylslate disclaims implied warranties, including
+          merchantability, fitness for a particular purpose, and
+          non-infringement. Discovery scores, download estimates, and
+          recommendations are not a promise of results. These terms do not
+          promise a refund, an uptime level, or a particular advertising
+          result.
         </p>
       </LegalSection>
 
       <LegalSection heading="Limitation of liability">
         <p>
-          Any cap on what Taylslate would owe, including whether indirect or
-          consequential damages are excluded.
+          To the extent the law allows, Taylslate is not liable for indirect,
+          incidental, special, consequential, or punitive damages, or for
+          lost profits or lost data. Taylslate&apos;s total liability for a
+          claim is limited to the greater of the fees you paid to Taylslate
+          in the 12 months before the claim or $100.
         </p>
       </LegalSection>
 
       <LegalSection heading="Termination">
         <p>
-          When Taylslate or a user may close an account, and what happens to
-          open deals and unpaid charges.
+          You may stop using the service at any time, and you may ask us to
+          close your account by emailing{" "}
+          <LegalBodyLink href="mailto:hello@taylslate.com">
+            hello@taylslate.com
+          </LegalBodyLink>
+          . We may suspend or close an account for breach of these terms,
+          fraud, or legal risk. Closing an account does not cancel fees
+          already due. Clauses that by their nature survive termination still
+          apply, including payment terms, disclaimers, and limits on
+          liability.
         </p>
       </LegalSection>
 
       <LegalSection heading="Changes to these terms">
         <p>
-          This page is not an agreed contract yet. How Taylslate will tell
-          users when these terms change, and when a change takes effect.
+          If we change these terms, we post the new version on this page and
+          update the effective date. The new version applies when it is
+          posted, unless the page states a later date. Continued use of
+          Taylslate after that date means you accept the updated terms.
         </p>
       </LegalSection>
 

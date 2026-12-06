@@ -39,7 +39,7 @@ describe("Privacy Policy page", () => {
     cleanup();
   });
 
-  it("renders the draft banner, the approved consent line, and the company details", () => {
+  it("renders the consent line and the company details", () => {
     render(<PrivacyPage />);
 
     expect(
@@ -59,11 +59,16 @@ describe("Privacy Policy page", () => {
     const privacyMail = screen.getAllByRole("link", {
       name: "hello@taylslate.com",
     });
-    expect(privacyMail).toHaveLength(2);
+    expect(privacyMail).toHaveLength(3);
     for (const link of privacyMail) {
       expect(link).toHaveAttribute("href", "mailto:hello@taylslate.com");
     }
     expect(document.body.textContent).not.toMatch(/\[[^\]]+\]/);
+    expect(document.body.textContent).not.toMatch(/\?/);
+    expect(document.body.textContent).not.toMatch(/draft/i);
+    expect(document.body.textContent).not.toMatch(/Whether/);
+    expect(document.body.textContent).not.toMatch(/CONFIRM/);
+    expect(document.body.textContent).not.toMatch(/counsel/i);
     expect(document.querySelector(".brand-app")).not.toBeNull();
     expect(document.body.textContent).toContain("pooling-v1");
     expect(document.body.textContent).toContain("Supabase");
@@ -107,8 +112,9 @@ describe("Privacy Policy page", () => {
       "If you remove Taylslate at Google, we treat that as a lapsed authorization and delete your tokens when our daily check detects it.",
     );
     expect(google).toContain(
-      "Whether YouTube API policy III.D.3 requires deletion within 7 days after that revocation at Google.",
+      "We delete or refresh stored YouTube API data within 30 days, and we delete it when you revoke access or ask us to.",
     );
+    expect(google).not.toMatch(/Whether/);
     expect(google).not.toContain("[CONFIRM WITH COUNSEL]");
     expect(google).not.toContain("Either way, we delete your tokens right away");
     expect(google).not.toContain(
