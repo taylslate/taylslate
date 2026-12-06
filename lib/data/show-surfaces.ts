@@ -4,11 +4,11 @@
 
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { createShow } from "@/lib/data/queries";
+import { syncShowClaim } from "@/lib/ownership/persist";
 import type { ShowProfile } from "@/lib/data/types";
-import {
-  getVerifiedProfileTies,
-  type ShowGeoIdentity,
-} from "@/lib/shows/apply-geography";
+import { showEditGrantIds } from "@/lib/ownership/edit-rights";
+import type { ShowGeoIdentity } from "@/lib/shows/apply-geography";
+import { redactSurfaceSocials } from "@/lib/shows/surface-visibility";
 import {
   chooseSurfaceShowId,
   groupPublishedSurfaces,
@@ -16,6 +16,12 @@ import {
   type SellableSurface,
   type ShowSurfaceDraft,
 } from "@/lib/shows/surfaces";
+
+const SURFACE_COLUMNS =
+  "id, show_id, type, audience_size, format, min_buy, creative_constraints, lead_time_days, posting_owner, price, notes, published, handle, profile_url";
+
+const ATTACHMENT_COLUMNS =
+  "id, show_id, type, audience_size, format, min_buy, creative_constraints, lead_time_days, posting_owner, price, notes, published";
 
 export interface SurfaceShowIdentity {
   id: string;
@@ -37,6 +43,8 @@ interface SurfaceRow {
   price: number | null;
   notes: string | null;
   published: boolean;
+  handle?: string | null;
+  profile_url?: string | null;
 }
 
 function toSellable(row: SurfaceRow): SellableSurface {
@@ -53,15 +61,32 @@ function toSellable(row: SurfaceRow): SellableSurface {
     price: row.price == null ? null : Number(row.price),
     notes: row.notes,
     published: row.published === true,
+    handle: row.handle ?? null,
+    profile_url: row.profile_url ?? null,
   };
+}
+
+function toAttachment(row: SurfaceRow): SellableSurface {
+  return {
+    id: row.id,
+    show_id: row.show_id,
+    type: row.type,
+    audience_size: row.audience_size,
+    format: row.format,
+    min_buy: row.min_buy == null ? null : Number(row.min_buy),
+    creative_constraints: row.creative_constraints,
+    lead_time_days: row.lead_time_days,
+    posting_owner: row.posting_owner === "brand" ? "brand" : "creator",
+    price: row.price == null ? null : Number(row.price),
+    notes: row.notes,
+    published: row.published === true,
+  } as SellableSurface;
 }
 
 export async function listOwnerSurfaces(userId: string): Promise<SellableSurface[]> {
   const { data, error } = await supabaseAdmin
     .from("show_surfaces")
-    .select(
-      "id, show_id, type, audience_size, format, min_buy, creative_constraints, lead_time_days, posting_owner, price, notes, published"
-    )
+    .select(SURFACE_COLUMNS)
     .eq("owner_user_id", userId)
     .order("created_at", { ascending: true });
   if (error) {
@@ -77,16 +102,15 @@ export async function listOwnerSurfaces(userId: string): Promise<SellableSurface
  * Podscan id with the catalog show. Errors return {} so discovery renders.
  */
 export async function listPublishedSurfacesForShows(
-  showIds: string[]
+  showIds: string[],
+  viewerUserId?: string | null
 ): Promise<Record<string, SellableSurface[]>> {
   const ids = [...new Set(showIds.filter((id) => typeof id === "string" && id.length > 0))];
   if (ids.length === 0) return {};
   try {
     const { data: direct, error } = await supabaseAdmin
       .from("show_surfaces")
-      .select(
-        "id, show_id, type, audience_size, format, min_buy, creative_constraints, lead_time_days, posting_owner, price, notes, published"
-      )
+      .select(SURFACE_COLUMNS)
       .in("show_id", ids)
       .eq("published", true);
     if (error) {
@@ -100,13 +124,16 @@ export async function listPublishedSurfacesForShows(
       .in("id", ids);
     if (catalogError) {
       console.error("[listPublishedSurfacesForShows] catalog", catalogError.message);
-      return groupPublishedSurfaces({
-        catalogIds: ids,
-        podscanByCatalogId: new Map(),
-        podscanBySurfaceShowId: new Map(),
-        direct: ((direct ?? []) as SurfaceRow[]).map(toSellable),
-        aliased: [],
-      });
+      return redactSurfaceSocials(
+        groupPublishedSurfaces({
+          catalogIds: ids,
+          podscanByCatalogId: new Map(),
+          podscanBySurfaceShowId: new Map(),
+          direct: ((direct ?? []) as SurfaceRow[]).map(toSellable),
+          aliased: [],
+        }),
+        viewerUserId
+      );
     }
 
     const podscanByCatalogId = new Map<string, string>();
@@ -136,22 +163,23 @@ export async function listPublishedSurfacesForShows(
       if (siblingIds.length > 0) {
         const { data: extra } = await supabaseAdmin
           .from("show_surfaces")
-          .select(
-            "id, show_id, type, audience_size, format, min_buy, creative_constraints, lead_time_days, posting_owner, price, notes, published"
-          )
+          .select(SURFACE_COLUMNS)
           .in("show_id", siblingIds)
           .eq("published", true);
         aliased = ((extra ?? []) as SurfaceRow[]).map(toSellable);
       }
     }
 
-    return groupPublishedSurfaces({
-      catalogIds: ids,
-      podscanByCatalogId,
-      podscanBySurfaceShowId,
-      direct: ((direct ?? []) as SurfaceRow[]).map(toSellable),
-      aliased,
-    });
+    return redactSurfaceSocials(
+      groupPublishedSurfaces({
+        catalogIds: ids,
+        podscanByCatalogId,
+        podscanBySurfaceShowId,
+        direct: ((direct ?? []) as SurfaceRow[]).map(toSellable),
+        aliased,
+      }),
+      viewerUserId
+    );
   } catch (err) {
     console.error("[listPublishedSurfacesForShows]", err);
     return {};
@@ -160,25 +188,25 @@ export async function listPublishedSurfacesForShows(
 
 /**
  * Catalog shows this profile may attach surfaces to. Candidates come
- * from a deal or a show_owner contact email, then getVerifiedProfileTies
- * confirms the profile. A podscan id is never the lookup key.
+ * from a deal or a show_owner contact email, then showEditGrantIds
+ * keeps only shows this auth user may edit. A bare deal profile id
+ * does not attach. A podscan id is never the lookup key.
  */
 async function verifiedCatalogShowIds(profile: ShowProfile, email: string): Promise<string[]> {
-  if (!profile.id) return [];
-  const identities = await catalogIdentitiesForProfile(profile.id, email);
-  if (identities.length === 0) return [];
-  const ties = await getVerifiedProfileTies(identities);
-  const allowed = new Set(
-    ties.filter((tie) => tie.profileId === profile.id).map((tie) => tie.showId)
-  );
-  return identities
+  if (!profile.id || !profile.user_id) return [];
+  const identities = await catalogIdentitiesForProfile(profile.id, email, profile.user_id);
+  const ids = identities
     .map((identity) => identity.showId)
-    .filter((id): id is string => !!id && allowed.has(id));
+    .filter((id): id is string => !!id);
+  if (ids.length === 0) return [];
+  const allowed = await showEditGrantIds(profile.user_id, ids);
+  return ids.filter((id) => allowed.has(id));
 }
 
 async function catalogIdentitiesForProfile(
   profileId: string,
-  email: string
+  email: string,
+  userId: string
 ): Promise<ShowGeoIdentity[]> {
   const byId = new Map<string, ShowGeoIdentity>();
   const add = (row: {
@@ -250,8 +278,44 @@ async function catalogIdentitiesForProfile(
         }
       }
     }
+
+    if (userId) {
+      const { data: proofs, error: proofError } = await supabaseAdmin
+        .from("show_ownership_proofs")
+        .select("show_id")
+        .eq("user_id", userId)
+        .eq("status", "verified");
+      if (proofError) {
+        console.error("[resolveOwnerShowId] proof lookup", proofError.code ?? "unknown");
+      } else {
+        const proofIds = [
+          ...new Set(
+            ((proofs ?? []) as { show_id?: string | null }[])
+              .map((row) => row.show_id)
+              .filter((id): id is string => !!id && !byId.has(id))
+          ),
+        ];
+        if (proofIds.length > 0) {
+          const { data: proved, error: provedError } = await supabaseAdmin
+            .from("shows")
+            .select("id, contact_email, data_sources")
+            .in("id", proofIds);
+          if (provedError) {
+            console.error("[resolveOwnerShowId] proof show lookup", provedError.code ?? "unknown");
+          } else {
+            for (const row of (proved ?? []) as Array<{
+              id: string;
+              contact_email?: string | null;
+              data_sources?: string[] | null;
+            }>) {
+              add(row);
+            }
+          }
+        }
+      }
+    }
   } catch (err) {
-    console.error("[resolveOwnerShowId] catalog identities", err);
+    console.error("[resolveOwnerShowId] catalog identities", err instanceof Error ? err.name : "unknown");
   }
 
   return [...byId.values()];
@@ -276,7 +340,8 @@ async function resolveOwnerShowId(
   email: string,
   profile: ShowProfile
 ): Promise<string | null> {
-  // Catalog attachment goes through a deal or a show_owner email.
+  // Candidates come from a deal or a show_owner email. showEditGrantIds
+  // keeps a catalog show only when this user may edit it.
   // show_profiles.podscan_id is self-reported and is not a tie.
   const verifiedShowIds = await verifiedCatalogShowIds(profile, email);
   let catalogShowId: string | null = null;
@@ -313,7 +378,10 @@ async function resolveOwnerShowId(
     catalogOwnedByOther,
     existingOwnerShowId,
   });
-  if (choice.showId) return choice.showId;
+  if (choice.showId) {
+    await syncShowClaim(choice.showId);
+    return choice.showId;
+  }
 
   const created = await createShow({
     name: profile.show_name?.trim() || "Show",
@@ -333,6 +401,7 @@ async function resolveOwnerShowId(
     is_verified: false,
     is_discoverable: false,
   });
+  if (created?.id) await syncShowClaim(created.id);
   return created?.id ?? null;
 }
 
@@ -353,13 +422,11 @@ export async function fetchSurfaceAttachment(
   try {
     const { data, error } = await supabaseAdmin
       .from("show_surfaces")
-      .select(
-        "id, show_id, type, audience_size, format, min_buy, creative_constraints, lead_time_days, posting_owner, price, notes, published"
-      )
+      .select(ATTACHMENT_COLUMNS)
       .in("id", ids);
     if (error || !data) return { ok: false };
 
-    const surfaces = (data as SurfaceRow[]).map(toSellable);
+    const surfaces = (data as SurfaceRow[]).map(toAttachment);
     const showIds = [...new Set([dealShowId, ...surfaces.map((surface) => surface.show_id)])];
     const { data: showRows, error: showError } = await supabaseAdmin
       .from("shows")
@@ -391,40 +458,104 @@ export async function replaceOwnerSurfaces(
   const showId = await resolveOwnerShowId(userId, email, profile);
   if (!showId) return null;
 
-  const { error: deleteError } = await supabaseAdmin
+  const { data: existing, error: existingError } = await supabaseAdmin
     .from("show_surfaces")
-    .delete()
+    .select("id")
     .eq("owner_user_id", userId);
-  if (deleteError) {
-    console.error("[replaceOwnerSurfaces] delete", deleteError.message);
+  if (existingError) {
+    console.error("[replaceOwnerSurfaces] read", existingError.code ?? "unknown");
     return null;
   }
-  if (drafts.length === 0) return [];
+  const owned = new Set(
+    ((existing ?? []) as { id?: string }[])
+      .map((row) => row.id)
+      .filter((id): id is string => typeof id === "string" && id.length > 0)
+  );
+
+  if (drafts.length === 0) {
+    if (owned.size > 0) {
+      const { error: clearError } = await supabaseAdmin
+        .from("show_surfaces")
+        .delete()
+        .eq("owner_user_id", userId);
+      if (clearError) {
+        console.error("[replaceOwnerSurfaces] delete", clearError.code ?? "unknown");
+        return null;
+      }
+    }
+    return [];
+  }
+
+  const updates = new Map<string, ShowSurfaceDraft>();
+  const inserts: ShowSurfaceDraft[] = [];
+  for (const draft of drafts) {
+    if (draft.id && owned.has(draft.id)) updates.set(draft.id, draft);
+    else inserts.push(draft);
+  }
+
+  for (const [id, draft] of updates) {
+    const { error } = await supabaseAdmin
+      .from("show_surfaces")
+      .update(surfaceWrite(showId, userId, draft))
+      .eq("id", id)
+      .eq("owner_user_id", userId);
+    if (error) {
+      console.error("[replaceOwnerSurfaces] update", error.code ?? "unknown");
+      return null;
+    }
+  }
+
+  if (inserts.length > 0) {
+    const { error } = await supabaseAdmin
+      .from("show_surfaces")
+      .insert(inserts.map((draft) => surfaceWrite(showId, userId, draft)))
+      .select(SURFACE_COLUMNS);
+    if (error) {
+      console.error("[replaceOwnerSurfaces] insert", error.code ?? "unknown");
+      return null;
+    }
+  }
+
+  const remove = [...owned].filter((id) => !updates.has(id));
+  if (remove.length > 0) {
+    const { error } = await supabaseAdmin
+      .from("show_surfaces")
+      .delete()
+      .eq("owner_user_id", userId)
+      .in("id", remove);
+    if (error) {
+      console.error("[replaceOwnerSurfaces] delete", error.code ?? "unknown");
+      return null;
+    }
+  }
 
   const { data, error } = await supabaseAdmin
     .from("show_surfaces")
-    .insert(
-      drafts.map((draft) => ({
-        show_id: showId,
-        owner_user_id: userId,
-        type: draft.type,
-        audience_size: draft.audience_size,
-        format: draft.format,
-        min_buy: draft.min_buy,
-        creative_constraints: draft.creative_constraints,
-        lead_time_days: draft.lead_time_days,
-        posting_owner: draft.posting_owner,
-        price: draft.price,
-        notes: draft.notes,
-        published: draft.published,
-      }))
-    )
-    .select(
-      "id, show_id, type, audience_size, format, min_buy, creative_constraints, lead_time_days, posting_owner, price, notes, published"
-    );
+    .select(SURFACE_COLUMNS)
+    .eq("owner_user_id", userId)
+    .order("created_at", { ascending: true });
   if (error || !data) {
-    console.error("[replaceOwnerSurfaces] insert", error?.message);
+    console.error("[replaceOwnerSurfaces] read", error?.code ?? "unknown");
     return null;
   }
   return (data as SurfaceRow[]).map(toSellable);
+}
+
+function surfaceWrite(showId: string, userId: string, draft: ShowSurfaceDraft) {
+  return {
+    show_id: showId,
+    owner_user_id: userId,
+    type: draft.type,
+    audience_size: draft.audience_size,
+    format: draft.format,
+    min_buy: draft.min_buy,
+    creative_constraints: draft.creative_constraints,
+    lead_time_days: draft.lead_time_days,
+    posting_owner: draft.posting_owner,
+    price: draft.price,
+    notes: draft.notes,
+    published: draft.published,
+    handle: draft.handle ?? null,
+    profile_url: draft.profile_url ?? null,
+  };
 }

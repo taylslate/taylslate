@@ -7,8 +7,11 @@ import {
   createDeal,
   createIO,
   getNextIONumber,
+  getShowById,
   getShowBySlug,
 } from "@/lib/data/queries";
+import { pitchableShowIds } from "@/lib/relay/recipient";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 import type {
   MediaPlanLineItem,
   ScoredShowRecord,
@@ -17,6 +20,7 @@ import type {
   PlanSpacing,
 } from "@/lib/data/types";
 import { adjustedCpm, spotPrice } from "@/lib/utils/pricing";
+import { positiveCount, resolveAudienceSize } from "@/lib/podscan/live";
 import { addDaysDateOnly } from "@/lib/format/date-only";
 import { resolveDealFlight } from "@/lib/deals/campaign-flight";
 import { fetchSurfaceAttachment } from "@/lib/data/show-surfaces";
@@ -33,6 +37,9 @@ const SPACING_DAYS: Record<PlanSpacing, number> = {
   monthly: 30,
 };
 
+const SHOW_UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 function slugifyName(name: string): string {
   return name
     .toLowerCase()
@@ -41,9 +48,23 @@ function slugifyName(name: string): string {
 }
 
 /** Persist a discovered show into the shows table (or fetch existing by slug). */
-async function persistScoredShow(record: ScoredShowRecord): Promise<Show | null> {
+async function persistScoredShow(
+  record: ScoredShowRecord,
+  userId: string
+): Promise<Show | null> {
+  if (SHOW_UUID.test(record.podcastId)) {
+    const byId = await getShowById(record.podcastId);
+    if (byId) {
+      const allowed = await pitchableShowIds(userId, [byId.id]);
+      if (allowed.has(byId.id)) return byId;
+    }
+  }
+
   const existing = await getShowBySlug(slugifyName(record.name));
-  if (existing) return existing;
+  if (existing) {
+    const allowed = await pitchableShowIds(userId, [existing.id]);
+    if (allowed.has(existing.id)) return existing;
+  }
 
   return createShow({
     name: record.name,
@@ -61,13 +82,32 @@ async function persistScoredShow(record: ScoredShowRecord): Promise<Show | null>
     rss_url: record.rssUrl ?? undefined,
     contact: {
       name: record.publisherName ?? "",
-      email: record.contactEmail ?? "",
+      email: "",
       method: "email",
     },
     data_sources: ["discovery"],
     is_claimed: false,
     is_verified: false,
+    is_discoverable: false,
   });
+}
+
+async function publisherContactEmail(showId: string): Promise<string> {
+  try {
+    const { data, error } = await supabaseAdmin
+      .from("shows")
+      .select("contact_email")
+      .eq("id", showId)
+      .maybeSingle();
+    if (error) {
+      console.warn("[plan/generate-ios] contact", error.code ?? "unknown");
+      return "";
+    }
+    return typeof data?.contact_email === "string" ? data.contact_email : "";
+  } catch {
+    console.warn("[plan/generate-ios] contact", "unknown");
+    return "";
+  }
 }
 
 interface LineItemContext {
@@ -148,10 +188,10 @@ export async function POST(request: NextRequest) {
   for (const { scoredShow, lineItem } of items) {
     let show: Show | null = null;
     try {
-      show = await persistScoredShow(scoredShow);
+      show = await persistScoredShow(scoredShow, profile.id);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Unknown error";
-      errors.push(`"${scoredShow.name}": ${msg}`);
+      errors.push(`Could not create the IO for "${scoredShow.name}"`);
       console.error(`[plan/generate-ios] Failed on "${scoredShow.name}":`, msg);
       continue;
     }
@@ -186,9 +226,12 @@ export async function POST(request: NextRequest) {
       const numEpisodes = Math.max(1, Math.round(lineItem.num_episodes));
       const baseCpm = scoredShow.estimatedCpm;
       const adjCpm = adjustedCpm(baseCpm, placement);
-      const netPerEpisode = Math.round(
-        spotPrice(scoredShow.audienceSize, baseCpm, placement)
-      );
+      // scored_shows stores 0 for a Podscan audience. Price from the show
+      // row: claimed, then a non-Podscan measurement, then a live lookup.
+      const resolvedAudience = await resolveAudienceSize(show);
+      const audience =
+        resolvedAudience ?? positiveCount(scoredShow.audienceSize) ?? 0;
+      const netPerEpisode = Math.round(spotPrice(audience, baseCpm, placement));
 
       const flight = resolveDealFlight({
         brief: campaign.brief,
@@ -201,7 +244,7 @@ export async function POST(request: NextRequest) {
         episodeLines.push({
           format: "podcast" as const,
           post_date: addDaysDateOnly(flight.flight_start, i * spacingDays),
-          guaranteed_downloads: scoredShow.audienceSize,
+          guaranteed_downloads: audience,
           show_name: show.name,
           placement,
           is_scripted: false,
@@ -248,7 +291,7 @@ export async function POST(request: NextRequest) {
         price_type: "cpm",
         cpm_rate: Math.round(adjCpm * 100) / 100,
         gross_cpm: Math.round(adjCpm * 100) / 100,
-        guaranteed_downloads: scoredShow.audienceSize,
+        guaranteed_downloads: audience,
         net_per_episode: netPerEpisode,
         gross_per_episode: netPerEpisode,
         total_net: totalNet,
@@ -280,8 +323,8 @@ export async function POST(request: NextRequest) {
           advertiser_contact_email: profile.email ?? "",
           publisher_name: show.name,
           publisher_contact_name: show.contact?.name ?? "",
-          publisher_contact_email: show.contact?.email ?? "",
-          total_downloads: scoredShow.audienceSize * numEpisodes,
+          publisher_contact_email: await publisherContactEmail(show.id),
+          total_downloads: audience * numEpisodes,
           total_gross: totalGross,
           total_net: totalNet,
           payment_terms: "Net 30 EOM",
@@ -305,7 +348,7 @@ export async function POST(request: NextRequest) {
       created.push({ deal_id: deal.id, io_id: io.id, show_name: show.name });
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Unknown error";
-      errors.push(`"${scoredShow.name}": ${msg}`);
+      errors.push(`Could not create the IO for "${scoredShow.name}"`);
       console.error(`[plan/generate-ios] Failed on "${scoredShow.name}":`, msg);
     }
   }

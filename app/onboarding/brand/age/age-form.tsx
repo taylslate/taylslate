@@ -95,7 +95,7 @@ function SliderRow({
         max={AGE_MAX}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="w-full accent-[var(--ts-ink-on-paper)]"
+        className="w-full accent-[var(--ts-gold)]"
       />
     </div>
   );

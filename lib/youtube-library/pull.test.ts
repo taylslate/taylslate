@@ -1,12 +1,16 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setAuthorizedChannelOverride } from "@/lib/youtube/authorized";
 import { YouTubeClient, type YouTubeChannelDetails } from "@/lib/enrichment/youtube";
 import { createMemoryYoutubeStore, draftToRecord } from "./store";
 import { categoryQueueValues } from "./categories";
 import {
+  CHANNELS_LIST_UNITS,
   createLibraryYoutubeApi,
   mapLimit,
   runPullQueue,
+  runYoutubeLibraryPull,
   scrubYoutubeError,
+  SEARCH_UNITS,
   seedQueueItems,
   uploadsBatchWorstCaseUnits,
   YOUTUBE_LIBRARY_PULL_BUDGET,
@@ -31,7 +35,12 @@ function details(channelId: string, overrides: Partial<YouTubeChannelDetails> = 
   };
 }
 
+beforeEach(() => {
+  setAuthorizedChannelOverride("all");
+});
+
 afterEach(() => {
+  setAuthorizedChannelOverride(null);
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
@@ -116,6 +125,36 @@ describe("pull budget", () => {
     expect(store.channels.get("brand-1")?.brand_flag).toBe("official website");
     expect(store.channels.get("brand-1")?.passed_market_filter).toBe(true);
     expect(store.channels.get("in-1")?.passed_market_filter).toBe(false);
+  });
+
+  it("stores madeForKids and fails the market filter for a kids channel", async () => {
+    const store = createMemoryYoutubeStore();
+    await store.enqueue([{ kind: "category_query", value: "kids" }]);
+    const api = {
+      search: async () => ["kids-true", "kids-false", "kids-null"],
+      list: async (ids: string[]) => ({
+        found: [
+          details("kids-true", { madeForKids: true, topicCategories: ["Entertainment"] }),
+          details("kids-false", { madeForKids: false, topicCategories: ["Children's music"] }),
+          details("kids-null", {
+            madeForKids: null,
+            topicCategories: ["https://en.wikipedia.org/wiki/Nursery_rhyme"],
+          }),
+        ].filter((row) => ids.includes(row.channelId)),
+        missing: [],
+      }),
+      seedLookupCost: () => 0,
+      lookupSeed: async () => ({ channelId: null, notFound: true }),
+    };
+    const report = await runPullQueue({ store, api, budget: 8000, seed: false, log: () => {} });
+    expect(CHANNELS_LIST_UNITS).toBe(1);
+    expect(report.units).toBe(SEARCH_UNITS + CHANNELS_LIST_UNITS);
+    expect(store.channels.get("kids-true")?.made_for_kids).toBe(true);
+    expect(store.channels.get("kids-true")?.passed_market_filter).toBe(false);
+    expect(store.channels.get("kids-false")?.made_for_kids).toBe(false);
+    expect(store.channels.get("kids-false")?.passed_market_filter).toBe(true);
+    expect(store.channels.get("kids-null")?.made_for_kids).toBeNull();
+    expect(store.channels.get("kids-null")?.passed_market_filter).toBe(false);
   });
 });
 
@@ -353,6 +392,7 @@ describe("time budget", () => {
         brandFlag: null,
         source: "seed",
         sourceQuery: "https://www.youtube.com/channel/fresh",
+        authorized: true,
         averageViews: 15000,
         viewsMethod: "recent",
         now: new Date(start - 23 * 60 * 60 * 1000).toISOString(),
@@ -367,6 +407,7 @@ describe("time budget", () => {
         brandFlag: null,
         source: "seed",
         sourceQuery: "old",
+        authorized: true,
         averageViews: 9000,
         viewsMethod: "recent",
         now: new Date(start - 25 * 60 * 60 * 1000).toISOString(),
@@ -830,5 +871,53 @@ describe("seed resolution", () => {
     expect(await store.enqueue(items)).toBe(categoryQueueValues().length + 1);
     expect(await store.enqueue(items)).toBe(0);
     expect(store.queue.filter((row) => row.kind === "seed_channel")).toHaveLength(1);
+  });
+});
+
+describe("unconnected pull", () => {
+  it("does not compute or store an average for a channel without OAuth", async () => {
+    setAuthorizedChannelOverride(null);
+    const store = createMemoryYoutubeStore();
+    await store.enqueue([{ kind: "category_query", value: "one" }]);
+    const recentUploadsBatch = vi.fn(async () => ({
+      results: [{ kind: "uploads" as const, averageViews: 12000 }],
+      playlistCalls: 1,
+      videoListCalls: 1,
+    }));
+    const report = await runPullQueue({
+      store,
+      api: {
+        search: async () => ["UCaaaaaaaaaaaaaaaaaaaaaa"],
+        list: async (ids: string[]) => ({
+          found: ids.map((id) => details(id)),
+          missing: [],
+        }),
+        seedLookupCost: () => 0,
+        lookupSeed: async () => ({ channelId: null, notFound: true }),
+        recentUploadsBatch,
+      },
+      budget: 8000,
+      seed: false,
+      log: () => {},
+    });
+    expect(report.upserted).toBe(1);
+    expect(recentUploadsBatch).not.toHaveBeenCalled();
+    const row = store.channels.get("UCaaaaaaaaaaaaaaaaaaaaaa");
+    expect(row?.subscriber_count).toBeNull();
+    expect(row?.video_count).toBeNull();
+    expect(row?.total_view_count).toBeNull();
+    expect(row?.avg_recent_views).toBeNull();
+    expect(row?.avg_views_method).toBeNull();
+    expect(row?.niche_tags).toEqual([]);
+    expect(row?.topic_categories).toEqual([]);
+    expect(row?.keywords).toEqual([]);
+    expect(row?.channel_id).toBe("UCaaaaaaaaaaaaaaaaaaaaaa");
+  });
+
+  it("leaves the daily bulk pull off unless YOUTUBE_BULK_DISCOVERY is set", async () => {
+    const report = await runYoutubeLibraryPull({ log: () => {} });
+    expect(report.skipped).toBe(true);
+    expect(report.reason).toBe("bulk_disabled");
+    expect(report.upserted).toBe(0);
   });
 });

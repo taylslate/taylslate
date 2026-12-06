@@ -96,6 +96,13 @@ export interface Show {
 
   // Audience
   audience_size: number; // avg downloads/ep (podcast) or avg views (youtube)
+  /**
+   * Optional per-episode audience range. Display only. Pricing still uses
+   * audience_size. Left off until a stored range is on the row. Not filled
+   * by an estimate or a scrape.
+   */
+  audience_low?: number | null;
+  audience_high?: number | null;
   demographics: ShowDemographics;
   audience_interests: string[];
   /**
@@ -133,8 +140,22 @@ export interface Show {
   rss_url?: string;
 
   // Verification
+  /**
+   * Deprecated. Do not branch on this flag. Ownership is ownership_status.
+   */
   is_claimed: boolean;
+  /**
+   * Deprecated. Nothing sets this flag. Ranking reads ownership_status
+   * through ownershipTier. Do not branch on this column.
+   */
   is_verified: boolean;
+  /**
+   * unclaimed, claimed, or verified. transformShow leaves this off so a
+   * brand page does not receive the label. Scoring and the owner or admin
+   * show API copy it from the raw row. Claimed is computed in memory until
+   * migration 100 can store it. See lib/ownership/tier.ts.
+   */
+  ownership_status?: "unclaimed" | "claimed" | "verified";
   /**
    * Discovery visibility (migration 031). FALSE excludes the show from all
    * shared brand-facing discovery/catalog reads (getAllShows / getShowsFiltered).
@@ -585,8 +606,14 @@ export interface ScoredShowRecord {
   language: string | null;
   episodeCount: number;
   lastPostedAt: string | null;
-  contactEmail: string | null;
+  contactEmail?: string | null;
   audienceSize: number;
+  /**
+   * Optional per-episode audience range for display. Pricing and totals
+   * keep using audienceSize. Omitted when the show has no stored range.
+   */
+  audienceLow?: number | null;
+  audienceHigh?: number | null;
   prsScore: number | null;
   compositeScore: number;
   dimensionScores: {
@@ -780,6 +807,8 @@ export type DomainEventType =
   // Aircheck review — human confirm (charge succeeded) or reject (no charge).
   | "aircheck.confirmed"
   | "aircheck.rejected"
+  | "aircheck.confirm_blocked"
+  | "aircheck.charge_failed"
   // Automated aircheck. Transcript stored, then a match is ready for a person.
   // Neither event charges or marks the line delivered.
   | "aircheck.transcribed"
@@ -796,6 +825,8 @@ export type DomainEventType =
   | "payment_method.attached"
   | "payout.transferred"
   | "payout.early_requested"
+  | "payout.held"
+  | "payout.released"
   // Wave 14 Phase 2A — brief intake + interpretation loop
   | "brief.url_derived"
   | "brief.url_derivation_failed"
@@ -878,7 +909,10 @@ export type DomainEventType =
   | "api_action.execution_failed"
   // Command agent turn finished, or the daily token cap stopped a turn.
   | "command_agent.turn"
-  | "command_agent.cap_hit";
+  | "command_agent.cap_hit"
+  // Creator YouTube channel saved, or Google revoke failed and the tokens were still deleted.
+  | "youtube.channel_connected"
+  | "youtube.google_revoke_failed";
 
 export type DomainEntityType =
   | "deal"
@@ -1004,6 +1038,8 @@ export interface IOLineItem {
    * Null on a normal episode line. Does not change the platform fee.
    */
   show_surface_id?: string | null;
+  delivery_proof_url?: string | null;
+  delivery_proof_submitted_at?: string | null;
 
   // Post-delivery tracking
   actual_post_date?: string;

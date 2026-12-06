@@ -21,9 +21,11 @@ import {
   PodscanError,
 } from "@/lib/enrichment/podscan";
 import { isVerifiedPodcastMatch } from "@/lib/enrichment/podscan-match";
+import { matchOpenCatalogShow } from "@/lib/catalog/read";
 import { getYouTubeClientSafe } from "@/lib/enrichment/youtube";
 import { getRephonicClientSafe } from "@/lib/enrichment/rephonic";
 import { canEditShow } from "@/lib/shows/can-edit-show";
+import { SHOW_READ_COLUMNS } from "@/lib/shows/read-columns";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -45,13 +47,14 @@ export async function POST(request: NextRequest, context: RouteContext) {
     // ---- Load existing show ----
     const { data: show, error: showError } = await supabase
       .from("shows")
-      .select("*")
+      .select(SHOW_READ_COLUMNS)
       .eq("id", id)
       .single();
 
     if (showError || !show) {
       return NextResponse.json({ error: "Show not found" }, { status: 404 });
     }
+    const row = show as unknown as Record<string, unknown>;
 
     if (!(await canEditShow(user.id, id))) {
       return NextResponse.json(
@@ -61,17 +64,18 @@ export async function POST(request: NextRequest, context: RouteContext) {
     }
 
     // ---- Route by platform ----
-    if (show.platform === "youtube") {
-      return enrichYouTube(show, id);
+    if (row.platform === "youtube") {
+      return await enrichYouTube(row, id);
     } else {
-      return enrichPodcast(show, id);
+      return await enrichPodcast(row, id);
     }
   } catch (err) {
     console.error("[enrich] Unexpected error:", err);
     if (err instanceof PodscanError) {
+      const status = err.status ?? 502;
       return NextResponse.json(
-        { error: `Podscan API error: ${err.message}` },
-        { status: err.status >= 500 ? 502 : err.status }
+        { error: "Could not enrich this show from Podscan." },
+        { status: status >= 500 ? 502 : status }
       );
     }
     return NextResponse.json(
@@ -90,50 +94,24 @@ async function enrichPodcast(
   // Try Podscan first
   const podscan = getPodscanClientSafe();
   if (podscan) {
-    const { podcast, sponsors, hosts } = await getPodcastDetails(
+    const { podcast, sponsors } = await getPodcastDetails(
       podscan,
       show.name as string
     );
 
     if (podcast) {
+      // RSS URL is the show's feed, not a Podscan metric. Nothing else from
+      // this payload is stored. Audience, demographics, sponsors, art, and
+      // description stay on the live lookup.
       const enrichmentData: Record<string, unknown> = {};
-
-      const audienceSize = typeof podcast.reach === "object" ? podcast.reach?.audience_size : podcast.reach;
-      if (audienceSize && audienceSize > 0) {
-        enrichmentData.audience_size = audienceSize;
-      }
-      if (podcast.podcast_categories?.length) {
-        enrichmentData.categories = podcast.podcast_categories;
-      }
-      if (podcast.podcast_description) {
-        enrichmentData.description = podcast.podcast_description;
-      }
-      if (podcast.podcast_image_url) {
-        enrichmentData.image_url = podcast.podcast_image_url;
-      }
-      if (podcast.rss_url) {
+      if (podcast.rss_url && !show.rss_url) {
         enrichmentData.rss_url = podcast.rss_url;
       }
-      if (sponsors.length > 0) {
-        enrichmentData.current_sponsors = sponsors.map((s) => s.name);
-      }
-      if (hosts[0]?.name) {
-        enrichmentData.contact_name = hosts[0].name;
-      }
-      if (podcast.publisher_name) {
-        // Set network only if publisher isn't a host name
-        const hostNames = hosts.map((h) => h.name.toLowerCase());
-        const pubLower = podcast.publisher_name.toLowerCase();
-        const isNetwork = !hostNames.some(
-          (h) => pubLower.includes(h) || h.includes(pubLower)
-        );
-        if (isNetwork) {
-          enrichmentData.network = podcast.publisher_name;
-        }
-      }
-      enrichmentData.data_sources = ["podscan"];
 
-      const enrichedShow = await updateShowEnrichment(showId, enrichmentData);
+      const enrichedShow =
+        Object.keys(enrichmentData).length > 0
+          ? await updateShowEnrichment(showId, enrichmentData)
+          : null;
 
       // Persist podscan_id only on a VERIFIED match (rss/name equality) —
       // getPodcastDetails matches by name search with a first-result
@@ -167,6 +145,9 @@ async function enrichPodcast(
     }
   }
 
+  const fromCatalog = await enrichFromOpenCatalog(show, showId);
+  if (fromCatalog) return fromCatalog;
+
   // Fallback: try Rephonic
   const rephonic = getRephonicClientSafe();
   if (rephonic) {
@@ -192,6 +173,33 @@ async function enrichPodcast(
     },
     { status: 404 }
   );
+}
+
+async function enrichFromOpenCatalog(
+  show: Record<string, unknown>,
+  showId: string
+): Promise<NextResponse | null> {
+  const row = await matchOpenCatalogShow({
+    appleId: typeof show.apple_id === "string" ? show.apple_id : null,
+    title: typeof show.name === "string" ? show.name : null,
+  });
+  if (!row) return null;
+  const enrichmentData: Record<string, unknown> = {};
+  if (row.feed_url && !show.rss_url) enrichmentData.rss_url = row.feed_url;
+  if (row.apple_id && !show.apple_id) enrichmentData.apple_id = row.apple_id;
+  const enrichedShow =
+    Object.keys(enrichmentData).length > 0
+      ? await updateShowEnrichment(showId, {
+          ...enrichmentData,
+          data_sources: ["open_catalog"],
+        })
+      : null;
+  return NextResponse.json({
+    message: "Show enriched successfully via open catalog",
+    show_id: showId,
+    source: "open_catalog",
+    show: enrichedShow,
+  });
 }
 
 // ---- YouTube Enrichment ----

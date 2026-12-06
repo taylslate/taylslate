@@ -34,7 +34,7 @@ export default function AudienceForm({
           step={100}
           autoFocus
           placeholder="e.g. 12000"
-          className="w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] py-3 pr-32 pl-4 text-base text-[var(--ts-ink-on-paper)] focus:outline-none"
+          className="w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] py-3 pr-32 pl-4 text-base text-[var(--ts-ink-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none"
         />
         <span className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 text-xs whitespace-nowrap text-[var(--ts-ink-muted-on-paper)]">
           downloads / ep

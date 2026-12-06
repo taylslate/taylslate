@@ -8,7 +8,16 @@ import {
   getUserProfile,
 } from "@/lib/data/queries";
 import { isShowsAdmin } from "@/lib/shows/can-edit-show";
-import { fullShowIdsForCaller, projectShows } from "@/lib/shows/public-fields";
+import {
+  attachOwnershipStatus,
+  fullShowIdsForCaller,
+  hasOwnershipStatus,
+  ownershipVisibleIds,
+  projectShowsForViewer,
+  stripOwnershipStatus,
+} from "@/lib/shows/public-fields";
+import { attachVisibleShowContacts, contactVisibleShowIds } from "@/lib/relay/contact-visibility";
+import { verifiedShowIds } from "@/lib/shows/verified-flag";
 
 export async function GET(request: NextRequest) {
   try {
@@ -44,34 +53,52 @@ export async function GET(request: NextRequest) {
     const profile = await getUserProfile(user.id);
 
     if (profile?.role === "agent") {
-      const shows = await getShowsFiltered({
-        search,
-        platform,
-        category,
-        min_audience: minAudience,
-        max_audience: maxAudience,
-        agent_id: user.id,
-        limit,
-      });
-      return NextResponse.json(shows);
+      const loaded = await attachOwnershipStatus(
+        await getShowsFiltered({
+          search,
+          platform,
+          category,
+          min_audience: minAudience,
+          max_audience: maxAudience,
+          agent_id: user.id,
+          limit,
+        })
+      );
+      const contactIds = await contactVisibleShowIds(
+        user.id,
+        loaded.map((show) => show.id)
+      );
+      const shows = await attachVisibleShowContacts(loaded, contactIds);
+      if (!shows.some((show) => hasOwnershipStatus(show))) return NextResponse.json(shows);
+      if (await isShowsAdmin(user.id)) return NextResponse.json(shows);
+      return NextResponse.json(stripOwnershipStatus(shows, new Set()));
     }
 
     // Public fields unless the caller owns the show, has a verified
     // profile tie, or already has a deal on it. Agents returned their
     // own roster above, in full. Signed-out callers are rejected above.
     // A requested limit is still forwarded and still caps at 100.
-    const shows = hasFilters
-      ? await getShowsFiltered({
-          search,
-          platform,
-          category,
-          min_audience: minAudience,
-          max_audience: maxAudience,
-          limit,
-        })
-      : await getAllShows();
-    const fullIds = await fullShowIdsForCaller(user.id, shows);
-    return NextResponse.json(projectShows(shows, fullIds));
+    const loaded = await attachOwnershipStatus(
+      hasFilters
+        ? await getShowsFiltered({
+            search,
+            platform,
+            category,
+            min_audience: minAudience,
+            max_audience: maxAudience,
+            limit,
+          })
+        : await getAllShows()
+    );
+    const fullIds = await fullShowIdsForCaller(user.id, loaded);
+    const contactIds = await contactVisibleShowIds(user.id, [...fullIds]);
+    const shows = await attachVisibleShowContacts(loaded, contactIds);
+    const projected = projectShowsForViewer(shows, fullIds, contactIds);
+    if (!projected.some((show) => hasOwnershipStatus(show))) {
+      return NextResponse.json(await withVerified(projected));
+    }
+    const keep = await ownershipVisibleIds(user.id, shows, await isShowsAdmin(user.id));
+    return NextResponse.json(await withVerified(stripOwnershipStatus(projected, keep)));
   } catch (error) {
     console.error("Error fetching shows:", error);
     return NextResponse.json(
@@ -79,6 +106,14 @@ export async function GET(request: NextRequest) {
       { status: 500 }
     );
   }
+}
+
+// Brand search reads this boolean. It does not copy ownership_status.
+async function withVerified<T extends { id: string }>(
+  shows: T[]
+): Promise<Array<T & { verified: boolean }>> {
+  const verified = await verifiedShowIds(shows.map((show) => show.id));
+  return shows.map((show) => ({ ...show, verified: verified.has(show.id) }));
 }
 
 export async function POST(request: NextRequest) {
@@ -167,11 +202,11 @@ export async function POST(request: NextRequest) {
         await claimShow(show.id, body.commission_rate);
       } catch (claimError) {
         const message =
-          claimError instanceof Error ? claimError.message : "Roster link failed.";
-        console.error("Roster link failed after creating show:", claimError);
+          claimError instanceof Error ? claimError.message : "Unknown error";
+        console.error("Roster link failed after creating show:", message);
         return NextResponse.json(
           {
-            error: `Show created, but the roster link failed: ${message}`,
+            error: "Show created, but the roster link failed.",
             show,
           },
           { status: 500 }

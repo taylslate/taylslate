@@ -53,6 +53,29 @@ describe("GET /api/show-surfaces", () => {
     expect(await res.json()).toEqual({ surfaces: [{ id: "s1", type: "newsletter" }] });
     expect(listOwnerSurfaces).toHaveBeenCalledWith("user-1");
   });
+
+  it("returns the owner's handle and profile link", async () => {
+    listOwnerSurfaces.mockResolvedValue([
+      {
+        id: "s1",
+        type: "instagram",
+        handle: "dailybrief",
+        profile_url: "https://instagram.com/dailybrief",
+      },
+    ]);
+    const res = await GET();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      surfaces: [
+        {
+          id: "s1",
+          type: "instagram",
+          handle: "dailybrief",
+          profile_url: "https://instagram.com/dailybrief",
+        },
+      ],
+    });
+  });
 });
 
 describe("PUT /api/show-surfaces", () => {
@@ -71,11 +94,25 @@ describe("PUT /api/show-surfaces", () => {
   });
 
   it("saves a sanitized list and drops an unknown type", async () => {
-    replaceOwnerSurfaces.mockResolvedValue([{ id: "saved", type: "newsletter" }]);
+    replaceOwnerSurfaces.mockResolvedValue([
+      {
+        id: "saved",
+        type: "newsletter",
+        handle: "dailybrief",
+        profile_url: "https://instagram.com/dailybrief",
+      },
+    ]);
     const res = await PUT(
       put({
         surfaces: [
-          { type: "newsletter", price: 400, posting_owner: "creator", published: true },
+          {
+            type: "newsletter",
+            price: 400,
+            posting_owner: "creator",
+            published: true,
+            handle: "@dailybrief",
+            profile_url: "https://instagram.com/dailybrief",
+          },
           { type: "billboard", price: 9999 },
         ],
       }) as never
@@ -83,9 +120,24 @@ describe("PUT /api/show-surfaces", () => {
     expect(res.status).toBe(200);
     const drafts = replaceOwnerSurfaces.mock.calls[0][3];
     expect(drafts).toEqual([
-      expect.objectContaining({ type: "newsletter", price: 400, published: true }),
+      expect.objectContaining({
+        type: "newsletter",
+        price: 400,
+        published: true,
+        handle: "dailybrief",
+        profile_url: "https://instagram.com/dailybrief",
+      }),
     ]);
-    expect(await res.json()).toEqual({ surfaces: [{ id: "saved", type: "newsletter" }] });
+    expect(await res.json()).toEqual({
+      surfaces: [
+        {
+          id: "saved",
+          type: "newsletter",
+          handle: "dailybrief",
+          profile_url: "https://instagram.com/dailybrief",
+        },
+      ],
+    });
   });
 
   it("returns 500 when the write fails", async () => {

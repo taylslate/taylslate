@@ -11,7 +11,18 @@
 // null instead of its default.
 // ============================================================
 
+import { audienceRangeColumns } from "@/lib/catalog/format-audience-range";
 import type { Show, ShowContact } from "./types";
+
+/**
+ * Ranking state from a raw shows row. transformShow does not copy it.
+ * Callers that score, or that return a show to its owner or an admin,
+ * read the column themselves.
+ */
+export function ownershipStatusFromRow(value: unknown): Show["ownership_status"] {
+  if (value === "unclaimed" || value === "claimed" || value === "verified") return value;
+  return undefined;
+}
 
 /** Transform flat DB row into Show with nested contact object */
 export function transformShow(row: Record<string, unknown>): Show {
@@ -58,5 +69,6 @@ export function transformShow(row: Record<string, unknown>): Show {
     next_available_date: row.next_available_date as string | undefined,
     created_at: row.created_at as string,
     updated_at: row.updated_at as string,
+    ...audienceRangeColumns(row),
   };
 }

@@ -1,9 +1,9 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/data/queries";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { stripe } from "@/lib/stripe/server";
 
-export async function GET(request: NextRequest) {
+export async function GET() {
   try {
     const user = await getAuthenticatedUser();
     if (!user) {
@@ -34,10 +34,7 @@ export async function GET(request: NextRequest) {
       details_submitted: account.details_submitted,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json(
-      { error: `Failed to fetch Connect status: ${message}` },
-      { status: 500 }
-    );
+    console.error("[stripe/connect/status]", err instanceof Error ? err.message : "Unknown error");
+    return NextResponse.json({ error: "Could not load payout account status." }, { status: 500 });
   }
 }

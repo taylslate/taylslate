@@ -1,19 +1,22 @@
-// Podscan already transcribes episodes. GET /episodes/search/by/enclosure-url
-// returns the transcript and episode_audio_url when it has processed that
-// enclosure. One fetch, no SDK. The live enrichment client keeps its own
-// search methods; this call is the enclosure lookup those methods don't wrap.
+// Enclosure lookup for an episode audio URL and RSS guid.
+// podscanLiveEnabled() is the only switch. A skipped lookup returns an
+// empty hit, sets no error, and does not fetch. Transcript text is never
+// requested. Callers store whatever this function puts on `transcript`.
 
+import { podscanLiveEnabled } from "@/lib/podscan/enabled";
 import { looksLikeAudioUrl } from "./rss";
 
 const PODSCAN_ENCLOSURE_URL =
   "https://podscan.fm/api/v1/episodes/search/by/enclosure-url";
 
+const LOOKUP_FAILED = "Episode lookup failed.";
+
 export interface PodscanTranscriptHit {
   transcript: string | null;
   audioUrl: string | null;
-  /** RSS guid, when Podscan echoed one. Not the Podscan episode id. */
+  /** RSS guid, when the lookup echoed one. Not a vendor episode id. */
   episodeGuid: string | null;
-  /** Set on transport or HTTP failure. Empty episodes are not an error. */
+  /** Set on transport or HTTP failure of a live lookup. Empty episodes are not an error. */
   error: string | null;
 }
 
@@ -60,16 +63,12 @@ export async function lookupPodscanTranscript(
     episodeGuid: null,
     error: null,
   };
-  const key = process.env.PODSCAN_API_KEY?.trim();
-  if (!key) {
-    return { ...empty, error: "PODSCAN_API_KEY is not set" };
-  }
+  if (!podscanLiveEnabled()) return empty;
 
+  const key = process.env.PODSCAN_API_KEY?.trim() ?? "";
   const url = new URL(PODSCAN_ENCLOSURE_URL);
   url.searchParams.set("enclosure_url", enclosureUrl);
-  url.searchParams.set("exclude_transcript", "false");
-  url.searchParams.set("transcript_formatter", "paragraph");
-  url.searchParams.set("remove_timestamps", "true");
+  url.searchParams.set("exclude_transcript", "true");
 
   let res: Response;
   try {
@@ -79,28 +78,27 @@ export async function lookupPodscanTranscript(
         Accept: "application/json",
       },
     });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "network error";
-    return { ...empty, error: `Podscan episode lookup failed: ${message}` };
+  } catch {
+    console.error("episode lookup failed", { code: "transport" });
+    return { ...empty, error: LOOKUP_FAILED };
   }
   if (!res.ok) {
-    return { ...empty, error: `Podscan episode lookup failed: ${res.status}` };
+    await res.body?.cancel().catch(() => undefined);
+    console.error("episode lookup failed", { status: res.status });
+    return { ...empty, error: LOOKUP_FAILED };
   }
 
   let body: unknown;
   try {
     body = await res.json();
   } catch {
-    return { ...empty, error: "Podscan episode lookup returned invalid JSON" };
+    console.error("episode lookup failed", { code: "invalid_json" });
+    return { ...empty, error: LOOKUP_FAILED };
   }
   const hit = firstEpisode(body);
   if (!hit) return empty;
   return {
-    transcript: stringField(hit, [
-      "transcription",
-      "transcript",
-      "episode_transcript",
-    ]),
+    transcript: null,
     audioUrl: audioFromHit(hit),
     episodeGuid: stringField(hit, ["episode_guid"]),
     error: null,

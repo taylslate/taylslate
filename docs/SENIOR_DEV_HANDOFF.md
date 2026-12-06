@@ -1,10 +1,126 @@
 # Senior dev handoff
 
+## YOUTUBE-LIVE2 (2026-12-01)
+
+### What was built
+
+Live YouTube discovery now drops three kinds of channels that `regionCode=US` and `passesLiveSizeFloor` were letting through.
+
+`snippet.country` is read on the same `channels.list` call as statistics (still 1 unit per 50 ids). A US brief keeps `US` and a missing country whose text is English. It drops an explicit other code (`GB`, `AU`, `NZ`, `IN`, and the rest). A brief that names another market keeps that market. `United Kingdom` is `GB`. The live library floor uses the same country check and does not write the live country back onto the row.
+
+`isLikelyBrandChannel` drops the searching brand's own channel, a storefront phrase or company-voice product channel with no creator-media signal, and a title ending in Inc, LLC, Official, Store, Shop, or Co. Podcasts, reviews, and creator lines stay. The phrase list is in `lib/youtube/brand-channel.ts`.
+
+A channel whose newest known upload is older than 180 days is dropped. The date is the uploads playlist `publishedAt` when that call returned one, otherwise the newest `search.list` `publishedAt`. A missing date does not drop the channel. The date is not stored.
+
+Counts, snippet fields, and upload dates stay in process memory for at most 24 hours. They are not written to Postgres for an unconnected channel. The outreach description fetch is still uncached. The III.E.4.h disclosure already renders on the search list and the channel page, next to Taylslate niche tags.
+
+### Where
+
+- `lib/youtube/country.ts`, `lib/youtube/brand-channel.ts`, `lib/youtube/recency.ts`, `lib/youtube/live.ts`
+- `lib/enrichment/youtube.ts` (`publishedAt` on search hits, `latestPublishedAt` on uploads stats)
+- `lib/discovery/discover-shows.ts`, `lib/discovery/conviction-discovery.ts` (brand name, domain, market on the brief)
+- `lib/youtube-library/read.ts` (explicit non-target country on the live size check)
+- `docs/YOUTUBE_DATA_POLICY.md`, `docs/jobs/YOUTUBE-LIVE2.md`
+
+### Known gaps
+
+- `passesLiveSizeFloor` still has no upload date. The 180-day check runs on the live search, where `search.list` or the uploads playlist provides one. Library rows are not given a second playlist call.
+- A channel with an active OAuth connection skips the live country check, the same way it skips the size floor.
+- A missing upload date does not drop a channel. An API response with no `publishedAt` can still include an abandoned channel.
+- A title that ends in Co, Inc, LLC, Official, Store, or Shop is still dropped when the description is a creator. That rule was already in `youtubeBrandMatch`.
+- A product channel with no storefront sentence and a title that is not the searching brand still gets through. Sun Home and BlueCube are dropped from the copy those channels actually use (customer service, shop, warranty, we offer).
+- Stored statistic columns and `youtube_channel_emails` are still waiting on a cleanup Chris names. This change does not null or delete them.
+- No migration. No Stripe, payout, billing, aircheck, or `plans.ts` edits. No Vercel env change.
+
+## PODSCAN-IMPORT2
+
+### What was built
+
+The local Podscan import keeps going from the checkpoint already on disk. Search params, slicing, and the queue are unchanged. `--fresh` is still the only flag that drops a saved search.
+
+`--no-enrich` skips demographics, analysis, and the podcast detail call. The catalog keeps `listener_engagement` from the search hit. Demographics stay null unless that show already has an enrich entry.
+
+New search hits store `podcast_reach_score` and the `brand_safety` object from the search response. No extra Podscan call. Rows already in the checkpoint leave those null. Search is not repeated to fill them.
+
+Enrich calls run only for kept shows that pass one gate. `--enrich-min-audience N` uses audience size. `--enrich-min-panel-listeners M` uses `listener_engagement.total_listeners`. A kept show qualifies when audience is at least N or panel listeners are at least M. Either flag works alone. Neither flag enriches every kept show. Shows that miss the gate are still written, with search listener data, reach score, brand safety, and contacts. A commit that hits the daily limit during enrich still upserts those shows and their contact rows.
+
+Qualifying shows also call `GET /podcasts/{id}/analysis`. `sponsor_history` stores sponsor name and episode count, plus the episode counts on that response. A 404 stores null. An enrich entry from the older code gets the analysis call on resume and does not repeat demographics. `Podscan calls for these flags` and the write-run day counts include analysis and leave out shows the gate skips.
+
+`--backfill-scoring-fields` runs only after search, probe, contacts, and gated enrich are finished and the catalog write has succeeded. It fills the two scoring fields for kept shows that were searched before this code. Gated kept shows go first, highest audience first, then the other kept shows. Shows that fail the keep rule are not called. Each show starts with `GET /podcasts/{id}`. If that call 404s or returns no brand safety, the run calls `GET /podcasts/{id}/brand-safety` once before it saves, and stores the aggregation object. A show is marked done with nulls only after that second call. The backfill only targets rows saved before the reach score and brand safety fields existed, so a new search hit with an explicit null is not retried. Each finished show is upserted before the next call. Catalog upserts are grouped by column set so a row that omits a score cannot write null over a stored score. A daily limit or the call budget stops the backfill the same way enrich stops. A commit without the flag does not run it. The dry run prints `Backfill scoring calls: N to 2N` and days for the best and worst case. If the limit stops on the brand-safety call after the detail call has finished, the reach score stays in the checkpoint and that show is not marked done.
+
+Migration 097 is NOT applied. The CEO must name 097 before it is applied. Until then a commit prints `Migration 097 is not applied.` and writes nothing. RLS is unchanged. No new policy. No grant to anon or authenticated. Emails are not logged.
+
+### Where
+
+- `lib/podscan-import/**`
+- `scripts/podscan-import.ts` (unchanged)
+- `supabase/migrations/097_podscan_catalog_scoring_fields.sql` and its test
+- `docs/jobs/PODSCAN-IMPORT2.md`
+- `docs/jobs/PODSCAN-IMPORT1.md` (one sentence points here)
+
+`lib/stripe`, `lib/payouts`, `lib/billing`, `lib/airchecks`, and `plans.ts` were not edited. No Vercel env change. The migration was not applied.
+
+### How to run
+
+Must-have commit. `--floor-sponsored` stays off. `--confirm` is the kept count at floor 1000.
+
+```
+npm run podscan:import -- --commit --floor 1000 --confirm=<kept count at 1000> --enrich-min-audience 5000 --enrich-min-panel-listeners 10
+```
+
+Follow-on backfill, after that commit finishes:
+
+```
+npm run podscan:import -- --commit --floor 1000 --confirm=<kept count at 1000> --enrich-min-audience 5000 --enrich-min-panel-listeners 10 --backfill-scoring-fields
+```
+
+Apply 097 only after the CEO names it, and before either commit.
+
+### Tests
+
+`npx tsc --noEmit` clean. `npx vitest run`: 456 files, 3773 passed, 41 skipped. `npx eslint` on the importer TypeScript files: 0 errors. `npx next build` compiled.
+
+### Known gaps
+
+- Migration 097 is in the repo and is not applied.
+- Rows already in the checkpoint do not get a reach score or brand safety until `--backfill-scoring-fields`.
+- Backfill does not call shows that fail the keep rule.
+- Sponsor history does not store urls, product names, guests, or hosts.
+
+## PODSCAN-RL-HOTFIX1: discovery finishes when Podscan is rate limited
+
+### What was built
+
+Brand show search (`POST /api/campaigns/[id]/discover`) no longer waits out a long Podscan `Retry-After`. On 2026-11-19 the account was at its daily limit (`429`, `X-RateLimit-Remaining: 0`, `Retry-After` about 23,000 seconds). Discovery logged the merged candidate counts and then died at Vercel's 300s limit, before scoring.
+
+Both Podscan HTTP clients now retry a 429 only when the wait is short. A missing `Retry-After` still waits 7 seconds. A `Retry-After` over 10 seconds throws immediately, including a daily limit. One call never sleeps more than 10 seconds in total. Each fetch aborts after 15 seconds (overridable on `lib/podscan/client.ts` get/post). A timeout throws an error whose message says timeout and whose status is omitted. Callers already treat that as a normal failure.
+
+Pass 2 of demographics hydration stops after 45 seconds. Workers stop taking new podcast ids, in-flight fetches finish, and one note is added to the result. The 429 circuit breaker still trips on the first 429 either client throws. Podscan search queries were already caught one by one. A 429 or a timeout drops that query's podcasts. YouTube results still flow and still score.
+
+No screen, style, copy, or animation was edited. `lib/stripe`, `lib/payouts`, `lib/billing`, `lib/airchecks`, and `plans.ts` were not edited. No migration, no env var, no Vercel setting, and `maxDuration` is unchanged. The import script lane was not edited.
+
+### Where
+
+- `lib/podscan/client.ts` and `lib/podscan/client.test.ts`
+- `lib/enrichment/podscan.ts` (the client discovery actually calls) and `lib/enrichment/podscan-rate-limit.test.ts`
+- `lib/discovery/hydrate-demographics.ts` and its test
+- `lib/discovery/discover-shows.test.ts`
+- `lib/discovery/conviction-discovery.test.ts`
+- `lib/data/discovery-lock.ts` (the lock comment no longer says the sleep is uncapped)
+
+### What a brand sees
+
+Shows still score. YouTube results still come back. Podcasts may have no demographics, and there may be fewer podcast results, because those Podscan calls stop instead of waiting out the limit.
+
+### Tests
+
+Covered here: a 429 with `Retry-After` 23130 throws without sleeping; a 429 with `Retry-After` 2 retries once; a fetch timeout throws; hydration stops at the budget and reports one note; a discover run whose Podscan queries all 429 still returns scored YouTube shows.
+
 ## Automated airchecks, parts 1 and 2
 
 ### What was built
 
-A daily job pulls the episode for each booked IO spot whose air window is open, transcribes that episode, and stores a match that is ready for a person to review. Part 3, the review screen that marks delivery and charges, was left as it is. No screen, style, or animation was edited. `lib/stripe`, `lib/payouts`, and `lib/billing` were not edited.
+A daily job pulls the episode for each booked IO spot whose air window is open, transcribes that episode, and stores a match that is ready for a person to review. Part 3 is AC3: a person confirms a ready line on the existing review screen, and that confirm charges through the existing delivery path. See the AC3 section. No screen, style, or animation was edited for parts 1 and 2. `lib/stripe`, `lib/payouts`, and `lib/billing` were not edited.
 
 Booked means deal status `show_signed`, `delivering`, `signed`, `live`, or `completed`, and `cancelled_at` is empty. A cancelled IO is skipped. The air window starts on `io_line_items.post_date` and runs 7 days, through `post_date` plus 6 days. The job keeps looking for 7 days after the window closes. At most 25 spots run per cron. A show with no booked line is never fetched.
 
@@ -1452,6 +1568,7 @@ No page or component was edited. Screenshots are not applicable.
 - Library reads page at most 50,000 eligible rows. C1 replaced the top-60 rank cap with a 500 safety cap.
 - `custom_url` is used in memory for the show-link check. It is not a column. The database link uses `shows.youtube_channel_id` and stored surface links.
 - No live write, charge, or send. This PR does not merge. After 074 is applied, the day-1 check is row count, units logged, and category spread. Do not rerun a campaign to prove the library until that apply.
+- KIDS-FILTER1 excludes made-for-kids channels from brand results. See that section. Migration 095 is not applied.
 
 ## C1
 
@@ -2886,3 +3003,1953 @@ Existing charge cases still pass: $275 at 10%, $270 at 8%, $265 at 6%, the legac
 - `lib/delivery/mark-delivered.ts` already charges the line's own deal. It was not edited. A `ChargeOwnershipError` from that path still uses the existing delivery rollback.
 - SA-26 (Data API writes on `gross_rate` and deal columns) is migration 085, not this job.
 - No page or component was edited. Screenshots are not applicable. This PR does not merge. Paul reviews.
+
+## LRN-YT: keep YouTube caption airchecks out of learning
+
+### What was built
+
+Airchecks with provider `youtube-captions` are dropped before they can enter a learning review. `isGoogleDerivedAircheck` matches that string exactly. Null, a missing provider, `podscan`, `deepgram`, `whisper`, and `YouTube-Captions` still count.
+
+`load.ts` selects `provider` on both aircheck reads and runs `filterLearningAirchecks` on both result sets before the merge. If the provider column cannot be read, `selectInOptional` already returns `[]`. There is no second read that omits `provider`.
+
+`assemble.ts` adds `provider` on `RawAircheck` and skips a Google-derived row when building the per-line map. A delivering deal whose only aircheck is `youtube-captions`, confirmed with a code found, gets `codeOnAir` null and `aircheckDecision` null, and that row does not mark the deal aired. The same deal with a `podscan` row, or a null provider, still gets `codeOnAir` `found`, `aircheckDecision` `confirmed`, and `aired` true. A mixed deal (podscan rejected, plus youtube-captions confirmed) shows only the podscan result. A completed deal or a verified line can still be aired from those other signals. `review.ts` was not edited. It still reads the assembled fields.
+
+Pooled jobs do not read airchecks. `pooled-guard.test.ts` fails if `pooled-deal-priors.ts`, `pooled-priors.ts`, `post-air-outcomes.ts`, or migration 069 contains `airchecks` or `youtube_aircheck_metrics`. The failure message says to read `docs/jobs/LRN-YT.md` first.
+
+No migration. No live write. Read-only precheck on `ldtmhafewfifdizgfrnn` (Nov 11, 2026): 0 rows in `airchecks`, so no provider values and no `youtube-captions` rows. `lib/stripe`, `lib/payouts`, `lib/billing`, `lib/airchecks`, and `plans.ts` were not edited. No screen, style, or animation was changed. No Vercel env change.
+
+`/campaigns/[id]/learning` was not edited. It still loads through `resolveLearningPage` and `buildLearningReview`. With no YouTube caption aircheck, the assembled review is the same as before this change. The existing assemble fixture (no provider) still passes. The page was not opened in a browser: it requires a signed-in session, and the live table has no aircheck rows to differ on.
+
+### Where
+
+- `lib/learning/google-data.ts` and `google-data.test.ts`
+- `lib/learning/load.ts` (`filterLearningAirchecks`, both aircheck selects)
+- `lib/learning/assemble.ts` and `assemble.test.ts`
+- `lib/learning/pooled-guard.test.ts`
+- `docs/jobs/LRN-YT.md`
+- `docs/SENIOR_DEV_HANDOFF.md` (this section)
+
+### Tests
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run lib/learning`: 10 files, 70 passed.
+
+`npx vitest run`: 364 files, 3115 passed, 41 skipped.
+
+`npx next build` compiled successfully and generated 142 static pages. `/campaigns/[id]/learning` stays dynamic.
+
+`rg -n "youtube-captions" lib/learning --glob '!*.test.ts'` matches only `lib/learning/google-data.ts`. `rg -n "airchecks" lib/learning/pooled-deal-priors.ts lib/learning/pooled-priors.ts lib/learning/post-air-outcomes.ts` is empty.
+
+Covers `youtube-captions` true, and null, undefined, `podscan`, `deepgram`, `whisper`, and `YouTube-Captions` false. The load helper drops only `youtube-captions`. Both load selects include `provider` and both results are filtered. Assemble covers a youtube-captions-only deal, the same deal with podscan, a null provider, and a mixed deal. The existing assemble tests are unchanged and passed. The pooled guard passes on these sources.
+
+### Known gaps
+
+- AC-YT has not written a row yet. This filter is in place before that write.
+- A failed provider-column read drops every aircheck on that load, because both reads return `[]`. There is no fallback. `provider` is live on migration 038.
+- `review.ts` still treats a confirmed aircheck as aired. It only sees rows assemble kept.
+- A future job that reads `airchecks` or `youtube_aircheck_metrics` for learning or pooling needs Chris's OK plus a Limited Use review.
+- No page or component was edited. Screenshots are not applicable. This PR does not merge. Paul reviews.
+
+## AC3
+
+### What was built
+
+A person confirms or rejects one aircheck. Confirm is the only new way a charge starts, and it calls the existing `deliverAndChargeLine` once. Nothing in the cron confirms or charges.
+
+Confirm loads the row. An already confirmed row returns `alreadyCharged` and does not charge. A rejected row is 409: reopening a rejected line is not supported. A non-failed payment on the same `deal_id` and `io_line_item_id` is saved as `confirmed` and does not charge. A payment for that line on a different deal does not count. `lineAlreadyCharged` in `lib/airchecks/review.ts` was re-keyed onto that pair. `lib/stripe` was not edited.
+
+The row must be `transcribed` with `match_result` `matched` or `not_matched`, and the deal must be booked (`show_signed`, `delivering`, `completed`, `signed`, `live`) with `cancelled_at` empty. A `not_matched` confirm needs no typed reason. `aircheck.confirmed` sets `override: true`. Skipped, failed, pending, unjudged, and a cancelled or unbooked deal are 409 and do not charge.
+
+Confirm and reject then take one claim. The update matches `review_decision is null` and a null or stale `confirm_claimed_at` (older than 5 minutes). Zero rows is 409 and does not charge. Inside the claim, confirm calls `deliverAndChargeLine` only. The success write sets `confirmed` and clears the claim. A failed charge stores `charge_error`, emits `aircheck.charge_failed`, releases the claim, and leaves the decision empty. If the charge succeeded and saving `confirmed` throws, the claim is released. A retry reconciles from the payment and does not charge again.
+
+Reject claims, then refuses a confirmed row or a non-failed payment. It stores `rejected`, emits `aircheck.rejected`, and runs the make-good hook once. It never calls `deliverAndChargeLine`.
+
+If `confirm_claimed_at` is missing (`42703` or `PGRST204`), confirm and reject return 503 and do not charge.
+
+`/admin/airchecks` is a new read-only queue. Same admin gate and the same "This page is for Taylslate admins." copy as the review page. Up to 50 ready rows, newest `matched_at` first, plus rows with `charge_error` and no decision. Columns are show, advertiser, placement, match result, confidence, matched date, and a link to `/admin/airchecks/[ioLineItemId]`. The query does not select `transcript_text`, `audio_url`, or `decided_by`. The page is URL only. The admin dashboard was not edited. `review-client.tsx` and the `[ioLineItemId]` page were not edited. A blocked confirm shows in the existing error notice.
+
+Events added: `aircheck.confirm_blocked` and `aircheck.charge_failed`. `aircheck.confirmed` now also carries `match_result`, `confidence`, `override`, and `payment_id`. Every event uses `actorId` from the session. No transcript, audio URL, or client secret is in a payload or a response.
+
+Migration 080 adds `confirm_claimed_at` and `confirm_claimed_by`, re-asserts RLS, revokes `public`, `anon`, and `authenticated`, and grants `service_role` select, insert, update, and delete. No policy. No backfill. It is not applied.
+
+Decisions Chris locked: rejected is final; a `not_matched` override needs no reason; the three Stripe limits stay out; 040 and 079 are already live; the queue is URL only.
+
+### Where
+
+- `lib/airchecks/review.ts` and `review.test.ts`
+- `lib/airchecks/eligibility.ts` and `eligibility.test.ts`
+- `lib/airchecks/store.ts` (claim, release, queue loader) and `store.test.ts`
+- `lib/airchecks/types.ts` (`AircheckQueueRow`, claim fields)
+- `lib/airchecks/boundaries.test.ts`
+- `app/api/admin/aircheck/review/route.ts` and `route.test.ts`
+- `app/(dashboard)/admin/airchecks/page.tsx` and `page.test.tsx`
+- `lib/data/types.ts` (`aircheck.confirm_blocked`, `aircheck.charge_failed`)
+- `supabase/migrations/080_airchecks_confirm_claim.sql` and its test
+- `docs/jobs/AC3.md`, `STATUS.md`, `PRODUCT_BACKLOG.md`, `docs/SENIOR_DEV_HANDOFF.md`
+
+`lib/stripe`, `lib/payouts`, `lib/billing`, and `lib/delivery` were not edited.
+
+### Tests
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run`: 367 files, 3154 passed, 41 skipped.
+
+`npx vitest run lib/airchecks app/api/admin/aircheck 'app/(dashboard)/admin/airchecks' supabase/migrations`: 62 files, 342 passed, 40 skipped.
+
+`npx next build` compiled successfully and generated 143 pages. `/admin/airchecks` is dynamic.
+
+Covers eligibility branches, a payment on the same line under a different deal, two concurrent confirms with `deliverAndChargeLine` called once, charge failure and `aircheck.charge_failed`, a failed confirmed-save then a retry that does not charge, rejected then confirm is 409, reject during an active claim is 409, a stale claim can be taken, missing-column 503, route 401, 403, 400, 404, 409, 502, and 503, the queue gate and columns, the boundary scan, and the 080 PGlite test. No added line contains an em dash.
+
+Screenshots are the real review component (unchanged source) and the new queue, rendered with the production stylesheet. The review screen before and after the idle state match. One shot shows the existing error notice after a 409. The queue shot is after only. A live admin session was not used.
+
+### Known gaps
+
+- Migration 080 is not applied. Apply it on `ldtmhafewfifdizgfrnn` only after merge, only when Chris names 080, in the same release as the deploy, and only after 079 and 040, which are already live. Until then confirm and reject return 503 and do not charge.
+- Rejected is final. There is no reopen path.
+- The three Stripe limits stay out. A retry after a decline within 24 hours can replay Stripe's idempotent decline. A PaymentIntent created but not persisted, retried after the 24 hour key window, could double charge. `isPayoutOwnerVerified` is not wired into payouts.
+- The queue is not linked from the admin dashboard or any existing screen.
+- No auto-confirm, auto-reject, or batch confirm. The cron still does not charge.
+- This PR does not merge. Paul reviews.
+
+## AC-YT: Creator YouTube connection for caption airchecks
+
+### What was built
+
+A show user can connect their own YouTube channel. For a booked YouTube spot on a deal where that user's `show_profiles.id` is `deals.show_profile_id` and the connected channel is the show's channel, the daily aircheck cron downloads the creator's caption track, judges it with `locateAdRead`, and stores the row through `saveAircheckRun` with provider `youtube-captions`. That is the exact string LRN-YT excludes from `lib/learning`. Raw YouTube Analytics (views, estimated minutes watched, average view duration, and the retention points around the ad read) go in `youtube_aircheck_metrics`. No derived score.
+
+One live connection per user. The partial unique index `youtube_oauth_connections_one_live_user` allows a single row in `active` or `reauth_required`. Switching channels retires the previous grant. The callback checks whether another user already holds the channel before that retire, so `channel_taken` leaves the working connection in place.
+
+Tokens are AES-256-GCM ciphertext in `youtube_oauth_connections`, which is service_role only. Disconnect revokes at Google, nulls both token columns, deletes metrics, and clears caption text and the excerpt. A daily OAuth refresh probe (no Data API quota) refreshes every active connection, including one verified yesterday. `invalid_grant` sets `status` to `reauth_required`, nulls `refresh_token_enc`, `access_token_enc`, and `access_token_expires_at`, sets `reauth_required_at`, and updates only a row that is still `active`. Reconnect clears `reauth_required_at`. Housekeeping deletes that connection, its metrics, and its captions 30 days after `reauth_required_at`. A revoked row is deleted after 7 days. Those caption clears skip a show profile that still has an active connection, so a retired row does not wipe the new channel's captions. Caption text is also purged from `created_at` 30 days after fetch, not `updated_at`. The code only reads. `youtube.force-ssl` is requested because captions.list and captions.download accept no narrower scope. Taylslate never uploads, edits, deletes, or posts.
+
+The analytics pass is separate from caption download. It loads transcribed `youtube-captions` rows with `airchecks.created_at` inside 16 days. A complete row, and a row outside the 48-hour to 14-day publish window, is skipped before `videos.list` and before a ledger unit. `videos.list` must return the connected `channelId` before `reports.query`. `reports.query` is not written to the Data API ledger.
+
+`www.taylslate.com` is the canonical host. Vercel 307s the bare domain to www at the domain level. `readYoutubeOauthConfig` rewrites an apex `NEXT_PUBLIC_SITE_URL` to www, so the redirect URI, the disconnect Origin check, and the callback cookie use www. `proxy.ts` does not redirect.
+
+`/settings/youtube` is a new show-only page. It is not linked from any existing screen. Consent copy says what is read, why, that staff review sponsor-read excerpts, that analytics values stay while the channel is connected, that the grant is checked every day, and how to disconnect here or at Google's permissions page. It links the YouTube Terms and the Google Privacy Policy. The button says Connect YouTube. When the daily check finds the grant has lapsed, the page says reconnect.
+
+The library quota cap becomes `min(daily cap, 9800 - aircheck_reserve)`. Caption checks commit with job `aircheck_captions` against 9,800. A missing reserve read stays at today's 8,000 cap. Analytics `reports.query` is not written to the Data API ledger.
+
+No live write. Migration 088 is in the PR and is not applied. Read-only precheck on `ldtmhafewfifdizgfrnn` (Nov 11, 2026): 0 YouTube IO lines, 0 airchecks, 14 shows with a channel id, 2 library channels linked to a show, no oauth tables, job check `pull` / `refresh` / `email_backfill`, max units 6693, no `aircheck_reserve` column. `lib/stripe`, `lib/payouts`, `lib/billing`, `lib/airchecks`, and `plans.ts` were not edited. No existing screen, style, or animation was changed. No Vercel env change.
+
+`DEEPGRAM_API_KEY` is named in `.env.example` because this job owns that file.
+
+### Where
+
+- `supabase/migrations/088_youtube_oauth.sql` and `088_youtube_oauth.test.ts`
+- `lib/youtube-oauth/` (`config`, `crypto`, `google`, `store`, `captions`, `analytics`, `quota`, `limits`, `feed`, and their tests)
+- `lib/youtube-library/quota.ts`, `quota.test.ts`, and `store.ts` (the `aircheckReserve` read only)
+- `app/api/youtube/connect`, `callback`, `disconnect`, `status`
+- `app/api/cron/airchecks/route.ts` (the caption feed runs first, then the existing transcription run)
+- `app/(dashboard)/settings/youtube/page.tsx` and `youtube-connect-client.tsx`
+- `.env.example`
+- `docs/jobs/AC-YT.md`
+- `docs/integrations/youtube-oauth-verification.md`
+- `docs/SENIOR_DEV_HANDOFF.md` (this section)
+
+### Tests
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run`: 384 files, 3227 passed, 41 skipped.
+
+`npx next build` compiled successfully. `/settings/youtube` is dynamic.
+
+Covers encrypted token round trip, tampered ciphertext, the two OAuth scopes, PKCE, the secret staying out of the authorize URL, connect 401 / 403 / 503 / cookie flags / 429, callback state mismatch with no token exchange, encrypted storage, channel taken before any retire, a channel switch that retires the old row once, disconnect revoke and cross-origin refusal, status without token fields, a caption row the runner then skips, quota shortfall, the 403 attempt prefix, the daily probe refreshing a connection verified yesterday, `invalid_grant` reauth with both tokens nulled, complete and 20-day-old analytics rows skipped before `videos.list`, raw retention points around the ad, the 30-day text purge, an active connection keeping captions when a retired row is cleaned up, library caps with and without a reserve, and PGlite grants plus applying 088 twice.
+
+### Known gaps
+
+- Migration 088 is not applied. Apply it on `ldtmhafewfifdizgfrnn` only after merge and Chris's OK. Until then the routes return unavailable and the feed skips.
+- Chris sets `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, and `YOUTUBE_TOKEN_ENC_KEY` in Vercel Production. This PR does not change Vercel env. The console steps are in `docs/integrations/youtube-oauth-verification.md`.
+- Launch mode is Testing. Creators must reconnect every 7 days. This job sends no email. The settings page shows reconnect when the daily check finds the grant has lapsed.
+- LG2 (PR 97) was still open. The settings consent follows that draft. After it merges, match `/settings/youtube` to the final `/privacy` text.
+- `/settings/youtube` is not linked from show settings. That would edit an existing screen.
+- `share_with_brand` is stored. No brand sees captions or analytics. A connected channel is not show-ownership verification. The log event is `youtube.channel_connected` only.
+- Live discovery searches and the runner's YouTube lookups still do not commit to `youtube_quota_days`. A Google `quotaExceeded` stops the feed for the day.
+- Screenshots are the rendered settings page (not connected, and connected). A signed-in production session was not available here. This PR does not merge. Paul reviews.
+
+## AC-YT2: clear a retired or lapsed channel's captions by channel
+
+### What was built
+
+`youtube_oauth_housekeeping` now clears caption text and the sponsor-read excerpt for the channel on a revoked or lapsed connection, not for every line on that show profile. After a channel switch, the old channel's captions are cleared 7 days after `revoked_at`, or 30 days after `reauth_required_at`. Captions whose resolved channel is the one that is active now stay. A line whose channel resolves to null is left for the 30-day `created_at` purge. Match judgments stay.
+
+The resolved channel is `shows.youtube_channel_id` (trimmed, non-empty) for `deals.show_id`, otherwise the lowest `youtube_channels.channel_id` for that show. That is the same resolution the caption feed uses. `airchecks` has no channel column. The clear also requires the deal's `show_profile_id` to be the connection's, a `youtube-captions` aircheck on the line, and no active connection on that `channel_id`.
+
+The rest of the function is the 088 body, in the same order: the 30-day `created_at` purge, the metric deletes, and the connection row deletes. `youtube_oauth_disconnect` and `youtube_oauth_clear_captions` are unchanged. No table, column, table grant, or policy. `anon` and `authenticated` cannot execute the function. `service_role` can. Running 089 twice is a no-op.
+
+`loadAnalyticsCandidateRows` was not edited. Its test now checks the real 16-day `created_at` filter and that a non-11-character `episode_identifier` is dropped.
+
+No screen, style, or animation changed. No UI, so there are no screenshots. No live write. Read-only precheck on `ldtmhafewfifdizgfrnn`: `youtube_oauth_connections` is absent, and `airchecks` count is 0. 088 is not applied.
+
+### Where
+
+- `supabase/migrations/089_youtube_caption_clear_by_channel.sql`
+- `supabase/migrations/089_youtube_caption_clear_by_channel.test.ts`
+- `lib/youtube-oauth/store.test.ts` (cases only)
+- `docs/jobs/AC-YT2.md`
+- `docs/jobs/AC-YT.md` (one housekeeping line)
+- `docs/SENIOR_DEV_HANDOFF.md` (this section)
+
+### Tests
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run`: 385 files, 3231 passed, 41 skipped.
+
+`npx vitest run supabase/migrations/088_youtube_oauth.test.ts supabase/migrations/089_youtube_caption_clear_by_channel.test.ts lib/youtube-oauth`: 11 files, 42 passed.
+
+`npx next build` compiled successfully.
+
+PGlite loads 001 through 088, then 089 twice. A profile with a revoked `UCold` connection and an active `UCnew` connection clears the old channel (including a show that resolves `UCold` only through `youtube_channels`) and leaves `UCnew` and a null channel alone. Judgments stay. The same split holds for `reauth_required_at` 31 days ago. An active connection on `UCold` blocks that clear. The 30-day `created_at` purge still runs. anon and authenticated are denied. service_role can execute.
+
+### Known gaps
+
+- 088 and 089 are not applied. Apply 088, then 089, on `ldtmhafewfifdizgfrnn` only after merge and only after Chris names each file.
+- `youtube_oauth_disconnect` still clears caption text for the whole show profile at disconnect time. This job does not change that function. A channel switch uses `retireConnection`, which leaves captions for this housekeeping pass.
+- A line whose channel resolves to null still waits for the 30-day `created_at` purge.
+- No screen changed. Screenshots are not applicable. This PR does not merge. Paul reviews.
+
+## U1b
+
+### What was built
+
+A brand or agency search at `/shows/search` also lists matching YouTube creators from the L1 library. The creator must have passed the market filter, have no brand flag, have stats refreshed within 30 days (`statsFreshCutoff`, the YouTube III.E.4 stored-statistics window), and clear `channelPassesLibraryFloors`. A channel already linked by `youtube_channels.show_id` or `shows.youtube_channel_id` is dropped, so it does not appear twice next to its show row.
+
+The browser never queries `youtube_channels`. `lib/youtube-library/brand-read.ts` reads with `supabaseAdmin` and `SAFE_COLUMNS`, then returns a fixed public shape: channel id, title, thumbnail, country, subscribers, video count, average views, a recent or average label, niche tags, and a YouTube channel URL. The profile adds a description cut to 300 characters. No contact table, no source, no keywords, no brand flag, and no show id leave the server. There is no view and no migration. A `security definer` function for a later `/api/v1` read is described as the next free migration (090 at the time of writing) in `docs/jobs/U1b.md` and is not built.
+
+`GET /api/library/creators` is brand or agency only, rejects a query over 100 characters, and rate limits at 30 per minute and 1,000 per day per user. The limiter fails closed. The response is `Cache-Control: no-store`.
+
+`/shows/search/youtube/[channelId]` uses the same gate as the search page and calls `notFound()` when the channel is not eligible. It shows the public fields, a "View on YouTube" link, and "Channel data from YouTube". There is no outreach or add-to-campaign action. The existing show results, copy, 50-row cap, and CRM links are unchanged. A library error hides only the new group.
+
+Read-only precheck on `ldtmhafewfifdizgfrnn` (Nov 11, 2026): 5,442 passed with no brand flag, 2 library rows linked to a show, 14 shows with a channel id, 0 grants to anon, authenticated, or PUBLIC. No live write.
+
+### Where
+
+- `lib/youtube-library/brand-read.ts` and `brand-read.test.ts`
+- `app/api/library/creators/route.ts` and `route.test.ts`
+- `app/(dashboard)/shows/search/youtube/[channelId]/page.tsx` and `page.test.tsx`
+- `app/(dashboard)/shows/search/search-client.tsx` and `search-client.test.tsx`
+- `docs/jobs/U1b.md`
+- `docs/SENIOR_DEV_HANDOFF.md` (this section)
+
+`read.ts`, `store.ts`, `quota.ts`, `lib/nav`, `lib/security/rate-limit.ts`, `app/api/shows`, `lib/stripe`, `lib/payouts`, `lib/billing`, and `lib/airchecks` were not edited.
+
+### Tests
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run`: 387 files, 3262 passed, 41 skipped.
+
+`npx vitest run lib/youtube-library/brand-read.test.ts app/api/library 'app/(dashboard)/shows/search'`: 4 files, 47 passed.
+
+`npx next build` compiled successfully and generated 147 pages. `/shows/search`, `/shows/search/youtube/[channelId]`, and `/api/library/creators` are dynamic.
+
+Covers the allowlist, every exclusion (market filter, brand flag, 31-day stats, both floors, both link directions), wildcard escaping, the 20-row cap, a missing table, a bad channel id with no query, route 401 / 403 / 400 / 429 / 503 / 200 with exact keys and `no-store`, the profile gate and attribution, and a library failure that leaves the show list in place. No live write.
+
+Screenshots are the search page before the new group, the same page after, and the new profile. They use the production stylesheet. A signed-in session was not available, so the shots render the page markup rather than a live login.
+
+### Known gaps
+
+- The profile is read-only. There is no outreach, contact, or add-to-campaign action.
+- Title search is `ilike` only. The database page is 20 rows before the floor check and the show-link drop, so fewer than 20 can come back.
+- The next free migration (090 at the time of writing) is not written. No view, policy, or grant. Apply nothing on `ldtmhafewfifdizgfrnn` for this job.
+- The Search nav item was not changed.
+- This PR does not merge. Paul reviews.
+- KIDS-FILTER1 drops made-for-kids channels from this search. See that section. Migration 095 is not applied.
+
+## SEC7
+
+### What was built
+
+Migration 090 pins `search_path` to `''` on `update_updated_at()`, `reset_monthly_campaigns()`, and `get_avg_negotiated_cpm(uuid)`. It revokes EXECUTE on `get_avg_negotiated_cpm(uuid)` from PUBLIC, anon, and authenticated, and grants EXECUTE to service_role. `auth_login_email()` grants are restated as live: anon and PUBLIC stay revoked, authenticated and service_role keep EXECUTE. The three RLS callers are the shows SELECT policy, the outreaches SELECT policy, and `user_owns_show` (called by the show_surfaces policy). The authenticated advisor warning for `auth_login_email` is accepted. Function bodies, owners, and security mode are unchanged. Grants on `update_updated_at` and `reset_monthly_campaigns` are unchanged. No table, policy, trigger, or app code change.
+
+090 is not applied. Apply it on `ldtmhafewfifdizgfrnn` after merge, when Chris names 090. The apply does not depend on a deploy.
+
+### Where
+
+- `supabase/migrations/090_function_grants_search_path.sql`
+- `supabase/migrations/090_function_grants_search_path.test.ts`
+- `docs/jobs/SEC7.md`
+- `docs/security/S-A_FINDINGS.md` (the three function rows, SA-06, and SA-19)
+- `docs/SENIOR_DEV_HANDOFF.md` (this section)
+
+### Tests
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run supabase/migrations/090_function_grants_search_path.test.ts` passed twice in a row (8 tests).
+
+`npx vitest run`: 389 files, 3274 passed, 41 skipped.
+
+`npx next build` compiled successfully and generated 147 pages.
+
+PGlite loads 001 through 089, then 090 twice. The three pinned functions have one proconfig element, `search_path=""`, which prints as `{"search_path=\"\""}`. `auth_login_email` keeps `search_path=auth, public, pg_temp`. Bodies and security mode match the pre-090 rows. anon and authenticated are denied on `get_avg_negotiated_cpm`. service_role is allowed, and three signed deals at 100, 200, and 300 return 200. Two deals return null. `auth_login_email` denies anon and allows authenticated and service_role. A service_role update advances `updated_at` on `profiles` and `deals`. A signed-in `select count(*)` on `shows` and `outreaches` runs, and `user_owns_show` still returns true for the owner row. The SQL has no `create or replace`, no grant to anon, and no security mode clause.
+
+No page or component was edited. Screenshots are not applicable. No live write.
+
+### Known gaps
+
+- 090 is not applied. Until Chris applies it, the advisor findings stay. After apply, `authenticated_security_definer_function_executable` should list only `auth_login_email`. That warning is accepted.
+- SA-19 EXECUTE cleanup for `persist_confirmation`, `persist_interpretation`, `persist_refinement`, `reset_monthly_campaigns`, and `private.show_profiles_guard_podscan_id` is a follow-up. 090 does not change those grants.
+- Leaked-password protection is a Supabase Auth dashboard setting. It is off. This job does not turn it on.
+- The U1b handoff note that 090 was the next free migration for a library read is stale. 090 is this grants file. The next free number is 091.
+- This PR does not merge. Paul reviews.
+
+## AC3b
+
+### What was built
+
+Three follow-ups to AC3, with no migration.
+
+A confirm that already finds a payment can no longer overwrite a concurrent reject. `saveAircheckConfirmedIfUndecided` updates the row only while `review_decision` is null. Zero rows returns null. The reconcile path then returns 409, "This line was already decided. No new charge was made.", writes no `aircheck.confirmed` event, and does not charge. If the charge already succeeded and the guarded save loses, the code logs `aircheck.confirm_blocked` with `decided_during_charge` and returns 409, "This line was decided while it was being charged. The charge stands. Check this line before doing anything else." It does not retry, charge again, or overwrite the row. `deliverAndChargeLine` is still called only under the claim, and only once.
+
+The confirm route no longer returns raw Stripe or database text. A 502 body uses a fixed `chargeError`. `charge_error` is hidden on every response body. The stored `charge_error` and the `aircheck.charge_failed` payload still keep the full detail, including a rollback sentence. Every response from this route is `Cache-Control: no-store`. A 500 still says "Review failed." and the log is only the error name or code.
+
+The YouTube caption fallback in `buildDueSpots` keeps the lowest `channel_id` per show, using `localeCompare` with `en-US`, which matches migration 089. The chunked library query is unchanged.
+
+Chris approved these `lib/airchecks` edits on 2026-11-11 (Angus relayed "yes its ok"). That approval does not cover any other file in `lib/airchecks`. No screen, style, or animation changed. No live write and no charge. `lib/stripe`, `lib/payouts`, `lib/billing`, `lib/delivery`, `plans.ts`, and `lib/data/types.ts` were not edited.
+
+### Where
+
+- `lib/airchecks/store.ts` and `store.test.ts` (`saveAircheckConfirmedIfUndecided`)
+- `lib/airchecks/review.ts` and `review.test.ts`
+- `lib/airchecks/select.ts` and `select.test.ts` (`compareCaptionChannelId`)
+- `app/api/admin/aircheck/review/route.ts` and `route.test.ts`
+- `docs/jobs/AC3b.md`
+- `docs/SENIOR_DEV_HANDOFF.md` (this section)
+
+### Tests
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run lib/airchecks app/api/admin/aircheck`: 20 files, 150 passed.
+
+`npx vitest run`: 388 files, 3275 passed, 41 skipped.
+
+`npx next build` compiled successfully and generated 147 pages. `/api/admin/aircheck/review` is dynamic.
+
+Covers a payment that exists while the row turns rejected before the save (409, no confirmed event, no charge), the same race under the claim with the claim released, a guarded save that returns null after one charge (`aircheck.confirm_blocked`, row not overwritten), two confirms where the second finds the payment and `deliverAndChargeLine` runs once, the full "card declined ... Delivery rollback failed: ..." text still stored on the row and the event, `.is("review_decision", null)` plus null on 0 rows and a plain `Error` otherwise, the 502 body with the fixed sentence and no `charge_error` key, the 409 fixed text, `Cache-Control: no-store` on every response from the route, and the lowest channel id in both input orders including the mixed-case pair `"UCa..."` before `"UCB..."`. The old route assertion that expected raw "card declined" in the 502 body was replaced on purpose.
+
+No UI file changed, so there are no screenshots.
+
+### Known gaps
+
+- The stale-claim clock still uses `Date.now()` for the cutoff and for `confirm_claimed_at`. A PostgREST filter cannot reference database `now()`. Moving it needs an RPC or SQL function, which is a migration, so it was skipped.
+- `app/api/admin/mark-delivered` still returns the raw `chargeError` on a 502. That route wraps the charge path, so the same fixed-text change needs the same Chris OK. It was not edited.
+- `decided_by` still stores the session email.
+- The admin review page still renders the saved `charge_error` for an internal admin. That page was not edited. The POST body does not carry it.
+- No migration. Apply nothing for this job.
+- This PR does not merge. Paul reviews.
+
+## HARDEN1
+
+### What was built
+
+Six review follow-ups from CLEAN1, AC-YT, and U1b. No migration.
+
+A feed match in the legacy `/shows` import counts only when the show is discoverable or owned by the caller. Another rep's hidden show with the same feed is not a duplicate, so the row imports as a new hidden show for the caller. Roster import still matches that hidden show on a strong tier and still writes the pending link, because an admin reviews every roster link. The preview and commit result leaves `show_id` and `show_name` empty for that row. The class, the tier, and the reasons stay. A discoverable show or the caller's own show still returns the id and name. The roster-import test change that used to expect the hidden id and name is intended.
+
+`POST /api/shows/import` rejects a Content-Length over 1 MB with 413 before reading the body, then counts bytes while reading. It also checks `file.size` and the length of the text. Over 1 MB returns "This file is larger than 1 MB." More than 500 parsed shows returns "Send at most 500 shows." Name and feed lookups run in chunks of 20 with `Promise.all` per chunk. `importShows` error strings are fixed text with the row name only. A cleanup failure says "could not be imported. Contact support." Logs record `error.code` only. CSV formula cells are not neutralized.
+
+`revokeGoogleToken` returns a boolean. It tries at once, after 250 ms, and after 1000 ms, and only retries a network error or a 5xx. A 200 returns true. A 400 `invalid_token` counts as revoked. Anything else returns false. It never throws. Disconnect still revokes and then deletes the tokens. When revoke fails, the tokens are still deleted, a `youtube.google_revoke_failed` event stores `{ connection_id, attempts }` only, and the response is `{ ok: true, google_revoke: "failed" }`. The settings client shows one line telling the creator to remove Taylslate from Google Account permissions, with a new-tab link to `https://myaccount.google.com/permissions`. A channel switch logs the same event when revoke returns false. The other callback revoke calls stay best-effort.
+
+`GET /api/youtube/status` returns 503 `{ error: "unavailable" }` with `Cache-Control: no-store` when the read throws. `/settings/youtube` requires a show profile after the role check, and calls `notFound()` without one. A read failure renders "We could not load your YouTube connection. Refresh to try again." and hides Connect and Disconnect. `youtube.channel_connected` and `youtube.google_revoke_failed` are on `DomainEventType`. The callback cast is gone.
+
+Library search selects 60 rows, applies the floor check and the show-link drop, then slices to at most 20. `escapeLibrarySearch` removes every `*` after trimming. A term that is empty after that returns `[]` with no query. `a*b` is sent as `%ab%`.
+
+### Where
+
+- `lib/shows/import-catalog-match.ts` and `import-catalog-match.test.ts`
+- `lib/reps/roster-import.ts` and `roster-import.test.ts` (hidden-show result shape only)
+- `lib/data/queries.ts` (`importShows` only) and `lib/data/roster-links.test.ts` (`importShows` cases only)
+- `app/api/shows/import/route.ts` and `route.test.ts`
+- `lib/youtube-oauth/google.ts` and `google.test.ts` (`revokeGoogleToken` only)
+- `app/api/youtube/disconnect/route.ts` and `route.test.ts`
+- `app/api/youtube/callback/route.ts` and `route.test.ts` (revoke calls and the cast)
+- `app/api/youtube/status/route.ts` and `route.test.ts`
+- `app/(dashboard)/settings/youtube/page.tsx`, `page.test.tsx`, and `youtube-connect-client.tsx`
+- `lib/data/types.ts` (two `DomainEventType` strings)
+- `lib/youtube-library/brand-read.ts` and `brand-read.test.ts`
+- `docs/jobs/HARDEN1.md`, `docs/jobs/AC-YT.md`, `docs/jobs/U1b.md`, `docs/jobs/CLEAN1.md`
+- `docs/SENIOR_DEV_HANDOFF.md` (this section)
+
+`lib/stripe`, `lib/airchecks`, `lib/billing`, `lib/payouts`, `plans.ts`, `supabase/**`, `proxy.ts`, `vercel.json`, `lib/youtube-oauth/store.ts`, and `lib/youtube-oauth/feed.ts` were not edited. No Vercel env change. No live write.
+
+### Tests
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run`: 388 files, 3286 passed, 41 skipped.
+
+`npx vitest run lib/shows lib/reps app/api/shows/import lib/data/roster-links.test.ts lib/youtube-oauth app/api/youtube 'app/(dashboard)/settings/youtube' lib/youtube-library/brand-read.test.ts`: 30 files, 264 passed.
+
+`npx next build` compiled successfully and generated 147 pages. `/settings/youtube` stays dynamic.
+
+Covers a hidden feed that is not a catalog duplicate, a discoverable or own feed that is, chunked lookups, roster id and name hidden with the pending link still written, 413 and 500-row caps, fixed import errors with code-only logs, revoke retry timing, disconnect and channel-switch failure events, status 503, the settings load error, the show-profile gate, the disconnect notice, the 60-row fetch, and `*` stripped from library search.
+
+Screenshots of `/settings/youtube`: normal state before, normal state after, the load error, and the disconnect notice. They use the production stylesheet. A signed-in session was not available, so the shots render the page markup rather than a live login.
+
+### Known gaps
+
+- SA-14 caps and batched lookups are done. Formula-cell neutralizing is still open.
+- The same `*` wildcard in `/api/shows` search is still open. That route is outside this job.
+- Name and feed lookups still do not fail closed when a query hits its row cap.
+- Keeping the Google ciphertext until a later revoke succeeds is not built. It would contradict the LG2 privacy copy. It is on the Chris list in `docs/jobs/HARDEN1.md`.
+- This PR does not merge. Paul reviews.
+
+## O2
+
+### What was built
+
+A signed-in show owner can prove they control a podcast feed or a YouTube channel. They get one code, `TAYLSLATE-` plus 6 characters from a 31-symbol alphabet (A-Z and 2-9, without 0, O, 1, I, or L). They paste it into the RSS channel description or the notes of one of the latest 10 episodes, or into the YouTube channel description. A check that finds the code writes a verified `show_ownership_proofs` row, clears `code_hash`, and sets `shows.ownership_status` to `verified`. The owner is told the code can be deleted after that.
+
+The plaintext is returned once, from `POST /api/ownership/start`. Only the sha256 hex of the uppercase code is stored. Comparison uses `timingSafeEqual`. The code expires after 7 days. Five misses, expiry, an approved exclusive rep who is someone else, a show that already has a verified proof, and a `23505` race go to `contested` (expiry is `expired`) for the O4 queue. There is no public badge.
+
+Podcast targets `normalizeRssUrl(show_profiles.feed_url)`. YouTube accepts a bare `UC` id or `youtube.com/channel/UC...`. A handle is refused. Matching catalog rows are capped at 5. Each row verifies or goes to review on its own. The page and the responses show the feed URL or channel id only.
+
+`/settings` gains one Verify ownership card for `role === "show"`, after Sellable surfaces. `/settings/ownership` is show-only. Brands see nothing new. The page reads the caller's proofs with the session client and never selects `code_hash`.
+
+No migration. 061 is already live and has every column this job writes. 091 was not written. Read-only check on `ldtmhafewfifdizgfrnn` confirmed the proof columns, the status and method checks, and the one-verified-per-show index. Nothing was written.
+
+Payouts are not wired. A verified row is what `getVerifiedProfileTies` and `isPayoutOwnerVerified` already read. `lib/payouts` does not call them.
+
+### Where
+
+- `lib/ownership/code.ts` and `code.test.ts`
+- `lib/ownership/rss-proof.ts` and `rss-proof.test.ts`
+- `lib/ownership/youtube-proof.ts` and `youtube-proof.test.ts`
+- `lib/ownership/check.ts` and `check.test.ts`
+- `app/api/ownership/start/route.ts` and `route.test.ts`
+- `app/api/ownership/check/route.ts` and `route.test.ts`
+- `app/(dashboard)/settings/ownership/page.tsx`, `ownership-client.tsx`, and `ownership.test.tsx`
+- `app/(dashboard)/settings/page.tsx` (one show link card)
+- `app/(dashboard)/settings/api-keys/api-keys.test.tsx` (the settings-page snapshot hash, because that test locks the file this card changes)
+- `docs/jobs/O2.md`
+- `docs/SENIOR_DEV_HANDOFF.md` (this section)
+
+### Tests
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run`: 396 files, 3364 passed, 41 skipped. That run is after the merge of main at 3bb8179 (SEC7, AC3b, and HARDEN1).
+
+`npx vitest run lib/ownership app/api/ownership 'app/(dashboard)/settings'` covers 401, 403 for a brand and for a show with no profile, cross-origin 403, start 400 with no feed, 409 with no catalog match, the code returned once and only its hash stored, a channel-description hit, an episode-notes hit, an HTML-entity-encoded code, a miss and the 5th miss going to contested, expiry, 429 per minute and per day, 503 when the limiter fails closed, exclusive-rep contested, already-verified contested, the 23505 race, YouTube with no key (no miss), a blocked 127.0.0.1 and 10.1.2.3 feed with no network call, another user's proof left unchanged, and no code or hash in a console call.
+
+`npx next build` compiled successfully after the merge of main at 3bb8179. `/settings/ownership` is dynamic.
+
+`git diff --stat origin/main -- supabase lib/payouts lib/stripe lib/billing lib/airchecks lib/reps lib/shows lib/data/types.ts lib/youtube-oauth app/api/youtube proxy.ts vercel.json` is empty.
+
+Screenshots are the show settings page before and after the card, and `/settings/ownership` for not started, the code just issued, pending without the code, verified, in review, expired, and YouTube unavailable. They use the production stylesheet and the real components. A signed-in session was not used. No live write, charge, or send.
+
+Review fixes: both ownership routes set `Cache-Control: no-store` on every response, including 429, 4xx, and 503. A podcast row is verified only when its own `shows.rss_url` still normalizes to the proof target and that exact feed contains the code. A case-variant sibling does not ride along, and a cleared or changed feed is a miss. Each distinct URL is fetched once. The profile feed is not read again. A proof or profile read error on the page shows "We could not load your ownership check. Refresh to try again." and hides Start. `matchingShowIds` is unchanged.
+
+### Known gaps
+
+- `isPayoutOwnerVerified` is still not called from `lib/payouts`. A payout can still run for an unverified owner until that separate job, which needs Chris's OK.
+- O4 is the admin queue for `contested` rows. This job does not build it and does not send email. The rep heads-up stays on the existing daily sweep.
+- YouTube checks are 1 unit each and are not recorded on `youtube_quota_days`.
+- A failed or blocked feed read counts as a miss. Five of those send the proof to review.
+- Refreshing the page hides the code. The owner can start again, which expires the pending code and issues a new one. The check itself does not need the plaintext.
+- No migration. Apply nothing on `ldtmhafewfifdizgfrnn` for this job. The next free number after SEC7 is 091. This PR does not merge. Paul reviews.
+
+## O4
+
+### What was built
+
+An internal admin can open `/admin/ownership` and decide ownership proofs that need a person. The queue lists `contested` proofs, and `expired` proofs when that user has no newer proof for the same show. Oldest first, 100 at a time, with a contested or expired filter. Approve sets that proof to `verified`, sets `shows.ownership_status` to `verified`, and rejects the other open proofs for the show with `decision_note` "Another owner was verified." Reject requires a reason of 1 to 500 characters. A second approve, or an approve when the show already has a verified owner, returns 409 and changes nothing. Rep links are not written.
+
+The owner page at `/settings/ownership` shows "Not verified" and the decision note, with Start again. An admin-approved row shows Verified, the same state O2 already used. A user with no verified proof and no contested proof can ask for manual review. That inserts one `method` `admin`, `status` `contested` proof per matching show. The optional link is stored as text and is never fetched. YouTube also takes `channel`, because the merged O2 code resolves a channel with `parseYoutubeChannelTarget(input)` and `matchingShowIds(medium, target)`.
+
+Migration 091 adds `decision_note` (null, or 1 to 500 characters) and restates the 061 grants. `note` stays the reason the row reached review. The owner can read `decision_note` through the existing SELECT policy. 091 is in the repo and is not applied. Apply it on `ldtmhafewfifdizgfrnn` only after merge and when Chris names it. It is safe to deploy before 091. The owner page falls back to the O2 view with no decision reason. The admin queue returns 503 "Ownership review needs migration 091." until 091 is applied.
+
+Approve is safe to retry. If the show update or the sibling rejection fails after the proof is already `verified` with `decided_by` set, approving that proof again finishes those two steps. A verified proof from the O2 code path has no `decided_by` and still returns 409. Admin POST checks the same origin as the owner routes. GET does not.
+
+O2 on main `444a88d` (PR 106) already used these names. The only `lib/ownership/check.ts` edit is `export` on `matchingShowIds`. Its check still reads `status` `pending`, so an admin row is not picked up. `docs/jobs/O2.md` now says O4 resolves contested and expired rows.
+
+`/admin/ownership` is URL only. The admin home and the nav were not edited. `lib/stripe`, `lib/payouts`, `lib/billing`, and `lib/airchecks` were not edited. The payout gate is not wired.
+
+### Where
+
+- `supabase/migrations/091_ownership_decision_note.sql` and its test
+- `lib/ownership/review.ts` and `review.test.ts`
+- `lib/ownership/check.ts` (`export` on `matchingShowIds` only)
+- `app/api/admin/ownership/route.ts` and `route.test.ts`
+- `app/api/admin/ownership/[id]/route.ts` and `route.test.ts`
+- `app/api/ownership/manual/route.ts` and `route.test.ts`
+- `app/(dashboard)/admin/ownership/page.tsx`, `ownership-review-client.tsx`, and `ownership-review.test.tsx`
+- `app/(dashboard)/settings/ownership/page.tsx`, `ownership-client.tsx`, and `ownership.test.tsx`
+- `docs/jobs/O4.md`
+- `docs/jobs/O2.md` (one line: contested and expired)
+- `docs/SENIOR_DEV_HANDOFF.md` (this section)
+
+### Tests
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run`: 402 files, 3399 passed, 41 skipped.
+
+`npx vitest run supabase/migrations/091_ownership_decision_note.test.ts lib/ownership app/api/admin/ownership app/api/ownership 'app/(dashboard)/admin/ownership' 'app/(dashboard)/settings/ownership'` covers the 091 column, the 501-character refusal, the 061 grants, anon denied, an owner reading only their own `decision_note`, authenticated unable to update, 401, 403, the page `notFound`, 429, closed 503, 413, 415, a bad id, an unknown id, approve success, the lost race, 23505, sibling proofs rejected, rep links not written, reject without a reason and with 501 characters, manual success, a duplicate, no catalog match, an http link refused, no-store, and `decided_by` as the session user id.
+
+`npx next build` compiled successfully. `/admin/ownership` and `/settings/ownership` are dynamic.
+
+`git diff --stat main -- lib/payouts lib/stripe lib/billing lib/airchecks lib/data/types.ts lib/reps lib/shows lib/auth proxy.ts vercel.json` is empty. The only supabase change is 091.
+
+Screenshots use the production stylesheet and the real components. A signed-in session was not used. No live write, charge, or send. Before shots are O2's owner states. After shots add "Not verified", the manual review form, and the admin queue (empty, list, detail, decided).
+
+### Known gaps
+
+- No email to the owner or the rep. The daily sweep still covers a proof verified in the last 7 days.
+- No domain event. `lib/data/types.ts` was not edited. `ownership.approved` and `ownership.rejected` are a follow-up.
+- The rep link is reviewed by hand. This job does not change `agent_show_relationships`.
+- `isPayoutOwnerVerified` is still not called from `lib/payouts`. That needs Chris's OK.
+- There is no undo. The owner can start a new proof.
+- The admin gate is still the auth login email through `isShowsAdmin`, not a user-id allowlist.
+- If a retry of approve still returns 500 after the proof is already `verified`, set the show to `verified` and reject the other open proofs by hand. The repair is in `docs/jobs/O4.md`.
+- Migration 091 is not applied. This PR does not merge. Paul reviews.
+
+## PAYGATE1
+
+### What was built
+
+A show payout does not transfer until `isPayoutOwnerVerified(deal.show_id, deal.show_profile_id)` is true. The brand is still charged on delivery. An unverified owner gets one held `payouts` row (`stripe_transfer_id` null, `transferred_at` null, `amount_cents` equal to the payment gross, `early_payout_fee_cents` 0), one `payout.held` event, and one email. Stripe is not called. Verifying through the O2 code check or an O4 admin approve releases that row once, with `source_transaction` and the existing `transfer:v2:{paymentId}` key. A daily cron sweeps held rows the hooks missed. It skips failed and disputed payments, orders by updated_at, and bumps updated_at when a retry stays held. O2 and O4 schedule that release after the response. A still-unverified owner stays held without a transfer id.
+
+A verified owner's fresh payout uses the same create params, key, insert, and `payout.transferred` event as before. Early payout is 409 while the owner is unverified or any payout row already exists, and 502 with fixed text if the transfer throws. `/settings/ownership` shows "You have a payout waiting. Verify you own your show to receive it." when this user has a held row and the view is not verified.
+
+No migration. No Vercel env change. Nothing was applied live.
+
+### Where
+
+- `lib/payouts/transfer.ts` and `transfer.test.ts`
+- `lib/payouts/release.ts` and `release.test.ts`
+- `lib/ownership/payout-gate.ts` and `payout-gate.test.ts` (header and error code only)
+- `lib/ownership/check.ts` (one fail-soft call after `markShowVerified`) and `check.test.ts`
+- `lib/ownership/review.ts` (one fail-soft call at the end of `finishAdminVerify`) and `review.test.ts`
+- `app/api/payouts/early/route.ts` and `route.test.ts`
+- `app/api/cron/payout-releases/route.ts` and `route.test.ts`
+- `app/api/cron/cron-auth.routes.test.ts`
+- `app/api/cron/pooled-priors/route.test.ts` (the existing cron-list snapshot, so the new daily entry does not fail CI)
+- `vercel.json` cron `0 22 * * *`
+- `lib/email/templates/payout-held.ts` and `payout-held.test.ts`
+- `lib/data/types.ts` (`payout.held`, `payout.released`)
+- `app/(dashboard)/settings/ownership/page.tsx`, `ownership-client.tsx`, `ownership.test.tsx` (banner only)
+- `docs/jobs/PAYGATE1.md`
+- one line each in `docs/jobs/O1.md`, `O2.md`, `O4.md`, `AC3.md`
+- `PRODUCT_BACKLOG.md` (sweep half of stranded payouts)
+
+`lib/stripe`, `lib/billing`, `lib/airchecks`, `lib/delivery`, and `plans.ts` were not edited. The webhook already calls `transferPayoutForPayment`, so the gate sits inside that helper.
+
+### Tests
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run`: 405 files, 3429 passed, 41 skipped.
+
+`npx next build` compiled successfully. `/settings/ownership` and `/api/cron/payout-releases` are dynamic.
+
+Screenshots use the production stylesheet and the real ownership component, rendered without a signed-in session. No live write, charge, or send. The before shot is the page with no held payout. The after shot adds the waiting banner. The rest of the page is unchanged.
+
+### Known gaps
+
+- A held payout can stay held forever if that show profile never verifies, or if a different profile verifies the show. Refund vs admin release is open. This job only holds.
+- A verified owner with no Stripe Connect account still throws and leaves no row. The sweep only retries rows.
+- The email does not include the amount. Copy is open.
+- No admin release route.
+- No migration. This PR does not merge. Paul reviews.
+
+## R1
+
+### What was built
+
+Show / creator self-sign-up with an email code (no password). A new public page `/signup/show` asks for an email, posts `intent: "show_signup"` to the existing `POST /api/auth/login/otp`, and an address with no auth user and no outreach token gets a locally minted 6-digit code stored hashed in `login_otp_limits` with the literal `show_signup` in `pending_outreach_id` (outreach ids are UUIDs, so no collision). Verifying that code at `POST /api/auth/login/otp/verify` creates the account through `createShowAccount(email, "show_signup")` with `role: "show"` and `tier: "free"` hard-coded, opens the session, and defaults `next` to `/onboarding/show`. An existing user who uses the page gets a normal login code, keeps their role, and no `profiles` write happens; the send response is `{ ok: true }` either way. Both code routes now set `Cache-Control: no-store` on every response, and the send route adds one closed rate-limit rule (`show_signup_ip_day`, 10 per IP per day) that is spent on every show-signup request whether or not the address has an account.
+
+Links to `/signup/show` were added on `/signup`, `/login`, and the role picker. The picker's Show / Creator card (`SHOW_SIGNUP_OPTION`) stays out of `ONBOARDING_ROLES`, never calls `/api/onboarding/role`, and signs the password session out before navigating. After the show onboarding summary, `complete()` with no pitch `redirect_to` now pushes `/settings/ownership` (the existing O2/O4 proof flow) instead of `/dashboard`. The show stays unverified until ownership is proven there.
+
+### Where
+
+- `app/api/auth/login/otp/route.ts` and `route.test.ts`
+- `app/api/auth/login/otp/verify/route.ts` and `route.test.ts`
+- `lib/auth/login-otp.ts` (`SHOW_SIGNUP_INTENT`, `SHOW_SIGNUP_PENDING`) and `login-otp.test.ts`
+- `lib/auth/login-otp-show.ts` (optional `source` argument) and new `login-otp-show.test.ts`
+- `components/auth/show-email-code.tsx` (optional `intent` prop) and `show-email-code.test.tsx`
+- `app/(auth)/signup/show/page.tsx` and `page.test.tsx` (new)
+- `app/(auth)/signup/page.tsx` and `page.test.tsx` (one link)
+- `app/(auth)/login/page.tsx` and `page.test.tsx` (one link)
+- `app/onboarding/roles.tsx`, `app/onboarding/page.tsx`, `roles.test.tsx` (the Show / Creator card)
+- `app/onboarding/show/summary/summary-client.tsx` and new `summary-client.test.tsx` (final redirect only)
+- `app/api/onboarding/role/route.test.ts` (tests only; the route is not edited)
+- `proxy.ts` (ONE LINE OUTSIDE THE OWNS LIST: `/signup/show` in the public-route allowlist; without it the proxy bounces signed-out visitors to `/login` and the page is unreachable; flagged for review)
+- `docs/jobs/R1.md` (new)
+
+`lib/stripe`, `lib/payouts`, `lib/billing`, `lib/airchecks`, `lib/security/rate-limit.ts`, `app/api/onboarding/role/route.ts`, and every PAYGATE1 file were not edited. No migration.
+
+### Tests
+
+`npx tsc --noEmit` clean. `npx vitest run`: 408 files, 3480 passed, 41 skipped. `npx eslint` on changed files: 0 errors. `npx next build` compiled. Security coverage: role/tier/intent fields in request bodies never change the created role; `secret-db-text` injected into every Supabase and RPC mock appears in no response body or rendered page; the send response body is identical for existing and unknown addresses; both code routes send `Cache-Control: no-store` on every response; the `show_signup_ip_day` and existing limiters 429 and fail closed.
+
+### Known gaps
+
+- `proxy.ts` was touched outside Owns (one allowlist line, see above).
+- `/signup/show` inherits `/signup` metadata (no `PUBLIC_PAGES` entry; that file is not owned here).
+- No captcha on `/signup/show`; the rate limits are the only brake, by design.
+- The summary button copy still says "take me to my dashboard" while landing on `/settings/ownership`.
+- No migration. This PR does not merge. Paul reviews.
+
+## MCP-OAUTH1
+
+### What was built
+
+Remote MCP clients can connect with OAuth 2.1. A client reads the protected-resource and authorization-server metadata, registers as a public client (no secret), sends the brand to `/oauth/consent/<id>`, and exchanges a PKCE S256 code for an access token (`ts_oat_`) and a refresh token (`ts_ort_`). The access token calls `POST /api/v1/mcp` only. Allow creates one real `api_keys` row named `MCP: <client name>` and throws away the `ts_live_` secret. Revoking that key in Settings, API keys, stops the next call and the next refresh. Bearer keys are unchanged. `lib/api/auth.ts` is not edited, so `ts_oat_` on any other `/api/v1` route stays 401.
+
+The code is safe to deploy before migration 092. Metadata never touches the database. Every OAuth table call goes through one helper that maps `42P01`, `PGRST205`, and any other database error to 503 `temporarily_unavailable`. A `ts_live_` key never reads an OAuth table. A `ts_oat_` token on `/api/v1/mcp` before 092 is 503 `{ "error": "API request failed." }`.
+
+### Where
+
+- `supabase/migrations/092_mcp_oauth.sql` and `092_mcp_oauth.test.ts` (repo only, not applied)
+- `lib/mcp-oauth/*`
+- `app/.well-known/oauth-protected-resource/route.ts` and `[...path]/route.ts`
+- `app/.well-known/oauth-authorization-server/route.ts`
+- `app/api/oauth/register`, `authorize`, `consent`, `token`, `revoke`
+- `app/oauth/consent/[requestId]/page.tsx` and `consent-client.tsx`
+- `app/api/v1/mcp/route.ts` and `route.test.ts` (dispatch and the 401 `WWW-Authenticate` header only)
+- `proxy.ts` and `proxy.test.ts` (three public `/.well-known` lines; `/oauth/consent` stays signed-in)
+- `docs/api/MCP.md`, `docs/jobs/M1.md` (one known-gap line), `docs/jobs/MCP-OAUTH1.md`
+
+`lib/api/auth.ts`, `lib/api/keys.ts`, `lib/api/plan-gate.ts`, `lib/api/rate-limit.ts`, `lib/security/rate-limit.ts`, `lib/mcp/*`, `lib/stripe`, `lib/payouts`, `lib/billing`, `lib/airchecks`, and settings pages were not edited.
+
+### Tests
+
+`npx tsc --noEmit` clean. `npx vitest run`: 427 files, 3546 passed, 41 skipped. `npx eslint` on changed files: 0 errors. `npx next build` compiled and lists `/.well-known/oauth-protected-resource`, `/.well-known/oauth-protected-resource/[...path]`, `/.well-known/oauth-authorization-server`, `/api/oauth/register`, `/api/oauth/authorize`, `/api/oauth/consent`, `/api/oauth/token`, `/api/oauth/revoke`, and `/oauth/consent/[requestId]`.
+
+Security coverage: PKCE S256 is compared with `timingSafeEqual`. A reused authorization code is `invalid_grant` and revokes that code's tokens. A reused refresh token revokes the family. A revoked backing key or a plan without API access stops refresh. MCP scopes are the intersection of the token and the key. Registration rejects `javascript:`, `data:`, `file:`, non-loopback `http:`, fragments, more than 5 URIs, and a client secret. A bad client or redirect is 400 with no `Location`. Consent is 401 without a session and 403 on a foreign Origin. The client name renders as text. Every OAuth route returns 429 when limited and 503 when the rate-limit store errors. No insert or happy-path log contains a plaintext token, code, verifier, state, or `createKey` secret. `secret-db-text` appears in no response body. A `ts_live_` key never queries an OAuth table. A `ts_oat_` token before the tables exist is 503 with the existing MCP error text. Signed-out visitors reach the three `/.well-known` paths and are sent to login on `/oauth/consent/<id>`.
+
+### Known gaps
+
+- Consent copy shipped as written. Chris can change it.
+- Migration 092 is not applied. Apply only after merge and Chris's OK.
+- Public clients only. No client secret, no `plain` PKCE, no implicit, password, or client-credentials grant.
+- Access tokens work only on `POST /api/v1/mcp`.
+- Disconnect is revoking the backing API key. There is no separate OAuth screen in Settings.
+- Two refreshes that both pass the unused check can race. The loser revokes the family.
+- No captcha. The rate limits are the only brake.
+- This PR does not merge. Paul reviews.
+
+## DISC-SEARCH1
+
+### What was built
+
+On `/campaigns/[id]/plan`, a brand or agency can search a show by name and add it to the media plan in one click. Results come from the Taylslate catalog (`getShowsFiltered`, 10 rows) and a Podscan name search (10 rows). A catalog row wins when both sides share a `podscan_id`. The added show is a normal builder line. The builder reads its props once, so the page remounts it with `key={selectedShows.map((show) => show.podcastId).join(",")}`. The empty-selection redirect is unchanged.
+
+The server trusts only `key`. A `show:<uuid>` must be discoverable. A `podscan:<id>` uses an existing catalog row when one is discoverable, and otherwise saves through `podscanPodcastToShow` and `createShow` (`data_sources: ["direct_search"]`, unclaimed, unverified, no actor). The plan write sets only `scored_shows`, `selected_show_ids`, and `updated_at`, filtered on `id`, `user_id`, and the `updated_at` just read. Zero rows is a 409 and is not retried. 50 selected shows is 409 and does not insert. Responses are a fixed public shape, fixed error strings, and `Cache-Control: no-store`.
+
+### Where
+
+- `lib/discovery/direct-search.ts` and `direct-search.test.ts`
+- `app/api/campaigns/[id]/show-search/route.ts` and `route.test.ts` (GET)
+- `app/api/campaigns/[id]/show-search/add/route.ts` and `route.test.ts` (POST)
+- `app/(dashboard)/campaigns/[id]/plan/direct-show-search.tsx` and `direct-show-search.test.tsx`
+- `app/(dashboard)/campaigns/[id]/plan/page.tsx` (entry point and remount key only) and `page.test.tsx`
+- `PRODUCT_BACKLOG.md` (the "Direct show search" entry only)
+- `docs/jobs/DISC-SEARCH1.md`
+
+`media-plan-builder.tsx`, discovery views, `/shows/search`, `/api/shows`, plan handoff, selections, `lib/data/*`, `lib/podscan/*`, `lib/shows/*`, `lib/security/rate-limit.ts`, `lib/stripe`, `lib/payouts`, `lib/billing`, and `lib/airchecks` were not edited. No migration.
+
+### Tests
+
+`npx tsc --noEmit` clean. `npx vitest run`: 432 files, 3607 passed, 41 skipped. `npx eslint` on changed files: 0 errors. `npx next build` compiled. Coverage includes the role and owner gates, the public result keys, catalog-over-Podscan dedupe, the three-column plan update, the 50-show cap, closed rate limits (429 and 503), and `secret-db-text` absent from every response body and from rendered text. `MediaPlanBuilder` prices a searched catalog show at audience 200,000 and CPM 40 as a $24,000 line with no estimate tag.
+
+### Known gaps
+
+- Copy shipped as written. Chris can change it.
+- No plan gate. Every brand and agency account gets the search, the same as `/shows/search`. Podscan cost is bounded by the rate limits. `lib/billing/plans.ts` was not read or changed.
+- `getShowsFiltered` still swallows a catalog database error as an empty list.
+- If `GET /podcasts/:id` is not on the plan, the fallback queries the podcast id and can miss.
+- The button is above the builder, not in the builder header. The discovery list has no second search bar.
+- No migration. This PR does not merge. Paul reviews.
+
+## R1-FIX
+
+### What was built
+
+A password sign-up can leave an auth user with no `profiles` row. `/signup/show` with that same email used to die at verify with `verify_failed` 403. Send now keeps a `show_signup` marker for an existing auth user (no outreach token) without reading or writing `profiles`, and still emails the `generateLink` code. The marker hash is of a code that is never emailed. Verify, after a successful code, leaves any existing profile alone. A row with a role finishes as that role. A row with no role still 403s. No row, plus a `show_signup` marker that has not expired, inserts a `show` / `free` profile keyed only by user id (`upsert` on `id`, `ignoreDuplicates`, then a re-read) and finishes at `/onboarding/show` unless `next` is already set. A race that stores some other role is not updated; verify finishes as that stored role. No `createUser` on this path.
+
+The show onboarding summary button now says `Next: prove you own the show` and still goes to `/settings/ownership`. `show_signup_ip_day` uses `loginOtpClientIp`, so `x-vercel-forwarded-for` wins over `x-forwarded-for`. `/signup/show` has its own `PUBLIC_PAGES` title, `Sign up as a show or creator | Taylslate`, from a server layout.
+
+### Where
+
+- `lib/auth/login-otp-show.ts` (`insertShowProfile`, used by `createShowAccount`) and `login-otp-show.test.ts`
+- `app/api/auth/login/otp/route.ts` and `route.test.ts`
+- `app/api/auth/login/otp/verify/route.ts` and `route.test.ts`
+- `app/onboarding/show/summary/summary-client.tsx` and `summary-client.test.tsx` (button label only)
+- `lib/marketing/site.ts` and `site.test.ts`
+- `app/(auth)/signup/show/layout.tsx` (new)
+- `docs/jobs/R1.md` (the summary-copy and `PUBLIC_PAGES` gaps point here)
+- `docs/jobs/R1-FIX.md` (new)
+
+`components/auth/show-email-code.tsx`, `proxy.ts`, `lib/stripe`, `lib/payouts`, `lib/billing`, `lib/airchecks`, and `lib/security/rate-limit.ts` were not edited. No migration.
+
+### Tests
+
+`npx tsc --noEmit` clean. `npx vitest run`: 432 files, 3620 passed, 41 skipped. `npx eslint` on changed files: 0 errors. `npx next build` compiled, including `/signup/show`. Coverage: a no-profile auth user with a valid marker becomes `show` / `free` and `next` is `/onboarding/show`; a brand, agent, or show profile with the same marker is not written; no profile and no valid marker still 403s; an expired marker still 403s; an empty role still 403s; a race insert keeps the other role; send still returns `{ ok: true }` for existing and unknown addresses, does not call `from()` or `createUser`, and emails code `482913` while storing `show_signup` and a hash; `show_signup_ip_day` is keyed `198.51.100.20` when `x-vercel-forwarded-for` is that address and `x-forwarded-for` is `203.0.113.5, 10.0.0.1`.
+
+### Known gaps
+
+- No captcha on `/signup/show`. The existing send limits are the only brake.
+- An existing profile that uses `/signup/show` still signs in as that role. The page does not say the address already had an account.
+- A `profiles` row with an empty role still 403s, marker or not.
+- A show sign-up `next` that fails `safeLoginNext` still falls back to `/dashboard`.
+- No migration. This PR does not merge. Paul reviews.
+
+## MCP-OAUTH2
+
+### What was built
+
+Follow-ups from the PR 110 review, plus real consent screenshots for Chris to check before migration 092 is applied. Client names lose Unicode format characters before the length check. Redirects omit an empty parameter, so a missing state is not sent as `state=`, and a sent state is echoed. Metadata sets `authorization_response_iss_parameter_supported`. A family revoke also sets `revoked_at` on that grant's backing `api_keys` row, filtered by id and `brand_id`, and only when `revoked_at` is null. One access-token revoke does not revoke the key. A failed key write is a fixed log line and does not change the response. A resolved OAuth call updates `api_keys.last_used_at` after the plan check, and a failed touch is logged and ignored. `/oauth/consent/:path*` sends `X-Frame-Options: DENY` and `frame-ancestors 'none'`.
+
+### Where
+
+- `lib/mcp-oauth/clients.ts`, `errors.ts`, `config.ts`, `grants.ts`, `resolve.ts`, `test-store.ts`, and the OAuth tests
+- `app/api/oauth/token/route.test.ts`, `app/api/oauth/revoke/route.test.ts`
+- `next.config.ts` (one `headers()` entry)
+- `docs/screenshots/MCP-OAUTH2/` (five PNGs)
+- `docs/jobs/MCP-OAUTH2.md`
+
+`proxy.ts`, `lib/stripe`, `lib/payouts`, `lib/billing`, `lib/airchecks`, `lib/api/auth.ts`, `lib/security/rate-limit.ts`, the consent page, and `supabase/migrations` were not edited. No migration.
+
+### Tests
+
+`npx tsc --noEmit` clean. `npx vitest run`: 432 files, 3634 passed, 41 skipped. `npx eslint` on changed files: 0 errors. `npx next build` compiled. Coverage: format characters stripped from client names; missing state omitted and a sent state echoed with `iss`; each family revoke path revokes only that key; another user's same-id key is untouched; an access-token revoke leaves the key; a failed key write and a failed `last_used_at` touch stay out of the response; `secret-db-text` is absent from token, revoke, and grants responses.
+
+### Known gaps
+
+- Migration 092 is not applied. Apply only after merge and Chris's OK.
+- A failed backing-key update leaves that key live until a later family revoke or Settings. The token rows are already revoked.
+- Revoking one access token does not revoke the backing key.
+- Framing protection is only on `/oauth/consent/:path*`.
+- No cleanup job. This PR does not merge. Paul reviews.
+
+## MCP-OAUTH3
+
+### What was built
+
+Family revoke and code replay now set `mcp_oauth_tokens.revoked_at` before any backing-key write. That update returns `api_key_id` and `user_id`, and those rows are what the key revoke uses. There is no separate select before the update. If the update fails, the error still throws. If the returned rows are missing or malformed, the key is left alone, a fixed log line is written, and the call does not throw. A failed key write still leaves the token rows revoked.
+
+### Where
+
+- `lib/mcp-oauth/grants.ts` and `lib/mcp-oauth/grants.test.ts`
+
+`proxy.ts`, `next.config.ts`, `lib/stripe`, `lib/payouts`, `lib/billing`, `lib/airchecks`, `lib/security/rate-limit.ts`, and `supabase/migrations` were not edited. No migration. Migration 092 is not applied.
+
+### Tests
+
+`npx tsc --noEmit` clean. `npx vitest run`: 432 files, 3637 passed, 41 skipped. `npx eslint` on changed files: 0 errors. `npx next build` compiled. Coverage: the token update runs before any key write on family revoke and on code replay; a failed key write still revokes the tokens and returns `invalid_grant`; family revoke and code replay still revoke only that user's backing key; `secret-db-text` stays out of response bodies and headers.
+
+### Known gaps
+
+- A failed token update still leaves those tokens live.
+- A missing or malformed update payload leaves the backing key live. The token rows are already revoked.
+- No migration. This PR does not merge. Paul reviews.
+
+## CONSENT-STYLE1
+
+### What was built
+
+The OAuth consent screen uses the signed-in Ink & Gold shell. `brand-app` loads Fraunces and Figtree. The canvas is warm, the card is white, and Allow and Billing are navy. Deny stays white with a hairline. Each scope row has a gold dot. The existing mark sits above the heading and is hidden from assistive tech. Copy, the allow and deny posts, and the billing link are unchanged.
+
+### Where
+
+- `app/oauth/consent/[requestId]/consent-client.tsx`
+- `app/oauth/consent/[requestId]/consent.test.tsx`
+- `docs/screenshots/CONSENT-STYLE1/` (five PNGs)
+- `docs/jobs/CONSENT-STYLE1.md`
+
+`page.tsx` was not edited. `lib/mcp-oauth/*`, `app/api/oauth`, `next.config.ts`, `proxy.ts`, `lib/brand/tokens.css`, `lib/brand/app-fonts.ts`, `lib/stripe`, `lib/payouts`, `lib/billing`, `lib/airchecks`, and `supabase/migrations` were not edited. No migration. Migration 092 is not applied.
+
+### Tests
+
+`npx tsc --noEmit` clean. `npx vitest run`: 432 files, 3637 passed, 41 skipped. `npx eslint` on the two changed TypeScript files: 0 errors. `npx next build` compiled.
+
+### Known gaps
+
+- Dashboard cards are flat hairline panels. This card uses Tailwind `shadow-sm` for the soft lift.
+- Migration 092 is not applied.
+- No migration. This PR does not merge. Paul reviews.
+
+## WALK-FIX1
+
+### What was built
+
+Get started on `/for-shows` goes to show sign-up at `/signup/show`. Log in in that header stays on `/login`. Company Name on `/settings` loads `profiles.company_name` and saves it through `PATCH /api/settings/profile`. The route updates only that column on the caller's own row. A blank name stores null. The value is trimmed, whitespace runs collapse to one space, and control characters are stripped. Over 120 characters after trim is rejected.
+
+The missing-logo report on `/for-shows` is not a bug. The page uses the same `MarketingChrome` and `/mark.png` as the homepage. A regression check was added. The header was not changed.
+
+### Where
+
+- `lib/marketing/shows-copy.ts` (`ctaHref`)
+- `components/marketing/shows-home.tsx` (header Log in uses `LAUNCH.loginHref`)
+- `components/marketing/shows-home.test.tsx`
+- `app/(dashboard)/settings/page.tsx`
+- `app/(dashboard)/settings/page.test.tsx`
+- `app/api/settings/profile/route.ts`
+- `app/api/settings/profile/route.test.ts`
+- `app/(dashboard)/settings/api-keys/api-keys.test.tsx` (expected source hash only)
+- `docs/screenshots/WALK-FIX1/`
+- `docs/jobs/WALK-FIX1.md`
+
+`proxy.ts`, `lib/marketing/site.ts`, `lib/marketing/launch-copy.ts`, `lib/stripe`, `lib/payouts`, `lib/billing`, `lib/airchecks`, `lib/security/rate-limit.ts`, and the privacy and terms pages were not edited. No migration. No new table and no new read path. The only new write is `profiles.company_name` through the user-scoped client under the existing "Users update own profile" policy.
+
+### Tests
+
+`npx tsc --noEmit` clean. `npx vitest run`: 434 files, 3647 passed, 41 skipped. `npx eslint` on changed files: 0 errors. `npx next build` compiled and generated 149 pages.
+
+Coverage: 401 without a session; 403 for a missing or foreign Origin; 429 when the limiter denies and 503 when it is unavailable; extra keys rejected; only `{ company_name }` updated on `id = auth.uid()`; a database error returns "Could not save. Try again." with no database text in the body. The settings page loads a saved name, sends one PATCH, shows "Saved.", and shows the route error on failure. Save stays disabled until the value changes.
+
+### Known gaps
+
+- "Saved." stays until the next save attempt.
+- A sidebar name that falls back to `company_name` updates on the next full load.
+- The plan summary line still has its existing em dash. That line was not edited.
+- 30 saves an hour per user. Over the limit, the shared rate-limit response is returned.
+- No migration. Nothing was applied on `ldtmhafewfifdizgfrnn`. No live write, charge, or send. This PR does not merge. Paul reviews.
+
+## QUIET1
+
+### What was built
+
+Show name search is a literal contains match. `GET /api/shows?search=`, the catalog half of direct show search, and `getShowsFiltered` no longer pass a raw `%`, `_`, or `*` into PostgREST `ilike`. `*` is removed, because PostgREST maps it to `%` and a backslash does not escape it. One escape pass is undone first, so the search page and direct show search, which already escape `\`, `%`, and `_`, come out the same. A term that is empty after that returns `[]` with no query. A comma and a closing parenthesis stay literal on `.ilike()`.
+
+`POST /api/deals` looks up `show_name` with the same literal rules. A name that contains `*` uses `.eq`, because that character cannot be escaped in `ilike`. `GET /api/deals` returns `{ error: "Failed to fetch deals" }` and logs the error code only.
+
+The U1 wildcard gap, the U1b `*` gap on `/api/shows`, and the PR 101 cross-profile test item are closed. Migration 089's PGlite test now shows that another profile's caption on the same channel stays when one profile's connection is revoked or needs reauth. A third case pins the channel-wide active block. The SQL file was not edited.
+
+No screen, copy, or style changed. No live write.
+
+### Where
+
+- `lib/shows/search-pattern.ts` and `search-pattern.test.ts`
+- `lib/data/queries.ts` (`getShowsFiltered` search lines only) and `lib/data/show-search.test.ts`
+- `app/api/shows/route.test.ts`
+- `app/api/deals/route.ts` (`resolveShowId` and the GET catch) and `route.test.ts`
+- `supabase/migrations/089_youtube_caption_clear_by_channel.test.ts` (cases only)
+- `docs/jobs/QUIET1.md`
+- `docs/SENIOR_DEV_HANDOFF.md` (this section)
+
+`lib/stripe`, `lib/payouts`, `lib/billing`, and `lib/airchecks` were not edited. No `.sql` file was edited. No migration.
+
+### Tests
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run`: 434 files, 3655 passed, 41 skipped.
+
+`npx eslint` on the changed files: 0 errors. Main's pre-existing lint errors are untouched.
+
+`npx next build` compiled successfully.
+
+Covers `*` returning `[]` with no query, no double escape of an already escaped percent, a comma and a closing parenthesis staying literal, `GET /api/shows` forwarding the raw search param on the brand and agent branches, a deals `show_name` of `%` sent as `\%`, a deals `show_name` of `Show*` using `.eq` and not `.ilike`, `GET /api/deals` returning the fixed error with no database text, 089 keeping the other profile's caption for a revoked connection and for `reauth_required`, and 089's channel-wide active block.
+
+No UI change, so there are no screenshots.
+
+### Known gaps
+
+- 089's active-connection block is channel-wide across profiles, by design, pinned by test. Any active connection on that channel keeps the captions. The SQL was not changed.
+- `POST /api/deals` still returns `Failed to create deal:` plus the thrown message. This job changes the GET catch only.
+- No migration. This PR does not merge. Paul reviews.
+
+## PODSCAN-IMPORT1
+
+PODSCAN-IMPORT2 is the current import note. It keeps this checkpoint, adds the enrich gate, analysis, scoring fields, and the optional backfill. The paragraph below is the IMPORT1 behavior those changes sit on.
+
+### What was built
+
+A local command, `npm run podscan:import`, pulls Podscan shows worth keeping into `podscan_catalog` and `show_contacts`. Dry run is the default and writes nothing. `--commit` upserts those two tables only, and only after migration 093 is present, with `--floor` and `--confirm` equal to that floor's kept count. Search sends `a OR b OR ... OR z`, slices a 10,000 cap by audience band then category, and logs a category that is still at the cap. Sponsored shows are kept even when audience is 0 or null. Other shows need the floor. Emails come from `reach.email` and from `itunes:owner` on the feed. `reach.feed_email` is unused. Podcast detail is skipped when the search hit already has `listener_engagement`.
+
+### Where
+
+- `supabase/migrations/093_podscan_import.sql` and `093_podscan_import.test.ts`
+- `lib/podscan-import/**`
+- `scripts/podscan-import.ts`
+- `package.json` (one script) and `.gitignore` (`/.podscan-import/`)
+- `docs/jobs/PODSCAN-IMPORT1.md`
+
+`lib/podscan/client.ts`, `lib/enrichment/podscan.ts`, discovery, scoring, UI, API routes, `lib/stripe`, `lib/payouts`, `lib/billing`, and `lib/airchecks` were not edited by the import lane. Migration 093 was applied on 2026-11-20 by apply_migration. Migration 096 is not applied.
+
+### Tests
+
+`npx tsc --noEmit` clean. `npx vitest run`: 449 files, 3707 passed, 41 skipped. `npx eslint` on the importer TypeScript files: 0 errors. `npx next build` compiled.
+
+Sample dry run `--dry-run --sample 25` against Podscan and Apple, no database writes: 25 sponsored and 25 unsponsored candidates, 39 sponsored in the last 12 months, kept 50 at 1000, 2500, and 5000. Email coverage at each floor: Podscan only 3, Apple only 0, both 46, neither 1. Syntax 69 pass / 26 fail. MX 69 pass / 0 fail / 26 unknown. `DEMOGRAPHICS: PASS`, `LISTENER DATA: PASS`, `SPONSOR PROBE: PASS` (20 checked, no mismatches). Rate limit first 120 remaining 119, last 120 remaining 92. Podscan calls used: 28. Two capped slices, both sampled. Already in shows: 1 at each floor. A full write from this checkpoint is 45 enrich calls, 1 day at the 4500 budget. The sample is not the catalog.
+
+### Known gaps
+
+- No letters a-z. A show with none of those letters in the searched text is missed.
+- The sponsored pass also walks categories with no audience filter. A category still at 10,000 can still miss a null audience. A dry run does not drop a finished or stale checkpoint. `--fresh` drops it. A budget or daily stop upserts shows that already have an enrich entry.
+- `reach.feed_email` is unused.
+- A category still at 10,000 is logged and the run continues.
+- `latest_sponsored_at` is set only for the 20 shows in the sponsor check.
+- Reruns upsert. They do not delete an email the source dropped.
+- Migration 093 was applied on 2026-11-20. Migration 096 is not applied. Apply 096 only after merge and Chris's OK.
+- This lane does not touch `public.shows`.
+
+### Note
+
+The checkpoint now stores the sample size that produced it. A full run, or a commit, does not reuse a sample checkpoint. `GET /categories` is the documented object `{ categories: [{ category_id, category_name, category_display_name }] }`. If that call throws, or the body is not a category list, the run logs one scrubbed line and continues without category slicing. Failure lines name the step, the error name, and a short scrubbed reason. Chris needs to re-run the full dry run on his Mac.
+
+A dropped socket (`TypeError: terminated`, `fetch failed`, ECONNRESET, ETIMEDOUT, socket hang up) or a 5xx on search, categories, probe, probe check, or enrich is retried up to 5 times with increasing delay. Each try counts toward the Podscan budget and the 100 per minute gate. A 4xx other than 429 is not retried. The full dry run still has to be re-run on Chris's Mac.
+
+## KIDS-FILTER1
+
+### What was built
+
+Made-for-kids YouTube channels stay out of brand-facing results. Migration 095 adds nullable `youtube_channels.made_for_kids` and a partial index on the true rows. It does not change grants or policies. `service_role` already holds the table privileges, and a new column inherits them. The file is in the repo and is not applied. 092 is the latest migration on main. 093 is not in the repo. 094 is reserved for RELAY1, so 095 is the next free number.
+
+The library pull and the stats refresh request `channels.list` part `status` on the same call that already requests `snippet`, `statistics`, `topicDetails`, and `brandingSettings`. Google prices `channels.list` at 1 unit per call. Parts do not add units (https://developers.google.com/youtube/v3/docs/channels/list). `status.madeForKids` is stored on `made_for_kids`. True and false are stored. A missing flag is null. The pull budget, the refresh budget, and the quota reserve are unchanged because the call count is unchanged.
+
+`passesYouTubeMarketFilter` fails when the channel is made for kids. That is the filter the pull, the refresh, and the live discovery search already use. A true flag fails even when the country is US. A false flag stays in, including when a topic string also looks like children's content. A null flag fails only when `topic_categories` or niche tags contain a narrow phrase that is already on the row: children's music, kids music, or nursery rhyme, including the Wikipedia URL forms (`Children%27s_music`, `Nursery_rhyme`). Parenting & Family, Toy, Hobby, and Entertainment do not match.
+
+Until 095 is applied, the code does not crash and adult channels still return. The store probes `select made_for_kids limit 1`. A missing-column error is recognized before `isMissingLibraryTable`, because that helper also matches "does not exist" and "schema cache" and would otherwise stop the pull. Selects and upserts omit the column. An upsert that still hits the missing column retries without it. Brand search selects the column and, on that same error, retries without it. The topic fallback still runs, because `topic_categories` already exists. The store caches a missing column for the life of that process. A cron run is a new process, so the first refresh after apply stores the flag. Brand search does not cache the miss.
+
+### Where
+
+- `supabase/migrations/095_youtube_made_for_kids.sql` and `095_youtube_made_for_kids.test.ts` (repo only, not applied)
+- `lib/youtube-library/kids.ts` and `kids.test.ts`
+- `lib/enrichment/youtube.ts` (`status` on `channels.list`, `madeForKids` on the mapped channel) and `youtube.test.ts`
+- `lib/discovery/discover-shows.ts` (`passesYouTubeMarketFilter`) and `discover-shows.test.ts`
+- `lib/youtube-library/store.ts` (column on the upsert, `listEligible`, `listHighScoringChannels`)
+- `lib/youtube-library/pull.ts` (unchanged caller; the market filter and the mapped channel store the flag) and `pull.test.ts`
+- `lib/youtube-library/refresh.ts` (unchanged caller) and `refresh.test.ts`
+- `lib/youtube-library/read.ts` (`rankLibraryMatches`) and `read.test.ts`
+- `lib/youtube-library/brand-read.ts` and `brand-read.test.ts`
+- `docs/jobs/KIDS-FILTER1.md`
+- `docs/SENIOR_DEV_HANDOFF.md` (this section, plus one line each on L1 and U1b)
+
+`lib/stripe`, `lib/payouts`, `lib/billing`, `lib/airchecks`, and `lib/billing/plans.ts` were not edited. No screen, style, copy, or animation was edited. No Vercel env change. Nothing was applied on `ldtmhafewfifdizgfrnn`.
+
+Brand read paths that now exclude kids channels:
+
+- U1b brand search: `searchLibraryCreators` and `getLibraryCreator` (`GET /api/library/creators` and `/shows/search/youtube/[channelId]`).
+- Discovery: `listEligible` and `rankLibraryMatches`, which feed `takeLibraryThenLive`.
+- Scoring: conviction scoring consumes that discovery list. Kids channels are removed before the list is returned. `lib/scoring` was not edited.
+- Library fallback: the live YouTube search inside `discoverFromYoutubeLive` uses `passesYouTubeMarketFilter` before a channel can be returned. That search runs when the library has fewer than 10 matches.
+- Refill: `listHighScoringChannels` drops the same rows so the pull does not mine them for the next searches.
+
+### Tests
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run`: 438 files, 3682 passed, 41 skipped.
+
+`npx eslint` on the changed TypeScript files: 0 errors. The 19 warnings are existing unused arguments in tests this job did not introduce.
+
+`npx next build` compiled successfully and generated 149 pages.
+
+Covers true excluded, false kept (including a children's-music topic on a false flag), and the null fallback for a Wikipedia children's-music URL and for nursery rhyme. Parenting & Family, Toy, and Hobby stay. The pull stores the flag and still spends `SEARCH_UNITS + CHANNELS_LIST_UNITS` (101) for one search and one details call. The refresh stores the flag in 1 unit, one `channels.list` for the batch. Brand search and the profile return null for a kids row, retry without the column when it is missing, and still return an adult row. Library discovery keeps the false row and drops the true row and the null nursery-rhyme row. No UI change, so there are no screenshots.
+
+### Known gaps
+
+- Migration 095 is not applied. Apply on `ldtmhafewfifdizgfrnn` only after merge and Chris's own-words OK.
+- About 11,000 existing rows stay null until the normal refresh reaches them. The flag does not add API calls. `channels.list` is already 1 unit per 50 ids, and `status` is another part on that call. Covering about 11,000 rows is 220 of those calls, 220 units, for the flag itself. The refresh also reserves uploads-playlist stats: `uploadsBatchWorstCaseUnits(10)` is 13, five groups per 50 channels is 65, plus the 1 unit details call is 66. The daily refresh budget is 1,000 units, so that reservation covers 750 channels a day (15 batches). About 11,000 rows take 15 refresh days at that ceiling. The 200 second pass can stop a run sooner. The next day continues from the oldest `stats_refreshed_at`. There is no separate backfill job. The pull's 1,000 unit refresh reserve and the 2,000 unit email reserve are unchanged.
+- Until a row is refreshed, only the narrow topic fallback drops it. A kids channel whose topics are Toy, Hobby, or Entertainment (Vlad and Niki, Kids Diana Show, and similar) stays in brand results until `made_for_kids` is stored true and the market filter fails it.
+- A store process that probed before 095 was applied keeps omitting the column until that process restarts.
+- This PR does not merge. Paul reviews.
+
+## DEAL-RECORD1: Booked deal price record
+
+### What was built
+
+`PATCH /api/deals/[id]` no longer writes the request body through the service role. Each party has an allowlist. The check uses the auth user id, not an email.
+
+A buyer (`brand_id`, `agency_id`, or the user on the brand profile) may set notes, the legacy status moves, placement, ad format, flight dates, the content flags, competitor names, exclusivity days, and ROFR days. A show (`agent_id`, or the user on the show profile) may set notes and those same status moves. Money, identity, payment, and signature columns are refused. The legacy screen always resends `price_type`, `cpm_rate`, `guaranteed_downloads`, `num_episodes`, and on a flat deal `net_per_episode` and `total_net`. Those keys are dropped when the value equals the stored value, and they are not written. A flat-rate save sends `cpm_rate` 0. That 0 is dropped when the stored `price_type` is `flat_rate`, because the stored rate is the computed CPM. A different value is 400. `planning` to `io_sent` and `io_sent` to `live` still work. Setting `completed` is 403 when the stored status is not already `completed`. A resent `completed` is dropped. After `brand_signed_at`, `show_signed_at`, or `docusign_envelope_id` is set, every edit is 403. There is no post-signing field on this route. A disallowed key rejects the whole body. The JSON error is a fixed sentence with no database text and no ids. GET and DELETE errors are fixed sentences too.
+
+`updateDeal` refuses the write if any key is outside that buyer list, so a body cannot ride through the admin client. The IO send route still sets status to `io_sent`.
+
+Migration 099 adds `public.deal_price_records`, one row per deal. The header says NOT APPLIED LIVE, CHRIS MUST NAME IT. It is not applied. `deal_id` references `deals` on delete restrict. Price, terms, unit, and flight are inserted once. A trigger blocks later updates to those columns. `signed_io_pdf_url` may change only from null to a value. Outcome and rebook columns stay writable by `service_role`.
+
+RLS is on. `service_role` has select, insert, update, and delete. `authenticated` has select only. `anon` has nothing. The select policy mirrors the deals select policies: `auth.uid()` is the legacy brand, agent, or agency, or the user on the brand profile, or the user on the show profile. There is no authenticated write policy.
+
+The snapshot is taken from the deal, the insertion order whose number is `IO-` plus the first 8 characters of the deal id, and that order's lines. A legacy yearly IO number on the same deal is left out. `flat_rate` is stored as `flat`.
+
+The DocuSign `show_signed` / `completed` branch creates the row and the rebook link after the IO is marked signed. The first pass runs after the signed PDF path is stored. A retry runs on the idempotent path. If the row's `signed_io_pdf_url` is still null and the deal now has a path, that retry writes the path. `linkRebook` points the new row at the latest earlier row for the same show and the same brand, and sets `rebooked` on that earlier row.
+
+After a successful `deliverAndChargeLine` charge, `delivered_units` is the count of verified lines, `actual_downloads` is their sum, and `delivered_at` is the time of this delivery. `make_good` stays until every line is delivered, then it becomes `delivered`. `cancelled` stays. The charge and the rollback are unchanged. After a make-good approval, the approved count, the credit total, and `outcome_status` `make_good` are stored. A decline does not change the row. Saving or clearing a conversion report writes `reported_conversions`.
+
+`DELETE /api/deals/[id]` returns 403 once either party has signed, once `docusign_envelope_id` is set, or once a price record exists.
+
+A record failure is logged as a fixed scope and a short code. The log does not include the database message. The parent flow still returns success.
+
+`GET /api/v1` and MCP `get_deal` were not extended. Those reads are a fixed brand-key allowlist, and the show party is not a caller there. A party-scoped price-record read is a follow-up.
+
+### Where
+
+- `app/api/deals/[id]/route.ts` and `route.test.ts`
+- `lib/data/queries.ts` (`updateDeal` only) and `lib/data/update-deal.test.ts`
+- `lib/deal-records/**`
+- `app/api/webhooks/docusign/route.ts` and `route.test.ts`
+- `lib/delivery/mark-delivered.ts` and `mark-delivered.test.ts`
+- `lib/make-goods/decide.ts` and `decide.test.ts`
+- `lib/learning/store.ts` and `store.test.ts`
+- `supabase/migrations/099_deal_price_records.sql` and its test
+- `docs/jobs/DEAL-RECORD1.md`
+- `docs/WAVE_HISTORY.md` (one schema bullet)
+- `docs/SENIOR_DEV_HANDOFF.md` (this section)
+
+No screen, style, or animation was edited. `lib/stripe`, `lib/payouts`, `lib/billing`, `plans.ts`, `lib/airchecks`, and the invoice mark-paid path were not edited. `payment_off_platform` is copied into the terms snapshot and otherwise unchanged. No Vercel env change. Nothing was applied on `ldtmhafewfifdizgfrnn`.
+
+### Tests
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run`: 463 files, 3822 passed, 41 skipped.
+
+`npx eslint` on the changed TypeScript files: 0 errors.
+
+`npx next build` compiled successfully and generated 149 pages.
+
+Covers an allowed note, a refused money field, a refused edit after `brand_signed_at`, a non-party 404, a generic error body, `updateDeal` refusing `agreed_cpm` before a query, snapshot choice of the signed IO, a second insert that does not rewrite the total, rebook linking, outcome updates, a thrown record write that leaves the charge, the approval, the conversion save, and the DocuSign 200 in place, and the migration grants plus a non-party select. No UI change, so there are no screenshots.
+
+### Known gaps
+
+- Migration 099 is not applied. Apply on `ldtmhafewfifdizgfrnn` only after merge and only when Chris names 099.
+- Until 099 is applied, the hooks log a failure code and the booking, delivery, make-good, and conversion flows continue.
+- The legacy deal screen was not changed. An unchanged price echo is ignored. A changed CPM, download count, or episode count on that screen still returns 400.
+- A party cannot mark a deal `completed` on this route. The IO screen that sent that status was not changed.
+- v1 and MCP do not return the price record yet.
+- Rebook races are a follow-up. Two bookings for the same brand and show can both take the same `prior_record_id` if they link at the same time. The next change should add a partial unique index on `prior_record_id` where it is not null, so only one later row can point at a given earlier row.
+- This PR does not merge. Paul reviews.
+
+## VERIFY-RANK1: claimed ownership feeds ranking
+
+### What was built
+
+`shows.ownership_status` can be `unclaimed`, `claimed`, or `verified`. Claimed is not a deal profile id and not a brand-typed email. A deal counts only when the show accepted or signed, the deal is not declined or cancelled, `show_profiles.user_id` is the `domain_events.actor_id` on that action, `sent_to_email` matches a `show_contacts` row with source `podscan` or `apple_rss`, and that auth user has `email_confirmed_at`. An owner row counts only when `slug` is `owner-` plus that user's id, the slug `resolveOwnerShowId` writes, and the contact email is that confirmed login. A verified proof stays `verified`. A pending proof stays a tag. An agent roster claim does not set this column. `shows.is_claimed` stays deprecated. `shows.is_verified` stays and is not read.
+
+Ranking uses `ownershipTier` in `lib/scoring/conviction.ts`. The bonus is `OWNERSHIP_RANK_BONUS`: unclaimed 0, claimed 1, verified 3, on the 0-100 composite, then clamped. It is a sort nudge on every campaign. Unclaimed shows stay in the list. Brand-facing guidance does not say claimed or verified. `/api/v1/shows` and MCP do not return `ownership_status`. Whether they should is an open decision for Chris. The first-campaign trusted-host bump still adds 2 points for a recorded sponsor. A verified host does not also take that 2 for verification, because the ranking bonus already counted it. The live sort is `scoreCandidatesAgainstRings`. `lib/scoring/index.ts` is the old Podscan scorer and was left alone.
+
+`syncShowClaim` runs when a deal is created with a show profile, when onboarding backfills that profile onto accepted deals, when a show account resolves or creates its owner show, and when a deal is deleted. The backfill still links the profile. That link does not by itself mark the show claimed. If the tight rule no longer holds, claimed goes back to unclaimed. A claimed or unclaimed update also requires `ownership_status <> verified`, so a verify that lands between the read and the write is kept. O2 and O4 still write `verified` through `writeOwnershipStatus`. Non-admin patches cannot set `data_sources`. `importShows` drops `data_sources`.
+
+Before migration 100, a `claimed` write hits check constraint `23514`. That write logs `[ownership] 23514` and continues. Claim, verify, and profile flows still succeed. Ranking applies the tight rule in memory. A stored `unclaimed` is not reported as claimed on the public API.
+
+Migration 100 widens the check and backfills claimed where the rule holds. It does not downgrade verified. No new table, function, grant, or RLS change. The header says NOT APPLIED LIVE, CHRIS MUST NAME IT. It was not applied.
+
+No screen, style, or animation was edited. `lib/stripe`, `lib/payouts`, `lib/billing`, `plans.ts`, `lib/airchecks`, and `lib/podscan-import` were not edited. Migrations 097 to 099 were not edited. No Vercel env change. Nothing was written to the live database.
+
+### Where
+
+- `supabase/migrations/100_ownership_claimed_state.sql` and its test
+- `lib/ownership/tier.ts` and `tier.test.ts`
+- `lib/ownership/persist.ts` and `persist.test.ts`
+- `lib/ownership/status.ts` and `status.test.ts`
+- `lib/ownership/check.ts` and `lib/ownership/review.ts` (verified writes go through `writeOwnershipStatus`)
+- `lib/scoring/conviction.ts`, `conviction.test.ts`, and `lib/scoring/trusted-host.ts`
+- `lib/discovery/hydrate-demographics.ts` (copies the tier onto candidates before scoring)
+- `lib/discovery/conviction-discovery.test.ts` (unclaimed stays, and better fit still ranks first)
+- `lib/data/queries.ts` (deal create, onboarding backfill, deal delete, and stripping the column from show writes)
+- `lib/data/show-surfaces.ts` (owner show resolve)
+- `lib/data/show-transform.ts` and `lib/data/types.ts`
+- `lib/shows/can-edit-show.ts` (client patches cannot set `ownership_status` or, unless admin, `data_sources`)
+- `lib/api/v1/serializers.ts`, `reads.ts`, and `openapi.ts`
+- `docs/jobs/VERIFY-RANK1.md`, plus short pointers in `docs/jobs/O1.md`, `O2.md`, `O4.md`, `docs/api/MCP.md`, and `SCORING_CALIBRATION.md`
+- `docs/SENIOR_DEV_HANDOFF.md` (this section)
+
+### Tests
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run`: 468 files, 3856 passed, 41 skipped.
+
+`npx eslint` on the changed TypeScript files: 0 errors. One warning is the pre-existing unused `genres` binding in `lib/scoring/conviction.test.ts`. This job did not add it.
+
+`npx next build` compiled successfully and generated 149 pages.
+
+Covers a bare deal profile that stays unclaimed, a sourced accept whose recorded actor is the confirmed show user, a declined deal, a brand actor, a brand-typed email, an unconfirmed login, a server owner slug next to a forged slug with one profile query and one auth query, the 23514 claimed write, a stale read that does not downgrade verified, no claimed or verified sentence in guidance, an unclaimed show with better fit still ranking first, a non-admin patch and an import dropping `data_sources`, and no `ownership_status` on the v1 show payload. No UI change, so there are no screenshots.
+
+### Known gaps
+
+- Migration 100 is not applied. Apply on `ldtmhafewfifdizgfrnn` only after merge and only when Chris names 100.
+- Until 100 is applied, the column stays `unclaimed` or `verified`. Ranking still applies the tight rule in memory. The log line is `[ownership] 23514`. The public API does not report claimed from an unclaimed column.
+- `lib/scoring/index.ts` does not apply the bonus. Live discovery does not use that scorer.
+- An agent roster claim is still a pending rep link. It does not set `ownership_status`.
+- Deal-based claims stay off until a signed-in show action records `auth.uid()` as `domain_events.actor_id`. Token accept logs `deal.created` with no actor. Accept-counter records the brand. The DocuSign webhook logs `io.show_signed` with no actor. This lane does not add that plumbing. Until then, claimed comes only from the owner-row branch. The deal-branch test covers that future event, not a current route. Confirmed logins are read with `auth.admin.getUserById`, not the auth schema.
+- Edit rights from a deal `show_profile_id` or a `show_owner` contact email are closed in SHOW-EDIT-SEC1, pending migration 101. `canEditShow` and `user_owns_show` use the same rule as the claimed ranking check. `getVerifiedProfileTies` is unchanged and is no longer the edit check. Apply 101 only after Chris names it.
+- Whether `/api/v1/shows` and MCP should return `ownership_status` is an open decision for Chris. They do not, in this lane. `transformShow` also leaves the column off, so the brand campaign page does not receive it. Scoring reads the raw row in `getShowsBySlugs`. `GET /api/shows` and `GET /api/shows/[id]` still return it to the show owner or an admin.
+- This PR does not merge. Paul reviews.
+
+## SHOW-EDIT-SEC1: close forgeable show edit rights
+
+### What was built
+
+Catalog edit is limited to the real show owner or an admin. A brand can no longer gain edit rights by sending outreach to an email it controls and accepting it. `deals.show_profile_id` and a `show_owner` contact email are not enough.
+
+`showEditGrant` in `lib/ownership/edit-rights.ts` is the shared check. `canEditShow` calls it. `ownershipVisibleIds` calls it before `ownership_status` is returned. `fullShowIdsForCaller` calls it, so a deal profile id does not unlock contact or the rate card. `replaceOwnerSurfaces` calls it, and a verified proof is a catalog candidate, so those surfaces land on the catalog show. Identity is `auth.uid()` through `getUserById`. `profiles.email` is not read. An admin grant also requires `email_confirmed_at`.
+
+The rule matches claimed ranking in `lib/ownership/persist.ts`, plus a verified `show_ownership_proofs` row whose `user_id` is this auth user. The verify flow already stores that id. Admin approve stores the admin on `decided_by` and leaves `user_id` in place. A verified column with no proof for this user does not grant edit. The deal branch requires an accepted or signed deal, a sourced `show_contacts` email (`podscan` or `apple_rss`), a confirmed login, and `domain_events.actor_id` equal to this user. No current route records that actor, so the branch is dormant. An approved roster link is not an edit grant. Create, import, and claim are unchanged.
+
+Geography writes return immediately when the profile has no `user_id`, and they write only shows `showEditGrantIds` grants. Scoring geography and market-signal profile ties use that same filter. A bare deal or a show_owner email without the server slug does not change `shows.demographics` and does not add host history. The v1 `verified` flag is true only when `ownership_status` is `verified` and a verified proof row exists for that show.
+
+Migration 101 replaces `user_owns_show` and is not applied. The header says NOT APPLIED LIVE, CHRIS MUST NAME IT. The function stays security invoker and calls `private.show_edit_grant`, a security definer with `search_path = ''`, because authenticated cannot read `show_contacts`, `domain_events`, or `auth.users`. The helper returns a boolean only. Execute stays with authenticated and service_role. anon and public stay revoked. No new table. Apply 101 in the same step as the merge. Until then, a direct PostgREST write to `show_surfaces` still uses the old body, and that path is exploitable. App edits already use the helper.
+
+`getVerifiedProfileTies` itself is unchanged. Callers that used to trust it for edit, geography, the full show, or verified no longer do.
+
+No screen, style, or animation was edited. `lib/stripe`, `lib/payouts`, `lib/billing`, `lib/airchecks`, and `plans.ts` were not edited. The importer was not edited. The exposure allowlist adds `supabase/migrations/101_` so the migration may name `show_contacts`. Nothing was written to `ldtmhafewfifdizgfrnn`.
+
+### Where
+
+- `lib/ownership/edit-rights.ts`
+- `lib/shows/can-edit-show.ts` and its test
+- `lib/shows/public-fields.ts` owner check and its test
+- `lib/data/show-surfaces.ts` and its test
+- `app/api/shows/route.test.ts` and `app/api/shows/[id]/route.test.ts` (ownership visibility mock)
+- `supabase/migrations/101_show_edit_ownership.sql` and its test
+- `lib/podscan-import/exposure.test.ts` (allowlist only)
+- `docs/jobs/SHOW-EDIT-SEC1.md`
+- `docs/jobs/VERIFY-RANK1.md` (one sentence points here)
+- `docs/SENIOR_DEV_HANDOFF.md` (this section)
+
+### Tests
+
+Covered here: a second account that accepts a brand outreach cannot edit; the same accept with no recorded actor cannot edit; a future sourced show action can; the server owner slug can; a forged slug cannot; an unconfirmed login cannot, including an unconfirmed admin; a verified proof grants only the stored user id; an admin grant uses the confirmed auth login and does not read `profiles.email`; an approved roster link does not edit; a bare deal does not receive surfaces; a verified proof does; a bare deal and a show_owner email without the server slug leave demographics unchanged; a granted owner still writes; a deal-only tie adds no scoring geography and no market-signal host history; v1 `verified` stays false for a deal or an email tie and turns true only with the column and a proof; PGlite shows the same results for `user_owns_show`, including a blocked surface insert.
+
+### Known gaps
+
+- Migration 101 is not applied. Apply it on `ldtmhafewfifdizgfrnn` in the same step as the merge, and only when Chris names 101. Until then, direct PostgREST writes to `show_surfaces` still use the previous `user_owns_show` body, and that path is exploitable. App edits already use the new helper.
+- Deal-based edit stays off until a signed-in show action records `auth.uid()` as `domain_events.actor_id`.
+- Later: clearing `verified` when a verified owner changes `rss_url`, `youtube_channel_id`, or `name`. Not this PR.
+- Later: `addDealGrants` reads `domain_events` for the actor with no row limit. The branch is dormant because no current route records that actor. Not this PR.
+
+## VERIFY-BADGE1
+
+### What was built
+
+Brands see a small "Verified" badge next to a show name only when that show proved ownership. Claimed and unclaimed shows show nothing.
+
+`verifiedShowIds` in `lib/shows/verified-flag.ts` is the one rule. It uses the service-role client. An id is included only when `shows.ownership_status` is `verified` and a `show_ownership_proofs` row for that show has `status` `verified`. Reads use `.in()` in chunks of 80. Any read error returns an empty set. The log is `[shows] verified read` plus a Postgres code, or `unknown`. It does not include a show id.
+
+A deal, a show profile, a contact email, `shows.is_claimed`, `shows.is_verified`, and `getVerifiedProfileTies` are not read. `/api/v1` calls the same helper. Its `verified` boolean is unchanged. `ownership_status` stays off the v1 payload and off the brand search payload.
+
+The campaign page stamps `verified` onto the test, scale, and bench cards after the tier read. Ranking does not use the flag. The conviction bonus from VERIFY-RANK1 is unchanged. `GET /api/shows` adds the boolean on the brand and show paths that feed search. The agent roster body is unchanged. The badge renders only when `verified === true`. The accessible name is "Verified show". Colors are existing `--ts-*` tokens. No new animation.
+
+No migration. Nothing was written to `ldtmhafewfifdizgfrnn`. `lib/stripe`, `lib/payouts`, `lib/billing`, `lib/airchecks`, and `plans.ts` were not edited. No Vercel env change.
+
+### Where
+
+- `lib/shows/verified-flag.ts` and its test
+- `components/shows/VerifiedBadge.tsx` and its test
+- `lib/api/v1/reads.ts` (calls the helper)
+- `lib/discovery/tiered-universe.ts` (optional `verified` on the card type; the tier reader does not set it)
+- `app/(dashboard)/campaigns/[id]/page.tsx` (stamps the flag)
+- `app/(dashboard)/campaigns/[id]/conviction-discovery-view.tsx` and its test
+- `app/(dashboard)/shows/search/search-client.tsx` and its test
+- `app/api/shows/route.ts` and its test
+- `docs/jobs/VERIFY-BADGE1.md`
+- `docs/SENIOR_DEV_HANDOFF.md` (this section)
+
+### Tests
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run`: 473 files, 3890 passed, 41 skipped.
+
+`npx eslint` on the changed TypeScript files: the new files are clean. `search-client.tsx` still reports the pre-existing `react-hooks/set-state-in-effect` error on the idle branch of the search effect. That line is unchanged from main. `conviction-discovery-view.test.tsx` still has two pre-existing unused-var warnings (`score`, `entry`).
+
+`npx next build` compiled successfully and generated 149 pages.
+
+Covers a verified column plus a verified proof, a verified column with no proof, claimed and unclaimed rows, a verified proof on a claimed or unclaimed show, `is_verified` and `is_claimed` alone, a read error, a thrown read, chunked `.in()` calls, v1 `verified` still false for a deal or an email and true only with the column and a proof, the search payload dropping `ownership_status`, and the badge on test, scale, and bench cards plus search results only when `verified` is true.
+
+### Known gaps
+
+- Live `ldtmhafewfifdizgfrnn` has no verified shows today. The screenshots use a mocked verified show.
+- The agent roster response from `GET /api/shows` does not add `verified`. Brand search does not use that branch.
+- This PR does not merge.
+
+## RELAY1a: outreach relay part 1
+
+### What was built
+
+Brand outreach now goes out as "<Brand> via Taylslate" on a private per-outreach relay thread. Pitch text, counter messages, decline reasons, and legacy bulk bodies are stripped of emails, phone numbers, and contact links before they are stored or sent. Reply-To stays `outreach@taylslate.com` until `RELAY_INBOUND_ENABLED` is the string `"true"`. That flag is not set.
+
+A successful send adds the catalog show to `brand_crm_shows` when the brand's plan includes CRM. The row stores the show id and the source. It does not store an email or a phone. The show-side hook runs on the first in-app response and writes nothing, because shows have no CRM.
+
+Show contact email is removed on the server from brand-facing payloads until both sides have signed and the deal is not cancelled. The show owner, an admin, a roster agent, and either party after unlock still receive it. Outreach recipients are resolved from the show id on a campaign the caller owns. A brand-supplied address is ignored. The composer, the outreach list, and the three legacy draft spans say "Sent through Taylslate".
+
+Migration 094 is a file only. It is not applied. If the tables are missing, outreach still sends with today's Reply-To.
+
+No inbound webhook, no reply forwarding, no attachment path, and no DocuSign, Stripe, payout, billing, or aircheck change. `plans.ts` was not edited. No Vercel env change. Tests mock every send.
+
+### Where
+
+- `supabase/migrations/094_outreach_relay.sql` and its test
+- `lib/relay/` (strip, unlock, address, threads, crm, contact visibility, recipient, brand payload test)
+- `app/api/outreach/route.ts` and `lib/email/templates/outreach.ts`
+- `app/api/outreach/[token]/_shared.ts`
+- `app/api/campaigns/outreach/send/route.ts` and `generate/route.ts`
+- `lib/crm/store.ts` (`listCrmShows` also reads `brand_crm_shows`)
+- `lib/shows/public-fields.ts` (`projectShowsForViewer`)
+- `app/api/shows/route.ts`, `app/api/shows/[id]/route.ts`, `lib/discovery/direct-search.ts`
+- campaign page, plan page, and outreach page props
+- `components/outreach/ComposerModal.tsx` and `ShowListWithOutreach.tsx`
+- `app/(dashboard)/campaigns/[id]/campaign-detail.tsx` (the three contact spans and the send body)
+- `lib/data/queries.ts` (`getCampaignsForUser` only)
+- `lib/outreach/public.ts` (`redactOutreachForViewer`)
+- `app/api/campaigns/[id]/outreach/route.ts` and `app/api/deals/[id]/route.ts`
+- `lib/api/v1/reads.ts` and `serializers.ts` (MCP `list_shows` and `get_show` inherit it)
+- `docs/jobs/RELAY1.md`
+- `docs/SENIOR_DEV_HANDOFF.md` (this section)
+
+Two existing tests had to move with the new boundary and are not in the original Owns list: `app/api/v1/reads.route.test.ts` (a planning deal no longer returns `owned@example.com`) and `lib/security/rate-limit.test.ts` (bulk send results no longer include `to`).
+
+### Tests
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run`: 485 files, 3941 passed, 41 skipped.
+
+`npx eslint` on the changed and new TypeScript files: 0 errors. Pre-existing warnings remain on `campaign-detail.tsx` (an `<img>` and two unused indexes), `lib/email/templates/outreach.ts` (unused `emailParagraph`), `app/api/v1/reads.route.test.ts`, and `lib/security/rate-limit.test.ts`. This job did not add those lines.
+
+`npx next build` compiled successfully and generated 149 pages.
+
+New tests cover strip patterns and a long-string timing guard, unlock states, token shape and the env flag, thread create, conflict, and a missing table, CRM plan and no-write cases, contact visibility, server-side recipient resolution, brand payloads without the fixture address, the composer, the outreach row, bulk results without `to`, and migration 094 text. No test sends real mail. No path in Owns passes an `attachments` key to `sendEmail`.
+
+### Known gaps
+
+- Migration 094 is not applied. Apply it on `ldtmhafewfifdizgfrnn` only when Chris names 094. Until then, thread create and the CRM insert fail soft and outreach still sends.
+- Inbound mail is not built. Forged or unknown inbound mail is RELAY1b. Do not set `RELAY_INBOUND_ENABLED` until 1b and the reply domain are live.
+- Shows have no CRM. The first-response hook returns `no_show_crm`.
+- The legacy bulk send has no thread and no "via Taylslate" From. Its body is stripped and its recipient is resolved on the server.
+- Direct PostgREST reads of `shows.contact_email`, campaign JSON contact fields, and `outreaches.sent_to_email` are still possible with the brand's own session. IO documents before signing still include the show email. Those are RELAY1c and need a migration number from Chris. See `docs/jobs/RELAY1.md`.
+- This PR does not merge.
+
+### Review fixes
+
+The contact stripper no longer rescans a phone run one character at a time, and the LinkedIn pattern uses a bounded host. A catalog show id is resolved only when that id is already on the campaign. `serializeShow(row, false)` hides the email. Contact visibility reads are chunked at 80, and list routes only ask about shows that receive the full object. The outreach page loads reach flags in one batch. Migration 094 adds `idx_relay_messages_thread_id`. `lib/podscan-import/exposure.test.ts` now expects the boolean `serializeShow` call to hide `contact_email`. That file was not on the original Owns list, and the new default made its old assertion false.
+
+## RELAY1c: hide show contact from the data API
+
+### What was built
+
+Migration 102 is a file only. It is not applied. `authenticated` loses table SELECT on `shows`, `outreaches`, and `insertion_orders`, then receives column SELECT without `contact_email`, `sent_to_email`, or `publisher_contact_email`. `anon` keeps nothing. Policies and `service_role` stay. The same statement strips `contactEmail` and `contact_email` from saved campaign JSON. On 2026-11-23 that is 2 campaigns and 39 scored show elements.
+
+User-scoped reads of those tables name `lib/shows/read-columns.ts`. The address is added back only after `contactVisibleShowIds` or `contactVisibleOutreachIds`, through `attachVisibleShowContacts` and `attachVisibleOutreachEmails`. Campaign writers no longer store a show contact. Recipient resolution reads the catalog with the service role. A hidden show needs an approved roster row or a deal from an accepted outreach. A planted address in campaign JSON is never used.
+
+GET `/api/deals/[id]/io` and POST `/api/deals/[id]/io/send` require deal party membership. A locked brand gets an empty publisher email and `publisher_contact_hidden: true`. A brand save with an empty publisher email does not wipe the stored value. The send response drops `senderEmail`. The send recipient is the agency or advertiser address. Legacy create-deals and generate-ios cannot plant a discoverable show or a contact from the request or from campaign JSON.
+
+POST and PATCH `/api/deals/[id]/io` use that same blanking, including the 409 returned when an IO already exists. A locked brand cannot write `publisher_contact_email` on PATCH or on a new POST. generate-ios runs `pitchableShowIds` on a slug match and does not reuse the show or store its address when the gate fails. A shared Podscan id prefers the discoverable row, then a tied row, ordered by id. The contact-read guard rejects `shows(*)`, `outreaches(*)`, `insertion_orders(*)`, and embeds that name a withheld column, on any non-admin select. IO route errors return a generic message and log `error.code` only.
+
+102 does not revoke UPDATE on `campaigns.selected_show_ids`. One column would not close a path the brand can also write through the JSON arrays. RELAY1d validates selections. io/generate still returns the IO row without `publisher_contact_email` until RELAY1d.
+
+### Where
+
+- `supabase/migrations/102_hide_show_contact_columns.sql` and its test
+- `lib/shows/read-columns.ts`
+- `lib/relay/campaign-contacts.ts`, `lib/relay/contact-visibility.ts`, `lib/relay/recipient.ts`
+- `lib/data/queries.ts` (the 12 reads, the invoice fallback, and the three campaign writers)
+- `lib/discovery/direct-search.ts`, `lib/discovery/scored-show-adapter.ts`
+- `app/api/shows/route.ts`, `app/api/shows/[id]/route.ts`, `app/api/shows/[id]/enrich/route.ts`
+- `app/(dashboard)/shows/page.tsx`
+- `app/api/campaigns/[id]/outreach/route.ts`, `app/(dashboard)/campaigns/[id]/outreach/page.tsx`
+- `app/api/outreach/route.ts` (not-found copy only)
+- `app/api/campaigns/deals/route.ts`, `app/api/campaigns/plan/generate-ios/route.ts`
+- `app/api/deals/[id]/io/route.ts`, `app/api/deals/[id]/io/send/route.ts`
+- `lib/relay/contact-reads.test.ts`
+- `docs/jobs/RELAY1c.md`
+
+Tests outside the original Owns list that had to move with the new boundary: `app/api/campaigns/[id]/show-search/add/route.test.ts`, `app/api/outreach/catalog-guard.test.ts`, `app/api/campaigns/outreach/send/route.test.ts`, `lib/security/rate-limit.test.ts`.
+
+### Tests
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run`: 491 files, 3992 passed, 41 skipped.
+
+`npx eslint` on the changed TypeScript files: 0 errors. Pre-existing warnings remain on `lib/discovery/scored-show-adapter.test.ts` (`w7` unused) and `lib/security/rate-limit.test.ts` (`enforceAuthMagic` unused).
+
+`npx next build` compiled successfully and generated 149 pages.
+
+PGlite proves the column revoke, the owner policy, the scrub, and a second run that updates 0 rows. No test sends real mail. 102 was not applied.
+
+### Known gaps
+
+- Migration 102 is not applied. Apply it on `ldtmhafewfifdizgfrnn` only when Chris names 102. It scrubs 2 live campaigns and 39 saved contact entries. 28 Podscan-only saved shows in one April campaign will show "No contact on file yet".
+- After it is applied, run the introspection block in the migration header.
+- IO document text, legacy IO screens, campaign selections validation, and the dead "Copy email" buttons are RELAY1d. RELAY1d has no migration.
+- io/generate's JSON for the agent side does not include the publisher address until RELAY1d. The stored IO still has it, read with the service role at generate-ios time.
+- This PR does not merge.
+
+## RELAY1d: hide contacts both ways until signing
+
+### What was built
+
+Decision 8: the brand's contact is hidden from the show until the IO is signed, symmetric to decision 7. Same unlock rule, same masked text, admins exempt. Chris confirmed it on 2026-11-23 at 11:24 PM MT.
+
+Every IO document, IO screen, and IO JSON a brand or agency sees shows the show address as "Sent through Taylslate" (PDF and screen) or an empty string (JSON) until unlock. The show owner, show agent, and a roster party on the deal see the brand and agency addresses the same way. Each side still sees its own address. An admin sees both. After both sides have signed and the deal is not cancelled, both see both. A read error or missing deal stays masked.
+
+Wave 12 deals leave `agent_id` empty and authorize the show by `show_profile_id`. Preview and GET deal copy that owner onto the party column the shared rule already reads. The copy is not stored. Legacy deals still decide visibility from `brand_id`, `agency_id`, and `agent_id` only. On an agent-created deal the agent is `brand_id`, so they keep the advertiser address they typed. A show-side caller on a deal with a different `brand_id` cannot read or overwrite it.
+
+DocuSign files are unchanged. `send-to-docusign` still calls the generator with no visibility flags, so both contact blocks on the document read "Sent through Taylslate". `createEnvelope` still receives the real brand and show account emails. The show still gets the DocuSign email. The signed copy stays masked because it is fixed at envelope creation.
+
+POST `/api/deals/[id]/io/send` emails only `getAuthEmail` of `deal.agency_id` or, if that is empty, `deal.brand_id`. It does not read an IO column or the request body for the recipient. It is rate limited fail-closed at 10 an hour and 30 a day. The response includes `to` only when the caller may see the brand side. A caller who is the recipient account gets 409 "No recipient on file for this IO". That includes agent-created legacy deals.
+
+PUT `/api/campaigns/selections` accepts only shows the brand may put on its own campaign. The two dead "Copy email" buttons are gone from the legacy campaign draft cards. The "Sent through Taylslate" spans stay.
+
+No migration. No new env var. No Vercel change. No real email. `lib/docusign`, `lib/stripe`, `lib/payouts`, `lib/billing`, and `lib/airchecks` are untouched.
+
+### Where
+
+- `lib/relay/io-contact.ts` (shared reveal, blank, write filter, and mask)
+- `lib/pdf/io-generator.ts` and `lib/pdf/io-pdf.ts` (contact options, default masked)
+- `lib/pdf/__fixtures__/io-anchor-baseline.json` (four contact strings only; x, y, and page unchanged)
+- `app/api/deals/[id]/preview/route.ts`
+- `app/api/deals/[id]/io/route.ts`, `pdf/route.ts`, `generate/route.ts`, `send/route.ts`
+- `app/api/deals/[id]/route.ts` (GET `insertion_order` masking only)
+- `lib/security/rate-limit.ts` (`enforceIoSend` only)
+- `components/io/IOPreview.tsx`, `components/io/IOGeneratorForm.tsx`
+- `app/(dashboard)/deals/[id]/io/page.tsx` (flags through only)
+- `app/api/campaigns/selections/route.ts`
+- `app/(dashboard)/campaigns/[id]/campaign-detail.tsx` (the two Copy email buttons only)
+- `docs/jobs/RELAY1.md` (decision 8) and `docs/jobs/RELAY1d.md`
+
+The anchor snapshot was not on the original Owns list. It had to move because the default PDF text changed. The four contact values are now "Sent through Taylslate". Every other drawn call, including the anchor coordinates, is the same.
+
+### Tests
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run`: 499 files, 4043 passed, 41 skipped.
+
+`npx eslint` on the changed and new TypeScript files: 0 errors. Pre-existing warnings remain on `campaign-detail.tsx` (an `<img>` and two unused indexes), `app/api/deals/[id]/io/generate/route.ts` (`agent` unused, already unused on main), and `lib/security/rate-limit.test.ts` (`enforceAuthMagic` unused).
+
+`npx next build` compiled successfully and generated 149 pages.
+
+New tests: `lib/relay/io-contact.test.ts` (12), `app/api/deals/[id]/preview/route.test.ts` (4), `app/api/deals/[id]/io/generate/route.test.ts` (5), `app/api/campaigns/selections/route.test.ts` (6), `lib/pdf/io-signing-routing.test.ts` (1), `components/io/IOPreview.test.tsx` (3), `components/io/IOGeneratorForm.test.tsx` (2), `app/(dashboard)/campaigns/[id]/campaign-detail.test.tsx` (1). Existing IO, PDF, send, deal, and rate-limit tests cover the other side, the lock states, the account recipient, and `enforceIoSend`. No test sends real mail. No DocuSign file was edited. The signing test imports the unchanged route with mocks.
+
+### Known gaps
+
+- The signed IO permanently reads "Sent through Taylslate" in both contact blocks. The document is fixed at envelope creation. After signing, the app shows each side the other's address.
+- DocuSign's Certificate of Completion and envelope history list every signer's name and email. A signer can open them from the signing session. DocuSign itself can show each side the other's signing email. That is not changed here.
+- Agent-created legacy deals can no longer use "Send via Email" (409). Download PDF still works. A caller who is the recipient account gets the same 409, so a brand does not email the IO to their own login. The show agent still can.
+- No migration in this job. 094 and 102 stay unapplied until Chris names them.
+- This PR does not merge.
+
+## PODSCAN-PROBE-SPLIT
+
+### What was built
+
+The sponsor probe was exiting about 90 seconds in with `podscan-import failed step=probe name=PodscanApiError reason=Podscan API timeout`. The same batch-probe chunk was sent again on every resume, so the catalog write never started.
+
+After the existing retries, a batch that still times out with no HTTP status, or returns a 5xx, is split in half and each half is probed. That repeats down to one id. Each half that succeeds is saved into `checkpoint.probe` before the next call. A single id that still fails is not stored as null. Null means no recent sponsor. The id goes in `checkpoint.probeFailed`, and the probe continues.
+
+After the batches, each id in `probeFailed` gets one `GET /podcasts/{id}/latest/sponsor`. `posted_at` inside 365 days is written into `probe` and the id leaves `probeFailed`. A 404 is no sponsor. If that GET still fails, the id stays in `probeFailed`. That show does not pass the probe on this run. The next run tries it again.
+
+A 429 or a daily-limit `PodscanStop` still stops the run. Other 4xx responses are not split. Every extra call uses the same budget and the 100-per-minute gate. The dry run prints `Probe failed shows: N`. Split calls are included in `Podscan calls used`.
+
+### Where
+
+- `lib/podscan-import/run.ts` (split, fallback, checkpoint save)
+- `lib/podscan-import/sponsors.ts` (recency from `posted_at`)
+- `lib/podscan-import/checkpoint.ts` (`probeFailed`)
+- `lib/podscan-import/rate-limit.ts` (`isSplittableProbeError`)
+- `lib/podscan-import/report.ts` (the dry-run line)
+- `lib/podscan-import/probe-split.test.ts` and the nearby importer tests
+- `docs/jobs/PODSCAN-IMPORT1.md` (resume and sponsor probe)
+
+`scripts/podscan-import.ts` was not changed. No migration. `lib/stripe`, `lib/payouts`, `lib/billing`, `lib/airchecks`, and `plans.ts` were not edited. No Vercel env change. The importer was not run against Podscan or the live database.
+
+### How to run
+
+Re-run the same import command. Do not pass `--fresh`. Shows already in `probe` are skipped. Shows in `probeFailed` are tried again.
+
+```
+npm run podscan:import -- --commit --floor 1000 --confirm=<kept count at 1000> --enrich-min-audience 5000 --enrich-min-panel-listeners 10
+```
+
+### Tests
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run`: 500 files, 4056 passed, 41 skipped.
+
+`npx eslint` on the changed importer TypeScript files: 0 errors.
+
+`npx next build` compiled successfully and generated 149 pages.
+
+New tests cover a chunk that times out and splits, a 5xx split, a single id kept out of `probe` until `latest/sponsor` resolves it, a 404 stored as no sponsor, a fallback that still fails, a 429, a daily limit, a call-budget stop, a 400, a dropped connection, a per-half checkpoint save, and a resume that skips probed ids and retries `probeFailed`. No test calls Podscan.
+
+### Known gaps
+
+- A show that stays in `probeFailed` does not count as sponsored on this run. If it is under the audience floor, it is not kept. The next run tries it again.
+- The fallback reads `posted_at` on the latest sponsored episode. It does not repeat the 25-episode batch window. Those two answers can differ.
+- A dropped connection that is not a timeout and not a 5xx still stops the run.
+- This PR does not run the importer. The checkpoint on disk is unchanged until the same command is re-run.
+
+## ERR-LEAK1: stop raw error text on plan IO generate (2026-11-27)
+
+### What was built
+
+`POST /api/campaigns/plan/generate-ios` no longer returns `err.message`. Both catch blocks push `Could not create the IO for "<show name>"` and `console.error` still logs the real message. A non-Error throw is logged as `Unknown error`. The `errors` array, the 500 when nothing is created, and the 200 when at least one IO is created are the same shape. Auth and the campaign ownership check are unchanged.
+
+No page, style, or migration. `lib/stripe`, `lib/payouts`, `lib/billing`, `lib/airchecks`, and `plans.ts` were not edited.
+
+### Where
+
+- `app/api/campaigns/plan/generate-ios/route.ts`
+- `app/api/campaigns/plan/generate-ios/route.test.ts`
+- `docs/jobs/ERR-LEAK1.md`
+
+### Tests
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run`: 500 files, 4060 passed, 41 skipped.
+
+`npx eslint` on the two changed TypeScript files: 0 errors, 0 warnings.
+
+`npx next build` compiled successfully and generated 149 pages.
+
+### Known gaps
+
+- Other API routes still put `err.message`, provider text, or Supabase `error.message` in JSON. The list is in `docs/jobs/ERR-LEAK1.md`. This lane did not change them.
+- `app/api/io/generate/**` does not exist. The unused `agent` binding is in `app/api/deals/[id]/io/generate/route.ts`, which is outside Owns. ESLint warns (`@typescript-eslint/no-unused-vars`) and reports 0 errors. It was left in place. Deleting it would skip `getProfileById(deal.agent_id)`. The response does not use that profile.
+- This PR does not merge.
+
+## RELAY1b: narrow public outreach profile reads (2026-11-27)
+
+### What was built
+
+The public accept, counter, and decline routes load four `brand_profiles` columns and four `profiles` columns. They no longer call `.select("*")` on those tables. The kept object copies only those keys. The HTTP JSON from all three routes omits the brand email and phone. The brand notification still goes to `profiles.email`.
+
+`brand_profiles`: `user_id` (profile lookup, deal `brand_id` on accept, show CRM hook), `brand_name`, `brand_identity`, and `brand_website` (notification name, including the two fallbacks).
+
+`profiles`: `id` (`recipientProfileId`), `email` (the `to` address, server-side only), `full_name`, and `company_name` (name fallbacks).
+
+`OutreachTokenBrandProfile` and `OutreachTokenBrandUser` are those columns. The select list has to match the type. A missing column, an extra column, or a read of any other field fails `tsc`. A row with an empty `user_id` is "Brand profile missing". A row with an empty `id` or `email` is "Brand user missing".
+
+No inbound forwarder exists under `lib/relay` or `app/api/webhooks` (DocuSign and Stripe only). This job does not add the Resend webhook, a route, or an env var. Outbound Reply-To is still `relayReplyTo`.
+
+No migration. No live database write. No Vercel env change. No real email. `lib/stripe`, `lib/payouts`, `lib/billing`, `lib/airchecks`, and `plans.ts` were not edited. Email copy and templates were not edited. `accept-counter` was not edited.
+
+### Where
+
+- `app/api/outreach/[token]/_shared.ts`
+- `app/api/outreach/[token]/actions.test.ts`
+- `docs/jobs/RELAY1b.md`
+- `docs/SENIOR_DEV_HANDOFF.md` (this section)
+
+### Tests
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run`: 500 files, 4060 passed, 41 skipped.
+
+`npx eslint` on `app/api/outreach/[token]/_shared.ts` and `app/api/outreach/[token]/actions.test.ts`: 0 errors.
+
+`npx next build` compiled successfully and generated 149 pages.
+
+The action tests assert the two select strings, assert the JSON lacks the fixture brand email, both phone strings, the Stripe customer id, the Connect account id, and the exclusion text, and assert no `email` or `phone` key. A profile row with an empty email returns 500 and does not send. No test sends real mail.
+
+### Known gaps
+
+- Inbound mail is still unbuilt. Forged or unknown inbound mail waits on the Resend webhook. Do not set `RELAY_INBOUND_ENABLED` until that route and `reply.taylslate.com` are live. When forwarding is added, replace `From`, `Reply-To`, `Sender`, and `Return-Path` with the relay address.
+- `app/outreach/[token]/page.tsx` already uses a narrow brand summary. It is outside this job and was not changed.
+- `profiles` has no phone column. These routes do not read `brand_show_contacts`.
+- This PR does not merge.
+
+## PODSCAN-OWN1 (2026-11-30)
+
+### What was built
+
+Podscan payload is no longer written. The only Podscan field new writes store is `podscan_id`. Audience, demographics, sponsor lists, descriptions, artwork, categories, engagement, and ranking scores stay on a live lookup.
+
+`lib/podscan/live.ts` fetches by `podscan_id` into process memory. The cache is at most 24 hours and at most 400 ids. The fetch uses `cache: "no-store"`, so the Next data cache is not a second copy. A failure or an empty audience is null. Nothing is invented.
+
+Audience order for scoring and the media plan: show-claimed or self-reported, then the live Podscan value, then a non-Podscan measurement (YouTube, or a row that was not filled from Podscan), else unknown. The CPM formula is unchanged. Unknown audience does not become a fake download count.
+
+Discovery persist, direct-search create, both show enrich routes, and show-profile lookup follow that write rule. YouTube enrichment and YouTube measurements still save. A verified enrich match still stores `podscan_id`. Plan snapshots built from a Podscan podcast omit that payload.
+
+Airchecks do not store Podscan transcript text. The enclosure lookup returns `transcript: null` and does not ask for the transcript. A line that already has our own transcript is unchanged. The TODO in `lib/airchecks/podscan-transcript.ts` is the hook for our own transcription.
+
+No migration. No update or delete of existing rows. No column drop. `podscan_catalog`, the importer, `lib/catalog`, `lib/stripe`, `lib/payouts`, `lib/billing`, and `plans.ts` were not edited.
+
+### Where
+
+- `lib/podscan/live.ts`, `lib/podscan/client.ts` (`cache: "no-store"` on a live get)
+- `lib/discovery/podscan-persist.ts`, conviction persist, direct search, scored-show adapter, hydrate (stops copying stored demographics and sponsors), tier pricing, plan audience
+- `app/api/shows/[id]/enrich`, `app/api/shows/enrich-batch`, `app/api/show-profile/lookup`
+- Tests that locked the old writes: `app/api/show-profile/route.test.ts`, `app/api/campaigns/[id]/show-search/add/route.test.ts`, `lib/airchecks/transcribe.test.ts`
+- `lib/airchecks/podscan-transcript.ts` only under `lib/airchecks` production code
+- `lib/scoring/index.ts` audience selection
+- Media plan page and builder, so an unknown audience reads as unknown
+- `docs/PODSCAN_DATA_POLICY.md`, `docs/jobs/PODSCAN-OWN1.md`
+
+### Known gaps
+
+- Existing rows still hold old Podscan copies. Columns: `shows.audience_size`, `shows.demographics`, `shows.description`, `shows.image_url`, `shows.categories`, `shows.audience_interests`, `shows.current_sponsors`, `shows.past_sponsors`, `shows.network`, `shows.contact_name`, `shows.contact_email`, `show_profiles.show_description`, `show_profiles.show_image_url`, `show_profiles.show_categories`, `show_profiles.episode_count`, `show_profiles.audience_size`, `campaigns.scored_shows` (audienceSize, description, categories, image, demographics, sponsors), and `airchecks.transcript_text` where `provider` is `podscan`. Clearing them waits for a step Chris names.
+- `createShow` in `lib/data/queries.ts` still fills `audience_purchase_power` from categories when the caller omits it. A new Podscan podcast is inserted without categories, so that helper stores the empty-category default. That file is outside this lane.
+- IO generation still reads stored audience on `lib/pdf/io-generator.ts`, `app/api/campaigns/plan/generate-ios/route.ts`, and `app/api/campaigns/deals/route.ts`. Those files are outside this lane.
+- `podscan_catalog` is the other lane's store and was not changed.
+
+## OPEN-CATALOG1 (November 30, 2026)
+
+### What was built
+
+A local importer builds Taylslate's own show catalog from the Podcast Index public dump, each show's RSS feed, and targeted iTunes Lookup calls. Podscan is not an input. The default run prints filter counts and does not open the database. `--commit` writes only when `--confirm` equals the kept count.
+
+Filters, counted once in this order: flagged duplicate, dead, not English, fewer than 10 episodes, newest episode older than 90 days, no categories. Text is stripped of U+0000 and lone surrogates. Logs are counts and fixed refusal lines. A line containing `@` is dropped.
+
+RSS (`--rss`) fetches the show's own feed with concurrency 4, a 10 second timeout, and a refusal of private and loopback hosts. It stores the `itunes:owner` email, episodes per week over the last 90 days, and the last 20 episode titles and descriptions. Apple (`--apple`) looks up ids from the dump at about 20 requests per minute and stores only the returned `feedUrl`.
+
+`estimateAudienceRange` returns `{ low, high, confidence }` or null. It is not wired into the UI or pricing. Audience columns on the new table stay null because there is no terms-compliant review count.
+
+Migration `104_open_catalog.sql` is in the repo and is not applied. RLS is on. `service_role` has select, insert, update, and delete. `authenticated` and `anon` have none. No policy.
+
+Data from Podcast Index (podcastindex.org). No screen was changed.
+
+### Where
+
+- `lib/catalog/**`
+- `scripts/open-catalog/import.ts`
+- `package.json` script `open-catalog:import` only
+- `supabase/migrations/104_open_catalog.sql`
+- `.gitignore` line `/.open-catalog/`
+- `docs/OPEN_CATALOG.md`
+- `docs/jobs/OPEN-CATALOG1.md`
+
+`lib/stripe`, `lib/payouts`, `lib/billing`, `lib/airchecks`, `plans.ts`, `lib/discovery`, and the Podscan importer were not edited. No dependency was added. `node:sqlite` is the reader, and it is built into Node 22. No Vercel env change. The migration was not applied. The importer was not pointed at the live database.
+
+### How to run
+
+```
+npm run open-catalog:import -- --dump /path/to/podcastindex_feeds.db
+npm run open-catalog:import -- --dump /path/to/podcastindex_feeds.db --commit --confirm=<Kept count>
+```
+
+Apply 104 only after Chris names it, and before a commit. `--rss` and `--apple` are optional. Checkpoint files are in `.open-catalog/` (mode 0600).
+
+### Tests
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run`: 514 files, 4111 passed, 41 skipped.
+
+`npx eslint` on `lib/catalog` and `scripts/open-catalog/import.ts`: 0 errors.
+
+`npx next build` compiled successfully and generated 149 pages.
+
+A dry run of the public dump (archive member dated 2026-11-28) printed:
+
+```
+Scanned: 4773746
+Kept: 233210
+Dropped duplicate: 4803
+Dropped dead: 0
+Dropped not English: 2124867
+Dropped episode count under 10: 1538092
+Dropped newest episode older than 90 days: 870610
+Dropped no categories: 2164
+```
+
+### Known gaps
+
+- Migration 104 is not applied. A commit without it will fail at the database, and this lane did not run one.
+- `public.show_contacts` is Podscan-specific, so owner email is on `open_catalog.owner_email`.
+- Apple Lookup does not return a podcast rating count. Audience columns stay null.
+- The published dump had `dead = 0` on every row in this file. The dead filter is still applied.
+- `node:sqlite` prints an experimental warning. No package was added.
+
+## INVOICE-TO1: lock the invoice recipient (2026-11-27)
+
+### What was built
+
+`POST /api/invoices/send` accepts only `invoice_id`. A body with `invoice` is 400. The route loads the invoice and the IO's deal id with the service role, then the deal. The caller must be the publisher side: `deal.agent_id` is the authenticated profile id, or the caller's show profile id is `deal.show_profile_id`. Missing and not-owned are the same 404. The recipient is `getAuthEmail` of the deal's agency, or the brand when there is no agency. The request, the stored `bill_to_email`, and the IO contact columns are not used. `recipientProfileId` is still passed into `resolveManagedDelivery`. The response does not include the address. `enforceIoSend` limits the route, fail-closed, at the IO send caps.
+
+The invoices list sends a generated invoice by the id `POST /api/invoices/generate` already saved. The detail page already sent by id. Both screens show the bill-to address as "Sent through Taylslate". The name stays.
+
+No migration. No live email. `lib/stripe`, `lib/payouts`, `lib/billing`, `lib/airchecks`, and `plans.ts` were not edited.
+
+### Where
+
+- `app/api/invoices/send/route.ts` and its test
+- `lib/data/queries.ts` (`getInvoiceForDelivery` only)
+- `app/(dashboard)/invoices/page.tsx` and `app/(dashboard)/invoices/[id]/page.tsx`, plus their new tests
+- `docs/jobs/INVOICE-TO1.md`
+
+### Tests
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run`: 502 files, 4068 passed, 41 skipped.
+
+`npx eslint` on the changed TypeScript files: 0 errors.
+
+`npx next build` compiled successfully and generated 149 pages.
+
+No test sends real mail.
+
+### Known gaps
+
+- Invoice send shares the IO send rate-limit buckets (10 an hour, 30 a day). A separate bucket would edit `lib/security/rate-limit.ts`, which this job does not own.
+- An admin who is not the publisher gets 404. Brand and agency parties can still open an invoice. Send returns 404 for them.
+- `GET /api/invoices`, `GET /api/invoices/[id]`, and `POST /api/invoices/pdf` are unchanged. The GET payloads still include the stored `bill_to_email`. The PDF download route still accepts a client invoice. The dashboard does not render that address.
+- `createInvoiceFromIO` still copies the editable IO contact columns into `bill_to_email`. Send ignores that column. `docs/EMAILS.md` still describes the old recipient.
+- The from address on the invoice detail screen is unchanged.
+
+## ERR-LEAK3: billing error text and invoice contact mask (2026-12-05)
+
+### What was built
+
+The 18 billing and payment routes that ERR-LEAK2 left still leaked `err.message` or a provider message. Each catch now logs the real message and returns a fixed sentence. Status codes are unchanged. A throw that is not an `Error` is logged as `Unknown error`.
+
+`bill_to_email` is always `Sent through Taylslate` on `GET /api/invoices`, `GET` and `PATCH /api/invoices/[id]`, `POST /api/invoices/generate`, and the invoice passed into `generateInvoicePdf`. `from_email` stays only for an admin, the publisher (`agent_id` or the caller's show profile), or an unlocked Wave 12 brand. The invoice detail page already prints `invoice.from_email`, so it shows the masked value with no JSX change.
+
+No migration. No live charge, webhook, or email. `lib/stripe`, `lib/payouts`, `lib/billing`, `lib/airchecks`, `plans.ts`, `lib/relay`, `lib/pdf`, and `lib/data/queries.ts` were not edited. `POST /api/invoices/send` was already clean and was not edited.
+
+### Where
+
+- The 18 route files listed in `docs/jobs/ERR-LEAK3.md`, plus their tests
+- `lib/invoices/contact-mask.ts` and `lib/invoices/contact-mask.test.ts`
+- `app/(dashboard)/invoices/[id]/page.test.tsx` (the page already rendered the API value)
+- `docs/screenshots/ERR-LEAK3/`
+- `docs/jobs/ERR-LEAK3.md`
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 543 files, 4326 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on the changed TypeScript files: 0 errors, 0 warnings.
+
+`npx next build` compiled successfully and generated 150 pages.
+
+No test calls Stripe, DocuSign, or Resend.
+
+### Known gaps
+
+- Address lines on the invoice (`bill_to_address`, `from_address`) are still returned and printed on the PDF.
+- `POST /api/invoices/pdf` still accepts a client-supplied invoice.
+- The party lookup is one service-role embed, `deals!deal_id`. A failed embed becomes the fixed 500, not a revealed email.
+- The card setup route still logs an 8-character prefix of the Stripe secret key. That line was already there.
+
+## OPEN-CATALOG-CUTOVER
+
+### What was built
+
+Podcast discovery, plan show search, and podcast enrichment read `public.open_catalog` with the service role. `PODSCAN_LIVE=off`, or a missing `PODSCAN_API_KEY`, stops both Podscan clients. `OPEN_CATALOG_READ=off` stops the new reads. Unknown audience stays 0 or null. `owner_email` and `recent_episodes` are not selected.
+
+Migration 104 is already applied (checked Dec 5, 2026, 0 rows before the Mac import). This lane did not write or apply a migration.
+
+### Where
+
+- `lib/podscan/enabled.ts`, `lib/catalog/flags.ts`, `lib/catalog/read.ts`, `lib/catalog/interest-categories.ts`
+- `lib/discovery/open-catalog-discovery.ts`, `lib/discovery/discover-shows.ts`, `lib/discovery/format-discovered-show.ts`, `lib/discovery/direct-search.ts`
+- `app/api/shows/[id]/enrich/route.ts`, `app/api/shows/enrich-batch/route.ts`
+- Plan and discovery copy in `direct-show-search.tsx`, `media-plan-builder.tsx`, `discovery-list.tsx`
+- `docs/jobs/OPEN-CATALOG-CUTOVER.md`, `docs/OPEN_CATALOG.md`, `docs/PODSCAN_DATA_POLICY.md`
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 535 files, 4298 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on the changed TypeScript files: 0 errors.
+
+`env -u PODSCAN_API_KEY npx next build` compiled successfully (Next.js 16.1.6, exit 0).
+
+### Known gaps
+
+- `lib/airchecks/podscan-transcript.ts` still reads `PODSCAN_API_KEY` and ignores `PODSCAN_LIVE`.
+- Privacy and onboarding still say Podscan. Other lanes own those trees.
+- The Podcast Index credit string is not on a screen yet.
+- Migration 106 is live in production. The file is in the repo. This lane did not apply it.
+- No live database write, no Vercel env change, no deploy.
+
+## SOCIAL1
+
+### What was built
+
+Creators can store a handle and an https profile link on each sellable surface, including a new Facebook post type. Brands see those two fields only after both sides have signed, using the same visibility rule as the contact email. The show owner and an admin see them earlier. On a signed IO, the show side can save an https proof link on a social line. The brand sees that link. The link does not mark the line delivered and does not charge or pay out.
+
+Migration 105 is already applied to prod (Dec 5, 2026, Chris's OK). This PR only adds the file. Merge needs no DB step. The app selects `handle` and `profile_url`. Those columns exist.
+
+### Where
+
+- `lib/shows/surfaces.ts`, `lib/shows/social-links.ts`, `lib/shows/surface-visibility.ts`
+- `lib/data/show-surfaces.ts` and the two proof fields on `IOLineItem`
+- `components/shows/SurfaceEditor.tsx`, `components/shows/SurfaceAddons.tsx`, `components/io/DeliveryProof.tsx`
+- `app/api/deals/[id]/delivery-proof/route.ts`
+- `docs/jobs/SOCIAL1.md`
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 556 files, 4421 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on the changed TypeScript files: 0 errors.
+
+`npx next build` compiled and generated 150 pages.
+
+### Known gaps
+
+- Settings writes the saved rows back into the editor, so a new surface keeps its id on the next save. Onboarding still has no id for a surface added in that session until reload.
+- `plan/page.test.tsx` and `media-plan-builder.test.tsx` were updated so the suite still typechecks. They were not on the Owns list.
+
+## AIRCHECK-PODSCAN1
+
+### What was built
+
+Admin and manual airchecks honor `podscanLiveEnabled()`. When `PODSCAN_LIVE=off`, or the key is missing or blank, `lookupPodscanTranscript` returns an empty hit and does not fetch. `transcribeIoLine` does not store provider `podscan` for a skipped or failed lookup. Saved errors use `No episode audio URL or transcription provider configured.` instead of a sentence that names the vendor or `AIRCHECK_TRANSCRIPTION_PROVIDER`.
+
+When the episode audio URL is known, the manual path uses `selectTranscriptProvider`: Deepgram (`deepgram-nova-3`) when `DEEPGRAM_API_KEY` is set, otherwise Whisper (`openai-whisper`) before the existing shutdown date, otherwise the generic transcription endpoint. The cron cost cap is not applied on this path. A line that is already transcribed still returns with no network. This module still does not mark the line delivered and does not charge.
+
+No migration. No UI change.
+
+### Where
+
+- `lib/airchecks/podscan-transcript.ts`
+- `lib/airchecks/transcribe.ts`
+- `lib/airchecks/transcribe.test.ts`
+- `lib/airchecks/podscan-transcript.test.ts`
+- `docs/jobs/AIRCHECK-PODSCAN1.md`
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 550 files, 4380 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on the four changed TypeScript files: 0 errors, 0 warnings.
+
+`npx next build` compiled successfully and generated 150 pages.
+
+`env -u PODSCAN_API_KEY npx next build` compiled successfully (Next.js 16.1.6, exit 0).
+
+Flag-off tests fail the run if a `podscan.fm` fetch is issued.
+
+### Known gaps
+
+- A live lookup still runs when the key is set and `PODSCAN_LIVE` is not `off`. It still sends `exclude_transcript=true` and still returns `transcript: null`.
+- Deepgram or Whisper failure text can still name that provider. A saved error that contains `podscan` or `PODSCAN_API_KEY` is replaced with `Transcription failed.`
+- The manual path does not apply the cron cost cap or time budget.
+
+## OPEN-CATALOG-RSS-MEM
+
+### What was built
+
+`npm run open-catalog:import -- --rss` no longer calls `runOpenCatalog` or `fetchFeed`. The RSS phase reads each feed on the socket, stops at 5 MB compressed or 5 MB decoded, and does not concatenate the body. Concurrency stays 4. The per-feed timeout stays 10 seconds. Finished feeds are appended to `rss.jsonl` as they complete. A rerun skips those ids and prints `RSS skipped: N`. `--fresh` still clears the checkpoint first.
+
+New summary lines: `RSS recorded: N` (every 1000), `RSS skipped: N`, and `Dropped feed too large: N`, plus the existing `RSS fetched`, `RSS failed`, and `RSS owner stored` lines.
+
+`Kept` is still the filter kept count. `--confirm` must match that number. Dry run prints the filter counts and does not read the checkpoint. `--commit` streams the checkpoint through a temporary sqlite index and deletes that file afterward.
+
+No migration. No live database write. `lib/catalog` was not edited. No new dependency.
+
+### Where
+
+- `scripts/open-catalog/import.ts`
+- `scripts/open-catalog/rss-phase.ts`, `apple-phase.ts`, `commit-phase.ts`, `dump-log.ts`
+- `scripts/open-catalog/rss-phase.test.ts`
+- `docs/jobs/OPEN-CATALOG-RSS-MEM.md`
+
+### How to run
+
+Do not pass `--fresh` unless the checkpoint should be ignored. The crashed Mac run left no checkpoint.
+
+```
+npm run open-catalog:import -- --rss
+npm run open-catalog:import
+npm run open-catalog:import -- --commit --confirm=<Kept>
+```
+
+`Kept` is the dry-run `Kept: N` line. Add `--dump` when `.open-catalog/podcastindex_feeds.db` is not already there.
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 558 files, 4448 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on `scripts/open-catalog/*.ts`: 0 errors, 0 warnings.
+
+Local mock under `node --max-old-space-size=512`: 2000 feeds finished, peak RSS 50.7 MB. A 3000-feed run stopped with SIGINT at 259 checkpointed feeds (peak RSS 50.6 MB). The rerun printed `RSS skipped: 259`. No heap out of memory. No test calls the public network.
+
+### Known gaps
+
+- `lib/catalog/rss.ts` and `lib/catalog/run.ts` still have the old reader. Direct callers of `runOpenCatalog` are unchanged.
+- Description text that starts after 8000 characters of markup inside one element is cut short.
+- `dump.kept()` still materializes the kept-show list once. That list already fit before the crash. The feed phase does not keep bodies on top of it.
+
+## SURFACES-ONBOARD-IDS
+
+### What was built
+
+Continue on the show onboarding surfaces step writes the rows from `PUT /api/show-surfaces` back into the draft. A surface added in that session keeps the server id, so a second Continue updates the row in place. This closes the onboarding id gap SOCIAL1 recorded.
+
+A second Continue while that PUT is in flight does not start another request. A 200 whose `surfaces` value is missing or not an array does not throw and does not clear the drafts. The shell, the step copy, and the editor are unchanged.
+
+No migration. The show-surfaces route was not edited.
+
+### Where
+
+- `app/onboarding/show/surfaces/surfaces-form.tsx`
+- `app/onboarding/show/surfaces/surfaces-form.test.tsx`
+- `docs/jobs/SURFACES-ONBOARD-IDS.md`
+- `docs/jobs/SOCIAL1.md` (the onboarding id note only)
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 558 files, 4439 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on the surfaces form and its test: 0 errors.
+
+`npx next build` compiled successfully and generated 150 pages.
+
+### Known gaps
+
+- The surfaces step copy, layout, and classes are unchanged. Before and after screenshots match.
+- The settings form still does not guard a missing `surfaces` array. This lane did not edit it.
+
+## STYLE-EMAIL1
+
+### What was built
+
+Every Taylslate email that uses `lib/email/layout.ts` now uses Ink and Gold hexes: ink `#141c2b`, muted `#46526a`, hairline `#ddd8ce`, navy buttons `#1b2a4a` with cream text `#fbf7ee` and an 8px radius, a navy top bar, gold links `#8c6e1f`, and a white field. Headings and the wordmark use Georgia in place of Fraunces. Body copy stays on the system sans stack.
+
+Copy, subjects, links, from, reply-to, and variables are unchanged. `lib/email/templates/outreach.ts` was not edited, so the reply-to override is the same. Auth template safety checks still require a white field and reject the paper hex. The apply script was not run. Hosted Supabase auth templates are unchanged until Chris says to push them.
+
+No migration. No email was sent.
+
+### Where
+
+- `lib/email/layout.ts`
+- `lib/email/layout.test.ts`, `lib/email/preview.test.ts`
+- `lib/email/templates/auth.test.ts`, `login-otp.test.ts`, `outreach.test.ts`
+- `docs/screenshots/STYLE-EMAIL1/`
+- `docs/jobs/STYLE-EMAIL1.md`
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 559 files, 4453 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on the six changed TypeScript files: 0 errors.
+
+`npx next build` compiled successfully and generated 150 pages.
+
+### Known gaps
+
+- Checked-in `docs/email-previews/*.html` still show the old ink button. That directory was outside this lane.
+- `docs/EMAILS.md`, `README.md`, and `STATUS.md` still describe a thin ink header.
+- Invoice and IO table headers stay on ink, not navy.
+- Auth HTML is in the repo only. It is not on the hosted Supabase project.
+
+## OPEN-CATALOG-RSS-304
+
+### What was built
+
+An HTTP 304 from one feed no longer kills `npm run open-catalog:import -- --rss`. `responseFromIncoming` does not pass 304, or any other status the Fetch `Response` constructor rejects, into `new Response` with a body. 304 is checkpointed as not ok and counted in `RSS failed`. Status 0, 101, 103, and anything outside 200-599 take that same failed path. The next feed still runs.
+
+Throws that used to escape the per-feed try/catch (response callback, bad headers, bad redirect targets, redirect loops, stream and inflate errors, abort and socket handlers) are caught. The feed counts as `RSS failed` and the pool continues. Timeouts, 5xx, and 429 stay retries and are not checkpointed.
+
+While the RSS phase is running, `uncaughtException` and `unhandledRejection` are a last resort. Tied to the feed in flight: log `RSS feed error`, checkpoint that feed as not ok, keep going. Otherwise: log `RSS fatal`, fsync `rss.jsonl`, exit non-zero. The log lines are fixed text.
+
+If `appendRss` throws, the run takes that fatal path and does not exit 0. 500 retries in a row, with no recorded feed between them, do the same. A 5xx or 429 stays a retry and is not checkpointed.
+
+No migration. No live database write. No new dependency. `--fresh` is unchanged and must not be used on the founder's rerun.
+
+### Where
+
+- `scripts/open-catalog/rss-phase.ts`
+- `scripts/open-catalog/rss-phase.test.ts`
+- `docs/jobs/OPEN-CATALOG-RSS-304.md`
+
+### How to run
+
+Do not pass `--fresh`. The checkpoint at 152,179 feeds is kept. The 304 feed is recorded as failed, then the import continues.
+
+```
+npm run open-catalog:import -- --rss
+```
+
+Add `--dump` only when `.open-catalog/podcastindex_feeds.db` is not already there. Dry run and `--commit --confirm=<Kept>` are unchanged. `Kept` is still the filter kept count.
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 559 files, 4468 passed, 41 skipped. This count is after merging `c6c830a`.
+
+`npx eslint --max-warnings 0` on `scripts/open-catalog/rss-phase.ts` and `scripts/open-catalog/rss-phase.test.ts`: 0 errors, 0 warnings.
+
+Local mock under `node --max-old-space-size=128`: 80 feeds, two real HTTP 304 responses and one status 0, exit 0. `RSS failed: 3`. The feeds after each 304 were checkpointed ok. Peak RSS (VmHWM) 113204 kB. No public network calls. No heap out of memory.
+
+### Known gaps
+
+- `lib/catalog/rss.ts` `fetchFeed` still uses the old reader. The npm script does not call it.
+- A 304 is stored as not ok, so a later run does not fetch it again.
+- A process fault that cannot be tied to one feed still exits non-zero after the checkpoint is flushed.
+- A checkpoint write error and a streak of 500 retries also exit non-zero. A 5xx or 429 is still fetched again on the next run.
+
+## STYLE-ONBOARD1
+
+### What was built
+
+Brand and show onboarding, including the role picker, use the signed-in Ink and Gold shell. The layout is `brand-app` on the canvas, with Fraunces and Figtree, a white header, and a Fraunces wordmark. `onboarding-flow` stays so the focus rings keep working. Each step sits on a white card. Primary actions and selected choices are navy. Unselected choices are white with a hairline. Progress marks are gold. Fields are white with a hairline and a navy focus border.
+
+Copy is unchanged. One existing apostrophe in the geography empty state is escaped so the changed file lints. The sentence still reads the same. No migration.
+
+### Where
+
+- `app/onboarding/layout.tsx`, `page.tsx`, `ink-gold.test.tsx`
+- `app/onboarding/brand/**` and `app/onboarding/show/**` except `app/onboarding/show/surfaces/**`
+- `docs/jobs/STYLE-ONBOARD1.md`
+- `docs/screenshots/STYLE-ONBOARD1/`
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 560 files, 4454 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on the changed TypeScript files: 0 errors.
+
+`npx next build` compiled successfully and generated 150 pages.
+
+### Known gaps
+
+- Existing em dashes in onboarding copy were left for the copy pass, including `app/onboarding/show/welcome/welcome-form.tsx`.
+- `app/onboarding/show/surfaces/**` was not edited. That step uses the shared show shell, so it gets the card, the navy continue button, and the gold progress mark.
+- No migration. Do not merge. Skeen reviews.
+
+## RELAY-SOCIAL1
+
+### What was built
+
+While a thread is locked, `stripContactDetails` replaces social profile links and bare `@handle` mentions with `[contact removed]`. Plain text, HTML, and the subject already go through this function, so the same pass covers all three. An unlocked thread is unchanged.
+
+The host list is `SOCIAL_PROFILE_HOSTS`, including `instagr.am`, `fb.me`, `threads.com`, `bsky.app`, and `onlyfans.com`. A link matches with or without a scheme, and with up to three labels in front (`www`, `m`, `mobile`, `vm`, `web`). `youtube.com` counts only for `/@handle`, `/c/`, `/channel/`, and `/user/`, including `m.youtube.com`. A `substack.com` newsletter subdomain counts, including with no extra path. `linkedin.com` counts for any path, including a country subdomain. A profile also matches after `:`, `,`, `|`, `[`, `{`, `;`, or `=`, so `see:instagram.com/xy` is removed. A bare handle is an `@` plus at least two characters from letters, digits, `_`, and `.`, and it is left alone when it is part of an email. `@ 3pm`, `@3pm`, `@10am`, `@10:30pm`, `@noon`, and `@midnight` stay. `@100k` and `@2x` stay.
+
+No migration. No other relay file was edited.
+
+### Where
+
+- `lib/relay/strip-contacts.ts`
+- `lib/relay/strip-contacts.test.ts`
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 560 files, 4629 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on `lib/relay/strip-contacts.ts` and `lib/relay/strip-contacts.test.ts`: 0 errors, 0 warnings.
+
+### Known gaps
+
+- `youtube.com/watch` stays, including `m.youtube.com/watch`. `youtu.be/<id>` is removed.
+- A fourth subdomain label stays. A host glued onto letters stays, such as `notinstagram.com`.
+- `www.substack.com` stays. A dotted handle after a word, such as `is @tayl.slate`, is removed by the existing email pass as one token.
+- The subject is still stripped when the thread is unlocked, because `cleanSubject` always calls this function locked. That is the same rule already used for an email in the subject.

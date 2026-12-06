@@ -33,7 +33,9 @@ import {
   visibleDownloadTotal,
   type IoPdfSaved,
 } from "@/lib/pdf/io-terms";
+import { MASKED_CONTACT } from "@/lib/relay/io-contact";
 import { ioLineSurfaceCaption } from "@/lib/shows/surfaces";
+import { positiveCount, resolveAudienceSize } from "@/lib/podscan/live";
 
 // ---- Visual constants (mirror lib/pdf/io-pdf.ts) ----
 
@@ -126,6 +128,11 @@ export function derivePostDates(
   return dates;
 }
 
+function maskedEmailPart(email: string | null | undefined): string | null | undefined {
+  if (typeof email === "string" && email.trim()) return MASKED_CONTACT;
+  return email;
+}
+
 function readerTypeLabel(types: ShowAdReadType[] | undefined): string {
   if (!types || types.length === 0) return "Host-read";
   if (types.includes("scripted")) return "Scripted";
@@ -150,6 +157,10 @@ export interface IoPdfInput {
    * deal-derived document. Signature anchors are not read from here.
    */
   saved?: IoPdfSaved;
+  /** Publisher contact lines. Omitted or false prints the masked label. */
+  showContactVisible?: boolean;
+  /** Advertiser and agency contact lines. Omitted or false prints the masked label. */
+  brandContactVisible?: boolean;
 }
 
 /**
@@ -175,14 +186,32 @@ export interface RenderedIo {
 
 // ---- Main generator ----
 
-export function generateIoPdfFromDeal(input: IoPdfInput): RenderedIo {
+/**
+ * Downloads used to price an IO. A positive show-profile audience is the
+ * show's own number. Otherwise a live Podscan value, then a YouTube
+ * measurement, else unknown (0 so the existing $0 draft path still rejects).
+ */
+export async function audienceForIoPdf(showProfile: ShowProfile): Promise<number> {
+  const reported = positiveCount(showProfile.audience_size);
+  const platform = showProfile.platform === "youtube" ? "youtube" : "podcast";
+  const resolved = await resolveAudienceSize({
+    audience_size: showProfile.audience_size,
+    platform,
+    podscan_id: reported != null ? null : (showProfile.podscan_id ?? null),
+    is_claimed: reported != null,
+    data_sources: reported != null ? ["onboarding"] : showProfile.podscan_id ? ["discovery"] : [],
+  });
+  return resolved ?? 0;
+}
+
+export async function generateIoPdfFromDeal(input: IoPdfInput): Promise<RenderedIo> {
   const { deal, brandProfile, showProfile, outreach } = input;
   const saved = input.saved;
   const offPlatform = saved?.payment_off_platform === true;
   const ioNumber = input.ioNumber ?? dealIoNumber(deal.id);
   const advertiserName = brandDisplayName(brandProfile);
   const publisherName = showProfile.show_name ?? outreach.show_name ?? "Publisher";
-  const audience = showProfile.audience_size ?? 0;
+  const audience = await audienceForIoPdf(showProfile);
   const cpm = deal.agreed_cpm;
   // Rounded to cents at the per-episode level: gross_rate persists into a
   // DECIMAL(10,2) column and is the IO rate chargeForEpisode bills the fee
@@ -306,16 +335,29 @@ export function generateIoPdfFromDeal(input: IoPdfInput): RenderedIo {
 
   const colWidth = CONTENT_WIDTH / 2 - 10;
 
+  const showContactVisible = input.showContactVisible === true;
+  const brandContactVisible = input.brandContactVisible === true;
+  const brandContact = brandContactVisible ? input.brandSigningEmail : MASKED_CONTACT;
   const advFields: [string, string][] = [
     ["Company", advertiserName],
     ["Brand URL", brandProfile.brand_website ?? ""],
-    ["Media Contact", input.brandSigningEmail],
-    ["Billing Contact", input.brandSigningEmail], // brand profile has no separate billing field yet
+    ["Media Contact", brandContact],
+    ["Billing Contact", brandContact], // brand profile has no separate billing field yet
   ];
   const pubFields: [string, string][] = [
     ["Show", publisherName],
-    ["Activation Contact", showProfile.ad_copy_email ?? input.showSigningEmail],
-    ["Billing Contact", showProfile.billing_email ?? input.showSigningEmail],
+    [
+      "Activation Contact",
+      showContactVisible
+        ? (showProfile.ad_copy_email ?? input.showSigningEmail)
+        : MASKED_CONTACT,
+    ],
+    [
+      "Billing Contact",
+      showContactVisible
+        ? (showProfile.billing_email ?? input.showSigningEmail)
+        : MASKED_CONTACT,
+    ],
   ];
 
   const advBottom = drawPartyBlock("Advertiser", advFields, MARGIN, colWidth);
@@ -328,7 +370,13 @@ export function generateIoPdfFromDeal(input: IoPdfInput): RenderedIo {
     y += 14;
     const agencyFields: [string, string][] = [
       ["Company", agencyName],
-      ["Contact", agencyContactLine(saved?.agency_contact_name, saved?.agency_contact_email)],
+      [
+        "Contact",
+        agencyContactLine(
+          saved?.agency_contact_name,
+          brandContactVisible ? saved?.agency_contact_email : maskedEmailPart(saved?.agency_contact_email)
+        ),
+      ],
       ["Payer", payerLabel(saved?.payer)],
     ];
     const agencyBottom = drawPartyBlock("Agency of Record", agencyFields, MARGIN, CONTENT_WIDTH);

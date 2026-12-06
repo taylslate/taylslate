@@ -27,6 +27,7 @@ import {
 } from "./discover-shows";
 import { isKnownPodscanInterest } from "./category-mapping";
 import { PURCHASE_POWER_SCORE } from "@/lib/scoring/purchase-power";
+import { OWNERSHIP_RANK_BONUS } from "@/lib/ownership/tier";
 import type {
   Show,
   ShowDemographics,
@@ -195,7 +196,7 @@ function makeDeps(opts: {
       opts.discover ??
       (async (): Promise<DiscoveryResult> => ({
         discovered: opts.discovered ?? [],
-        sources: { podscan: 0, youtube: 0 },
+        sources: { podscan: 0, youtube: 0, open_catalog: 0 },
         errors: [],
       })),
     loadCampaign: async () => ({ platforms: opts.platforms ?? ["podcast"] }),
@@ -473,6 +474,23 @@ describe("scoreCandidatesAgainstRings (pure)", () => {
     }
   });
 
+  it("keeps an unclaimed show and ranks better fit above a verified show", () => {
+    const weak = offTopicShow({ ownership_status: "verified" });
+    const strong = recoveryShow({ ownership_status: "unclaimed" });
+    fillPurchasePower([weak, strong]);
+    const groups = scoreCandidatesAgainstRings([weak, strong], [makeRing()], makePattern("mid"));
+    const shows = groups[0].shows;
+    expect(shows.map((entry) => entry.show.id)).toEqual([
+      "discovered-podscan-recovery",
+      "discovered-podscan-offtopic",
+    ]);
+    expect(shows[0].show.ownership_status).toBe("unclaimed");
+    expect(shows[1].show.ownership_status).toBe("verified");
+    expect(shows[0].score.composite - shows[1].score.composite).toBeGreaterThan(
+      OWNERSHIP_RANK_BONUS.verified
+    );
+  });
+
   it("keeps a show whose geography barely overlaps the target market", () => {
     const weak = makeShow({
       id: "discovered-podscan-weak-geo",
@@ -541,6 +559,19 @@ describe("buildDiscoveryBrief", () => {
     expect(brief.keywords).not.toContain("endurance athletes");
     expect(brief.keywords).not.toContain("busy parents");
   });
+
+  it("passes the searching brand and a non-US market through to live discovery", () => {
+    const brief = buildDiscoveryBrief(
+      makePattern("mid", { brand_name: "Sun Home Saunas", target_geography: "United Kingdom" }),
+      [],
+      ["youtube"]
+    );
+    expect(brief.brand_name).toBe("Sun Home Saunas");
+    expect(brief.market).toEqual(["GB"]);
+    const unnamed = buildDiscoveryBrief(makePattern("mid"), [], ["youtube"]);
+    expect(unnamed.brand_name).toBeUndefined();
+    expect(unnamed.market).toBeUndefined();
+  });
 });
 
 describe("mapTopicsToInterests", () => {
@@ -575,7 +606,7 @@ describe("runConvictionDiscovery", () => {
       platforms: ["podcast", "youtube"],
       discover: async (brief) => {
         briefs.push(brief);
-        return { discovered: [], sources: { podscan: 0, youtube: 0 }, errors: [] };
+        return { discovered: [], sources: { podscan: 0, youtube: 0, open_catalog: 0 }, errors: [] };
       },
     });
 
@@ -591,7 +622,7 @@ describe("runConvictionDiscovery", () => {
       platforms: [],
       discover: async (brief) => {
         briefs.push(brief);
-        return { discovered: [], sources: { podscan: 0, youtube: 0 }, errors: [] };
+        return { discovered: [], sources: { podscan: 0, youtube: 0, open_catalog: 0 }, errors: [] };
       },
     });
 
@@ -607,7 +638,7 @@ describe("runConvictionDiscovery", () => {
       platforms: ["podcast"],
       discover: async (brief) => {
         briefs.push(brief);
-        return { discovered: [], sources: { podscan: 0, youtube: 0 }, errors: [] };
+        return { discovered: [], sources: { podscan: 0, youtube: 0, open_catalog: 0 }, errors: [] };
       },
     });
 
@@ -955,8 +986,12 @@ describe("runConvictionDiscovery", () => {
     for (const call of h.recordCalls) {
       expect(call.audienceFitScore).toBeGreaterThan(50);
     }
-    // Hydrated demographics also ride into the persisted row.
-    expect(h.persistCalls[0].demographics).toEqual(demographics);
+    // Demographics stay on the in-memory candidate for scoring. They are
+    // not written onto the show row.
+    expect(h.persistCalls[0].demographics).toBeUndefined();
+    expect(h.persistCalls[0].audience_size).toBeUndefined();
+    expect(h.persistCalls[0].current_sponsors).toBeUndefined();
+    expect(h.persistCalls[0].podscan_id).toBeUndefined();
   });
 
   it("fail-soft: a throwing hydrator never aborts the run (neutral audience fit)", async () => {
@@ -995,6 +1030,32 @@ describe("runConvictionDiscovery", () => {
     });
   });
 
+  it("scores YouTube shows when every Podscan query returned 429", async () => {
+    const youtube = recoveryShow({
+      id: "yt-rate-limit",
+      name: "Tube Lab",
+      platform: "youtube",
+      audience_size: 20000,
+      youtube_channel_id: "UCtube",
+    });
+    const h = makeDeps({
+      platforms: ["podcast", "youtube"],
+      discover: async () => ({
+        discovered: [youtube],
+        sources: { podscan: 0, youtube: 1, open_catalog: 0 },
+        errors: [
+          'Podscan query "recovery hardware": Podscan API error: 429 Too Many Requests',
+        ],
+      }),
+    });
+    const result = await runConvictionDiscovery("camp-1", h.deps);
+    expect(result.scoredCount).toBe(1);
+    expect(result.candidateCount).toBe(1);
+    expect(result.rings[0]?.shows.some((entry) => entry.show.platform === "youtube")).toBe(true);
+    expect(h.recordCalls).toHaveLength(1);
+    expect(result.errors.some((message) => message.includes("429"))).toBe(true);
+  });
+
   it("persists podscan_id with the show", async () => {
     const h = makeDeps({
       discovered: [recoveryShow({ podscan_id: "pd_rec1" })],
@@ -1002,11 +1063,15 @@ describe("runConvictionDiscovery", () => {
     });
     await runConvictionDiscovery("camp-1", h.deps);
     expect(h.persistCalls[0].podscan_id).toBe("pd_rec1");
-    // Fresh insert already carries podscan_id/demographics → no write-back.
+    expect(h.persistCalls[0].audience_size).toBeUndefined();
+    expect(h.persistCalls[0].demographics).toBeUndefined();
+    expect(h.persistCalls[0].description).toBeUndefined();
+    expect(h.persistCalls[0].current_sponsors).toBeUndefined();
+    // Fresh insert already carries podscan_id. No demographics write-back.
     expect(h.backfillCalls).toHaveLength(0);
   });
 
-  it("slug collision: fills podscan_id + demographics onto a stale existing row", async () => {
+  it("slug collision: fills podscan_id only onto a stale existing row", async () => {
     const demographics = { age_25_34: 80, male: 60, female: 40 };
     const h = makeDeps({
       discovered: [
@@ -1014,7 +1079,7 @@ describe("runConvictionDiscovery", () => {
       ],
       rings: [makeRing()],
       // Simulate createShow's collision branch: an existing row without
-      // podscan_id or demographics comes back unmodified.
+      // podscan_id comes back unmodified.
       persistShow: async (input) =>
         ({
           ...(input as Show),
@@ -1027,7 +1092,7 @@ describe("runConvictionDiscovery", () => {
     expect(h.backfillCalls).toEqual([
       {
         id: "uuid-existing",
-        input: { podscan_id: "pd_rec1", demographics },
+        input: { podscan_id: "pd_rec1" },
       },
     ]);
   });
@@ -1105,7 +1170,7 @@ describe("runConvictionDiscovery", () => {
         platforms: ["podcast", "youtube"],
         discover: async () => ({
           discovered,
-          sources: { podscan: 1, youtube: 4 },
+          sources: { podscan: 1, youtube: 4, open_catalog: 0 },
           errors: discoveryErrors,
         }),
       });
@@ -1145,7 +1210,7 @@ describe("runConvictionDiscovery", () => {
         discovered: [recoveryShow()],
         discover: async () => ({
           discovered: [recoveryShow()],
-          sources: { podscan: 0, youtube: 0 },
+          sources: { podscan: 0, youtube: 0, open_catalog: 0 },
           errors: [raw],
         }),
       });

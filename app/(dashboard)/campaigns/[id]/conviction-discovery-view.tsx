@@ -54,9 +54,11 @@ import {
   useTransition,
 } from "react";
 import SurfaceAddons from "@/components/shows/SurfaceAddons";
+import VerifiedBadge from "@/components/shows/VerifiedBadge";
 import type { SellableSurface } from "@/lib/shows/surfaces";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { formatAudienceRange } from "@/lib/catalog/format-audience-range";
 import type {
   ConvictionBand,
   FounderAnnotationRow,
@@ -1302,6 +1304,17 @@ function BenchSection({
 // Cards
 // ============================================================
 
+function AudienceRangeNote({ show }: { show: Show | null | undefined }) {
+  const range = formatAudienceRange(show?.audience_low, show?.audience_high);
+  if (!range) return null;
+  const unit = show?.platform === "youtube" ? "avg views" : "/ ep";
+  return (
+    <div data-testid="audience-range" className={`mt-0.5 text-xs ${mutedText}`}>
+      {range} {unit}
+    </div>
+  );
+}
+
 function PostAirLine({ entry }: { entry: TieredShow }) {
   if (!entry.postAirReasoning) return null;
   return (
@@ -1357,6 +1370,7 @@ function TestShowCard({
             <span className={`truncate text-sm font-semibold ${inkText}`}>
               {name}
             </span>
+            {entry.verified === true ? <VerifiedBadge /> : null}
             <BandBadge label={meta.label} />
             {ringLabel && <RingTag label={ringLabel} />}
           </div>
@@ -1365,6 +1379,7 @@ function TestShowCard({
               {categories.join(" · ")}
             </div>
           )}
+          <AudienceRangeNote show={show} />
         </div>
         <div className="text-right flex-shrink-0">
           <div
@@ -1477,9 +1492,11 @@ function ScaleShowCard({
             <span className={`truncate text-sm font-semibold ${inkText}`}>
               {name}
             </span>
+            {entry.verified === true ? <VerifiedBadge /> : null}
             <BandBadge label={meta.label} />
             {ringLabel && <RingTag label={ringLabel} />}
           </div>
+          <AudienceRangeNote show={show} />
           {entry.reasoning && (
             <p className={`mt-1.5 whitespace-pre-line text-sm leading-snug ${mutedText}`}>
               {entry.reasoning}
@@ -1574,9 +1591,11 @@ function BenchShowCard({
             <span className={`truncate text-sm font-medium ${inkText}`}>
               {name}
             </span>
+            {entry.verified === true ? <VerifiedBadge /> : null}
             <BandBadge label={meta.label} />
             {ringLabel && <RingTag label={ringLabel} />}
           </div>
+          <AudienceRangeNote show={show} />
           {entry.reasoning && (
             <p className={`mt-0.5 truncate text-xs ${mutedText}`}>
               {entry.reasoning}

@@ -159,10 +159,8 @@ export async function POST(
       })
       .eq("id", deal.id);
     if (updErr) {
-      return NextResponse.json(
-        { error: `Couldn't persist card setup — ${updErr.message}` },
-        { status: 500 }
-      );
+      console.error("[deals/setup-intent]", typeof updErr.message === "string" ? updErr.message : "Unknown error");
+      return NextResponse.json({ error: "Could not save card setup." }, { status: 500 });
     }
     // A failed secret save must not fail the response. The body already
     // returns client_secret, and a later reuse reads it from Stripe.
@@ -185,11 +183,7 @@ export async function POST(
       setup_intent_id: result.setupIntentId,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Stripe error";
-    console.error("[deals/setup-intent] create failed:", message);
-    return NextResponse.json(
-      { error: `Couldn't start card setup — ${message}` },
-      { status: 502 }
-    );
+    console.error("[deals/setup-intent] create failed:", err instanceof Error ? err.message : "Unknown error");
+    return NextResponse.json({ error: "Could not start card setup." }, { status: 502 });
   }
 }

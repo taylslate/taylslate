@@ -151,34 +151,56 @@ describe("POST /api/deals/[id]/charge-episode", () => {
     errorSpy.mockRestore();
   });
 
-  it("returns 502 Charge lookup failed with no database text and no line id", async () => {
+  it("returns 502 Charge failed with no database text and no line id", async () => {
+    const leak = 'relation "payments" does not exist';
     getAuthenticatedUser.mockResolvedValueOnce({ id: "u_owner", email: "brand@x.com" });
     getWave12DealById.mockResolvedValueOnce({ id: "d1", brand_profile_id: "bp_owner" });
     getBrandProfileByUserId.mockResolvedValueOnce({ id: "bp_owner" });
-    chargeForEpisode.mockRejectedValueOnce(new Error("Charge lookup failed."));
-    const res = await POST(
-      makeReq({ ioLineItemId: "io_foreign_9f3a" }) as never,
-      { params }
-    );
-    expect(res.status).toBe(502);
-    const body = await res.json();
-    expect(body).toEqual({ error: "Charge lookup failed." });
-    const serialized = JSON.stringify(body);
-    expect(serialized).not.toContain("db-secret-text");
-    expect(serialized).not.toContain("io_foreign_9f3a");
+    chargeForEpisode.mockRejectedValueOnce(new Error(leak));
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const res = await POST(
+        makeReq({ ioLineItemId: "io_foreign_9f3a" }) as never,
+        { params }
+      );
+      expect(res.status).toBe(502);
+      const body = await res.json();
+      expect(body).toEqual({ error: "Charge failed." });
+      const serialized = JSON.stringify(body);
+      expect(serialized).not.toContain(leak);
+      expect(serialized).not.toContain("io_foreign_9f3a");
+      expect(errorSpy).toHaveBeenCalledWith(
+        "[charge-episode] deal d1 line io_foreign_9f3a:",
+        leak
+      );
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 
-  it("returns 502 when chargeForEpisode throws", async () => {
+  it("returns 502 Charge failed when the throw is not an Error", async () => {
+    const leak = 'duplicate key value violates unique constraint "payments_pkey"';
     getAuthenticatedUser.mockResolvedValueOnce({ id: "u_owner", email: "brand@x.com" });
     getWave12DealById.mockResolvedValueOnce({ id: "d1", brand_profile_id: "bp_owner" });
     getBrandProfileByUserId.mockResolvedValueOnce({ id: "bp_owner" });
-    chargeForEpisode.mockRejectedValueOnce(new Error("Stripe down"));
-    const res = await POST(
-      makeReq({ ioLineItemId: "li_1" }) as never,
-      { params }
-    );
-    expect(res.status).toBe(502);
-    const body = await res.json();
-    expect(body.error).toMatch(/Stripe down/);
+    chargeForEpisode.mockRejectedValueOnce({ message: leak, code: "23505" });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const res = await POST(
+        makeReq({ ioLineItemId: "li_1" }) as never,
+        { params }
+      );
+      expect(res.status).toBe(502);
+      const body = await res.json();
+      expect(body).toEqual({ error: "Charge failed." });
+      expect(JSON.stringify(body)).not.toContain(leak);
+      expect(JSON.stringify(body)).not.toContain("23505");
+      expect(errorSpy).toHaveBeenCalledWith(
+        "[charge-episode] deal d1 line li_1:",
+        "Unknown error"
+      );
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });

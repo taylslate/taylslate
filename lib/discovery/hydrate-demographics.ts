@@ -6,21 +6,21 @@
 // never reach the scorer on their own. This step fills candidate.demographics
 // in place, right before scoring:
 //
-//   1. DB-first: one batched slug lookup (the createShow dedup key) copies
-//      stored demographics + podscan_id + current_sponsors onto matching
-//      candidates — zero API spend. This is how backfilled shows reach the
-//      scorer (sponsors are prompt/display data only, never scored).
+//   1. One batched slug lookup copies podscan_id onto a candidate that
+//      lacks one, and stamps ownership. Stored demographics and sponsor
+//      lists are Podscan copies and are not read back onto the candidate.
 //   2. Podscan fetch (GET /podcasts/{id}/demographics, Premium+) for podcast
 //      candidates that have a podscan_id and still-empty demographics.
+//      That payload stays on the in-memory candidate for this request.
 //
 // Fail-soft like tierPortfolio: collects its own error notes, never throws.
 // Any candidate left unhydrated scores audience fit exactly as today
 // (NEUTRAL_DEGRADED_SCORE, degraded) — partial hydration is fine because the
 // scorer evaluates each show's demographics in isolation.
 //
-// No preemptive per-run fetch cap: the pool is naturally bounded by the
-// candidate count, and fromApi/fromDb counts are surfaced in the result (and
-// the conviction.scored event) so the spend is a reported number.
+// Pass 2 has a wall-clock budget (default 45s, injectable on deps). When it
+// elapses, workers stop taking new podcast ids and the rest stay unhydrated.
+// fromApi and fromDb counts are still reported on the result.
 // ============================================================
 
 import type { Show, ShowDemographics } from "@/lib/data/types";
@@ -40,7 +40,9 @@ import {
   PodscanError,
   type PodscanDemographics,
 } from "@/lib/enrichment/podscan";
+import { PodscanApiError } from "@/lib/podscan/client";
 import { podscanDemographicsToShowDemographics } from "./format-discovered-show";
+import { stampRankingOwnership, type RankingOwnershipStored } from "@/lib/ownership/persist";
 
 // ---- Injected dependencies (default to the real implementations) ----
 
@@ -53,14 +55,29 @@ export interface HydrateDemographicsDeps {
    */
   fetchDemographics: (podscanId: string) => Promise<PodscanDemographics | null>;
   /**
-   * Media-kit country shares from show_profiles that have a verified tie
-   * to a catalog show (a deal, or a show_owner email). Omitted → skip.
+   * Wall-clock budget for the Podscan demographics pass. Default 45s.
+   * When it elapses, workers stop taking new ids. In-flight fetches finish.
+   * The rest of the queue stays unhydrated.
+   */
+  pass2BudgetMs?: number;
+  /** Clock for the pass 2 budget. Tests inject one. Default is Date.now. */
+  now?: () => number;
+  /**
+   * Media-kit country shares from show_profiles that showEditGrantIds
+   * allows. A deal profile id alone is not a tie. Omitted means skip.
    * A shared name or show_profiles.podscan_id is not a tie. The podscanId
    * on the identity is the catalog shows.podscan_id, used for the Podscan
    * demographics fetch, and is not a profile join. Fills country keys the
    * candidate doesn't already have.
    */
   lookupGeography?: (identities: ShowGeoIdentity[]) => Promise<VerifiedGeography[]>;
+  /**
+   * Copy ownership onto candidates before scoring. Tests stub this.
+   * The default applies the claim rule and does not write the database.
+   */
+  stampOwnership: (
+    pairs: Array<{ candidate: Show; stored: RankingOwnershipStored }>
+  ) => Promise<void>;
 }
 
 const defaultDeps: HydrateDemographicsDeps = {
@@ -71,6 +88,7 @@ const defaultDeps: HydrateDemographicsDeps = {
     return client.getPodcastDemographics(podscanId);
   },
   lookupGeography: getVerifiedAudienceGeography,
+  stampOwnership: stampRankingOwnership,
 };
 
 export interface HydrateDemographicsResult {
@@ -92,9 +110,12 @@ export function hasDemographics(d: ShowDemographics | undefined | null): boolean
   return !!d && Object.keys(d).length > 0;
 }
 
-// Half the Podscan Premium concurrent-request cap (10) — leaves headroom for
+// Half the Podscan Premium concurrent-request cap (10). Leaves headroom for
 // anything else talking to Podscan while a discovery run is in flight.
 const FETCH_CONCURRENCY = 5;
+
+/** Stop pass 2 after this long so a slow Podscan cannot hold discovery. */
+export const DEMOGRAPHICS_PASS2_BUDGET_MS = 45_000;
 
 /** Catalog `shows.id`. Discovery ids (`discovered-podscan-…`) are not ties. */
 const CATALOG_SHOW_ID =
@@ -134,25 +155,30 @@ export async function hydrateCandidateDemographics(
     );
   }
   const rowBySlug = new Map(rows.map((r) => [r.slug, r]));
+  const ownershipPairs: Array<{ candidate: Show; stored: Show & { slug: string } }> = [];
 
   for (const c of candidates) {
     const row = rowBySlug.get(slugOf.get(c)!);
     if (!row) continue;
+    ownershipPairs.push({ candidate: c, stored: row });
     if (!c.podscan_id && row.podscan_id) c.podscan_id = row.podscan_id;
-    if (!hasDemographics(c.demographics) && hasDemographics(row.demographics)) {
-      c.demographics = row.demographics;
-      result.fromDb++;
-    }
-    // Sponsors ride the same DB-first pass (candidates are built with []).
-    // Not a scoring input — this feeds the Layer 4 prompt + outreach only.
-    if (
-      (c.current_sponsors?.length ?? 0) === 0 &&
-      (row.current_sponsors?.length ?? 0) > 0
-    ) {
-      c.current_sponsors = row.current_sponsors;
-      result.sponsorsFromDb++;
-    }
+    // Stored demographics and current_sponsors are Podscan copies. Scoring
+    // uses a live fetch below. fromDb and sponsorsFromDb stay 0.
   }
+
+  await deps.stampOwnership(
+    ownershipPairs.map(({ candidate, stored }) => ({
+      candidate,
+      stored: {
+        id: stored.id,
+        ownership_status: stored.ownership_status,
+        contact_email: stored.contact?.email,
+        data_sources: stored.data_sources,
+        slug: stored.slug,
+        podscan_id: stored.podscan_id,
+      },
+    }))
+  );
 
   // ---- Pass 2: Podscan fetch, deduped by podscan_id ----
   // (slug dedup can land the same podcast in the pool twice)
@@ -167,15 +193,31 @@ export async function hydrateCandidateDemographics(
 
   const queue = [...byPodscanId.entries()];
   let rateLimited = false;
+  let budgetNoted = false;
   let failCount = 0;
   let firstFailure = "";
+  const budgetMs = resolvePass2BudgetMs(deps.pass2BudgetMs);
+  const now = deps.now ?? Date.now;
+  const startedAt = now();
+
+  const budgetElapsed = (): boolean => now() - startedAt >= budgetMs;
 
   const worker = async (): Promise<void> => {
     while (queue.length > 0 && !rateLimited) {
+      if (budgetElapsed()) {
+        // Stop taking new ids. In-flight fetches still finish. One note.
+        if (!budgetNoted) {
+          budgetNoted = true;
+          result.errors.push(
+            `Demographics hydration time budget elapsed. ${queue.length} podcast(s) left unhydrated this run.`
+          );
+        }
+        return;
+      }
       const [podscanId, shows] = queue.shift()!;
       try {
         const payload = await deps.fetchDemographics(podscanId);
-        if (!payload) continue; // no key configured, or 404 (no data) — skip
+        if (!payload) continue; // no key configured, or 404 (no data). Skip.
         const demo = podscanDemographicsToShowDemographics(payload);
         if (!hasDemographics(demo)) continue; // payload had no usable sections
         for (const s of shows) {
@@ -183,11 +225,11 @@ export async function hydrateCandidateDemographics(
           result.fromApi++;
         }
       } catch (err) {
-        if (err instanceof PodscanError && err.status === 429) {
-          // The client already retried with backoff — a 429 here means the
-          // budget is really gone. Circuit-break the rest of this run; only
-          // the first worker to trip it writes the note (concurrent in-flight
-          // 429s would duplicate it).
+        if (isPodscanRateLimit(err)) {
+          // A 429 here means the client gave up: a Retry-After over 10s
+          // throws immediately, and a short retry that still fails throws
+          // too. Stop the rest of this run. Only the first worker writes
+          // the note (concurrent in-flight 429s would duplicate it).
           if (!rateLimited) {
             rateLimited = true;
             result.errors.push(
@@ -251,4 +293,17 @@ export async function hydrateCandidateDemographics(
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
+}
+
+function resolvePass2BudgetMs(value: number | undefined): number {
+  if (value == null || !Number.isFinite(value) || value < 0) return DEMOGRAPHICS_PASS2_BUDGET_MS;
+  return value;
+}
+
+/** Either Podscan client. A 429 stops the rest of the pass. */
+function isPodscanRateLimit(err: unknown): boolean {
+  if (err instanceof PodscanError || err instanceof PodscanApiError) {
+    return err.status === 429;
+  }
+  return false;
 }

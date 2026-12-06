@@ -44,6 +44,7 @@ import {
   type Placement,
   type SpotCost,
 } from "./spot-cost";
+import { resolveAudienceSize } from "@/lib/podscan/live";
 import {
   getCampaignContextForPattern,
   getConfirmedRings,
@@ -341,7 +342,12 @@ export async function tierCampaignPortfolio(
       // override (cents) rides on the row and supersedes the band CPM.
       const showPlacement: Placement =
         roll.topRow.placement_override ?? campaignPlacement;
-      cost = deriveSpotCost(show, {
+      const audience = await resolveAudienceSize(show);
+      // Pricing math is unchanged. Unknown audience is 0, which Layer 1
+      // already treats as needs-quote for CPM shows. The number is not stored.
+      const priced =
+        audience == null ? { ...show, audience_size: 0 } : { ...show, audience_size: audience };
+      cost = deriveSpotCost(priced, {
         placement: showPlacement,
         spotCount,
         cpmOverrideCents: roll.topRow.cpm_override_cents,

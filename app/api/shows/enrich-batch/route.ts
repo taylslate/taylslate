@@ -13,16 +13,42 @@ import { createClient } from "@/lib/supabase/server";
 import {
   getShowsNeedingEnrichment,
   updateShowEnrichment,
+  backfillShowPodscanData,
 } from "@/lib/data/queries";
 import {
   getPodscanClientSafe,
   getPodcastDetails,
 } from "@/lib/enrichment/podscan";
+import { isVerifiedPodcastMatch } from "@/lib/enrichment/podscan-match";
+import { matchOpenCatalogShow } from "@/lib/catalog/read";
 import { getYouTubeClientSafe } from "@/lib/enrichment/youtube";
 import { canEditShow } from "@/lib/shows/can-edit-show";
 
 const PODSCAN_DELAY_MS = 6000;
 const YOUTUBE_DELAY_MS = 1000;
+
+async function fillFromOpenCatalog(show: {
+  id: string;
+  name: string;
+  rss_url?: string | null;
+  apple_id?: string | null;
+}): Promise<boolean> {
+  const row = await matchOpenCatalogShow({
+    appleId: show.apple_id,
+    title: show.name,
+  });
+  if (!row) return false;
+  const enrichmentData: Record<string, unknown> = {};
+  if (row.feed_url && !show.rss_url) enrichmentData.rss_url = row.feed_url;
+  if (row.apple_id && !show.apple_id) enrichmentData.apple_id = row.apple_id;
+  if (Object.keys(enrichmentData).length > 0) {
+    await updateShowEnrichment(show.id, {
+      ...enrichmentData,
+      data_sources: ["open_catalog"],
+    });
+  }
+  return true;
+}
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -73,14 +99,27 @@ export async function POST() {
       try {
         if (show.platform === "podcast") {
           if (!podscan) {
+            const filled = await fillFromOpenCatalog(show);
+            if (filled) {
+              enriched++;
+              details.push({ show_id: show.id, name: show.name, status: "enriched", source: "open_catalog" });
+              continue;
+            }
             skipped++;
             details.push({ show_id: show.id, name: show.name, status: "skipped", source: "no_podscan_key" });
             continue;
           }
 
-          const { podcast, sponsors, hosts } = await getPodcastDetails(podscan, show.name);
+          const { podcast } = await getPodcastDetails(podscan, show.name);
 
           if (!podcast) {
+            const filled = await fillFromOpenCatalog(show);
+            if (filled) {
+              enriched++;
+              details.push({ show_id: show.id, name: show.name, status: "enriched", source: "open_catalog" });
+              await delay(PODSCAN_DELAY_MS);
+              continue;
+            }
             skipped++;
             details.push({ show_id: show.id, name: show.name, status: "not_found" });
             // Still update last_api_refresh so we don't retry immediately
@@ -90,18 +129,20 @@ export async function POST() {
           }
 
           const enrichmentData: Record<string, unknown> = {};
-          const audienceSize = typeof podcast.reach === "object" ? podcast.reach?.audience_size : podcast.reach;
-          if (audienceSize && audienceSize > 0) enrichmentData.audience_size = audienceSize;
-          if (podcast.podcast_categories?.length) enrichmentData.categories = podcast.podcast_categories;
-          if (podcast.podcast_description) enrichmentData.description = podcast.podcast_description;
-          if (podcast.podcast_image_url) enrichmentData.image_url = podcast.podcast_image_url;
-          if (podcast.rss_url) enrichmentData.rss_url = podcast.rss_url;
-          if (sponsors.length > 0) enrichmentData.current_sponsors = sponsors.map((s) => s.name);
-          if (hosts[0]?.name) enrichmentData.contact_name = hosts[0].name;
-          if (podcast.publisher_name) enrichmentData.network = podcast.publisher_name;
-          enrichmentData.data_sources = ["podscan"];
-
-          await updateShowEnrichment(show.id, enrichmentData);
+          if (podcast.rss_url && !show.rss_url) enrichmentData.rss_url = podcast.rss_url;
+          if (Object.keys(enrichmentData).length > 0) {
+            await updateShowEnrichment(show.id, enrichmentData);
+          }
+          if (
+            podcast.podcast_id &&
+            !show.podscan_id &&
+            isVerifiedPodcastMatch(
+              { name: show.name, rss_url: show.rss_url ?? null },
+              podcast
+            )
+          ) {
+            await backfillShowPodscanData(show.id, { podscan_id: podcast.podcast_id });
+          }
           enriched++;
           details.push({ show_id: show.id, name: show.name, status: "enriched", source: "podscan" });
 
@@ -155,9 +196,8 @@ export async function POST() {
         }
       } catch (err) {
         errorCount++;
-        const message = err instanceof Error ? err.message : "Unknown error";
-        details.push({ show_id: show.id, name: show.name, status: `error: ${message}` });
         console.error(`[enrich-batch] Error enriching ${show.name}:`, err);
+        details.push({ show_id: show.id, name: show.name, status: "error" });
       }
     }
 

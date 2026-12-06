@@ -55,11 +55,11 @@ export async function POST(request: NextRequest) {
       aircheck,
     });
   } catch (err) {
-    if (err instanceof AircheckLineNotFound) {
-      return NextResponse.json({ error: err.message }, { status: 404 });
-    }
-    const message = err instanceof Error ? err.message : "Aircheck failed";
+    const message = err instanceof Error ? err.message : "Unknown error";
     console.error(`[admin/aircheck] line ${body.ioLineItemId}:`, message);
-    return NextResponse.json({ error: message }, { status: 500 });
+    if (err instanceof AircheckLineNotFound) {
+      return NextResponse.json({ error: "IO line not found" }, { status: 404 });
+    }
+    return NextResponse.json({ error: "Aircheck failed" }, { status: 500 });
   }
 }

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { podscanLiveEnabled } from "@/lib/podscan/enabled";
 import { matchRssItem, parseRssItems } from "./rss";
 
 interface Row {
@@ -142,12 +143,24 @@ function requestUrl(input: RequestInfo | URL): string {
   return input.url;
 }
 
+const NO_TRANSCRIPTION =
+  "No episode audio URL or transcription provider configured.";
+
+function podscanUrls(fetchMock: ReturnType<typeof vi.fn>): string[] {
+  return fetchMock.mock.calls
+    .map((call) => requestUrl(call[0] as RequestInfo | URL))
+    .filter((url) => url.includes("podscan.fm"));
+}
+
 function mockNetwork(
   podscanBody: unknown,
   extra?: (url: string, init?: RequestInit) => Response | null
 ) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = requestUrl(input);
+    if (url.includes("podscan.fm") && !podscanLiveEnabled()) {
+      throw new Error("podscan.fm fetch is not allowed when the live lookup is off");
+    }
     const handled = extra?.(url, init);
     if (handled) return handled;
     if (url.includes("podscan.fm")) {
@@ -171,6 +184,9 @@ function mockNetwork(
 beforeEach(() => {
   resetTables();
   process.env.PODSCAN_API_KEY = "test-key";
+  delete process.env.PODSCAN_LIVE;
+  delete process.env.DEEPGRAM_API_KEY;
+  delete process.env.OPENAI_API_KEY;
   delete process.env.AIRCHECK_TRANSCRIPTION_PROVIDER;
   delete process.env.AIRCHECK_TRANSCRIPTION_URL;
   delete process.env.AIRCHECK_TRANSCRIPTION_API_KEY;
@@ -197,7 +213,7 @@ describe("RSS item match", () => {
 });
 
 describe("transcribeIoLine", () => {
-  it("stores the Podscan transcript for the RSS enclosure", async () => {
+  it("does not store a Podscan transcript", async () => {
     seedLine();
     const fetchMock = mockNetwork({
       episodes: [
@@ -211,17 +227,17 @@ describe("transcribeIoLine", () => {
 
     const row = await transcribeIoLine("li_1");
 
-    expect(row.status).toBe("transcribed");
-    expect(row.transcript_text).toBe("Host read the mid-roll for the brand.");
-    expect(row.provider).toBe("podscan");
+    expect(row.status).toBe("failed");
+    expect(row.transcript_text).toBeNull();
+    expect(row.provider).toBeNull();
     expect(row.audio_url).toBe("https://cdn.example.com/ep42.mp3");
-    expect(row.episode_identifier).toBe("https://startupstack.co/episodes/42");
-    expect(row.error).toBeNull();
+    expect(JSON.stringify(row)).not.toContain("Host read the mid-roll");
     expect(tables.airchecks).toHaveLength(1);
     const podscanCall = fetchMock.mock.calls
       .map((call) => requestUrl(call[0]))
       .find((url) => url.includes("podscan.fm"));
     expect(podscanCall).toContain("enclosure_url=");
+    expect(podscanCall).toContain("exclude_transcript=true");
     expect(decodeURIComponent(podscanCall ?? "")).toContain(
       "https://cdn.example.com/ep42.mp3"
     );
@@ -236,7 +252,8 @@ describe("transcribeIoLine", () => {
     expect(row.status).toBe("failed");
     expect(row.ready_for_review).toBe(false);
     expect(row.transcript_text).toBeNull();
-    expect(row.error).toMatch(/AIRCHECK_TRANSCRIPTION_PROVIDER is off/);
+    expect(row.provider).toBeNull();
+    expect(row.error).toBe(NO_TRANSCRIPTION);
     expect(row.audio_url).toBe("https://cdn.example.com/ep42.mp3");
     expect(tables.airchecks).toHaveLength(1);
 
@@ -248,18 +265,26 @@ describe("transcribeIoLine", () => {
 
   it("does not insert a second row when the line is already transcribed", async () => {
     seedLine();
+    tables.airchecks.push({
+      id: "ac_1",
+      io_line_item_id: "li_1",
+      status: "transcribed",
+      transcript_text: "Our own transcript of the read.",
+      provider: "whisper",
+      audio_url: "https://cdn.example.com/ep42.mp3",
+      episode_identifier: "https://startupstack.co/episodes/42",
+      error: null,
+    });
     const fetchMock = mockNetwork({
       episodes: [{ transcription: "The read is in the episode." }],
     });
 
-    const first = await transcribeIoLine("li_1");
-    const callsAfterFirst = fetchMock.mock.calls.length;
-    const second = await transcribeIoLine("li_1");
+    const row = await transcribeIoLine("li_1");
 
-    expect(second.id).toBe(first.id);
-    expect(second.transcript_text).toBe("The read is in the episode.");
+    expect(row.id).toBe("ac_1");
+    expect(row.transcript_text).toBe("Our own transcript of the read.");
     expect(tables.airchecks).toHaveLength(1);
-    expect(fetchMock.mock.calls.length).toBe(callsAfterFirst);
+    expect(fetchMock.mock.calls).toHaveLength(0);
   });
 
   it("records the fallback provider when Podscan has no transcript", async () => {
@@ -295,6 +320,200 @@ describe("transcribeIoLine", () => {
     expect(row.transcript_text).toBe("Whisper transcript of the read.");
     expect(tables.airchecks).toHaveLength(1);
     expect(fetchMock).toHaveBeenCalled();
+  });
+
+  it("does not fetch when the live flag is off and no provider is configured", async () => {
+    seedLine();
+    process.env.PODSCAN_LIVE = "off";
+    const fetchMock = mockNetwork({ episodes: [] });
+
+    const row = await transcribeIoLine("li_1");
+
+    expect(row.status).toBe("failed");
+    expect(row.provider).toBeNull();
+    expect(row.provider).not.toBe("podscan");
+    expect(row.error).toBe(NO_TRANSCRIPTION);
+    expect(podscanUrls(fetchMock)).toEqual([]);
+    expect(JSON.stringify(row)).not.toMatch(/Podscan|podscan\.fm|PODSCAN_API_KEY/);
+  });
+
+  it("does not fetch when the key is missing and no provider is configured", async () => {
+    seedLine();
+    delete process.env.PODSCAN_API_KEY;
+    const fetchMock = mockNetwork({ episodes: [] });
+
+    const row = await transcribeIoLine("li_1");
+
+    expect(row.status).toBe("failed");
+    expect(row.provider).toBeNull();
+    expect(row.error).toBe(NO_TRANSCRIPTION);
+    expect(podscanUrls(fetchMock)).toEqual([]);
+    expect(JSON.stringify(row)).not.toContain("PODSCAN_API_KEY is not set");
+  });
+
+  it("stores a Deepgram transcript when the live flag is off and the audio URL is known", async () => {
+    seedLine();
+    process.env.PODSCAN_LIVE = "off";
+    process.env.DEEPGRAM_API_KEY = "dg-test";
+    const text = "Deepgram transcript of the read.";
+    const fetchMock = mockNetwork({ episodes: [] }, (url) => {
+      if (url.includes("cdn.example.com/ep42.mp3")) {
+        return new Response(new Uint8Array([1, 2, 3, 4]), {
+          status: 200,
+          headers: { "content-type": "audio/mpeg" },
+        });
+      }
+      if (url.includes("api.deepgram.com/v1/listen")) {
+        return new Response(
+          JSON.stringify({
+            metadata: { duration: 3 },
+            results: {
+              channels: [{ alternatives: [{ transcript: text }] }],
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      return null;
+    });
+
+    const row = await transcribeIoLine("li_1");
+
+    expect(row.status).toBe("transcribed");
+    expect(row.provider).toBe("deepgram-nova-3");
+    expect(row.transcript_text).toBe(text);
+    expect(podscanUrls(fetchMock)).toEqual([]);
+    expect(
+      fetchMock.mock.calls.some((call) =>
+        requestUrl(call[0] as RequestInfo | URL).includes("api.deepgram.com/v1/listen")
+      )
+    ).toBe(true);
+  });
+
+  it("stores a Whisper transcript when Deepgram is unset and the live flag is off", async () => {
+    seedLine();
+    process.env.PODSCAN_LIVE = "off";
+    process.env.OPENAI_API_KEY = "sk-test";
+    const text = "Whisper transcript of the read.";
+    const fetchMock = mockNetwork({ episodes: [] }, (url) => {
+      if (url.includes("cdn.example.com/ep42.mp3")) {
+        return new Response(new Uint8Array([1, 2, 3, 4]), {
+          status: 200,
+          headers: { "content-type": "audio/mpeg" },
+        });
+      }
+      if (url.includes("api.openai.com/v1/audio/transcriptions")) {
+        return new Response(
+          JSON.stringify({
+            text,
+            duration: 3,
+            segments: [{ start: 0, end: 3, text }],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      return null;
+    });
+
+    const row = await transcribeIoLine("li_1");
+
+    expect(row.status).toBe("transcribed");
+    expect(row.provider).toBe("openai-whisper");
+    expect(row.transcript_text).toBe(text);
+    expect(podscanUrls(fetchMock)).toEqual([]);
+  });
+
+  it("prefers Deepgram over the generic transcription endpoint", async () => {
+    seedLine();
+    process.env.PODSCAN_LIVE = "off";
+    process.env.DEEPGRAM_API_KEY = "dg-test";
+    process.env.AIRCHECK_TRANSCRIPTION_PROVIDER = "whisper";
+    process.env.AIRCHECK_TRANSCRIPTION_URL =
+      "https://transcribe.example.com/v1/audio/transcriptions";
+    const fetchMock = mockNetwork({ episodes: [] }, (url) => {
+      if (url.includes("cdn.example.com/ep42.mp3")) {
+        return new Response(new Uint8Array([1, 2, 3, 4]), {
+          status: 200,
+          headers: { "content-type": "audio/mpeg" },
+        });
+      }
+      if (url.includes("api.deepgram.com/v1/listen")) {
+        return new Response(
+          JSON.stringify({
+            results: {
+              channels: [{ alternatives: [{ transcript: "Deepgram won." }] }],
+            },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } }
+        );
+      }
+      if (url.includes("transcribe.example.com")) {
+        return new Response(JSON.stringify({ text: "Generic should not run." }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return null;
+    });
+
+    const row = await transcribeIoLine("li_1");
+
+    expect(row.status).toBe("transcribed");
+    expect(row.provider).toBe("deepgram-nova-3");
+    expect(row.transcript_text).toBe("Deepgram won.");
+    expect(podscanUrls(fetchMock)).toEqual([]);
+    expect(
+      fetchMock.mock.calls.some((call) =>
+        requestUrl(call[0] as RequestInfo | URL).includes("transcribe.example.com")
+      )
+    ).toBe(false);
+  });
+
+  it("stores the selected provider when Deepgram transcription fails", async () => {
+    seedLine();
+    delete process.env.PODSCAN_API_KEY;
+    process.env.DEEPGRAM_API_KEY = "dg-test";
+    const fetchMock = mockNetwork({ episodes: [] }, (url) => {
+      if (url.includes("cdn.example.com/ep42.mp3")) {
+        return new Response(new Uint8Array([1, 2, 3, 4]), {
+          status: 200,
+          headers: { "content-type": "audio/mpeg" },
+        });
+      }
+      if (url.includes("api.deepgram.com/v1/listen")) {
+        return new Response("provider down", {
+          status: 500,
+          headers: { "content-type": "text/plain" },
+        });
+      }
+      return null;
+    });
+
+    const row = await transcribeIoLine("li_1");
+
+    expect(row.status).toBe("failed");
+    expect(row.provider).toBe("deepgram-nova-3");
+    expect(row.transcript_text).toBeNull();
+    expect(row.error).not.toMatch(/Podscan|podscan\.fm|PODSCAN_API_KEY/);
+    expect(podscanUrls(fetchMock)).toEqual([]);
+  });
+
+  it("does not store provider podscan when a live lookup fails", async () => {
+    seedLine();
+    const fetchMock = mockNetwork({ episodes: [] }, (url) => {
+      if (url.includes("podscan.fm")) {
+        return new Response("raw-provider-body", { status: 503 });
+      }
+      return null;
+    });
+
+    const row = await transcribeIoLine("li_1");
+
+    expect(row.status).toBe("failed");
+    expect(row.provider).toBeNull();
+    expect(row.error).toBe(NO_TRANSCRIPTION);
+    expect(JSON.stringify(row)).not.toMatch(/Podscan|podscan\.fm|PODSCAN_API_KEY|raw-provider-body/);
+    expect(podscanUrls(fetchMock).length).toBeGreaterThan(0);
   });
 
   it("throws when the IO line does not exist and writes no row", async () => {

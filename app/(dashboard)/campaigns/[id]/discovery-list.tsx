@@ -3,6 +3,7 @@
 import { useState, useMemo, useCallback, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { formatAudienceRange } from "@/lib/catalog/format-audience-range";
 import type { Campaign, ScoredShowRecord } from "@/lib/data/types";
 import { isBriefV2 } from "@/lib/data/types";
 import SurfaceAddons from "@/components/shows/SurfaceAddons";
@@ -65,6 +66,7 @@ function demographicSummary(show: ScoredShowRecord): string {
 
 export default function DiscoveryList({ campaign, surfacesByShowId = {} }: DiscoveryListProps) {
   const router = useRouter();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- scored_shows identity is unchanged
   const shows = (campaign.scored_shows ?? []) as ScoredShowRecord[];
   const initialSelections = new Set(campaign.selected_show_ids ?? []);
   // V2-brief campaigns (Wave 14 2A) never reach this component pre-2B —
@@ -351,6 +353,7 @@ function ShowRow({
   surfaces: SellableSurface[];
 }) {
   const safety = show.brandSafety ? riskBadge(show.brandSafety.maxRiskLevel) : null;
+  const audienceRange = formatAudienceRange(show.audienceLow, show.audienceHigh);
 
   return (
     <div
@@ -379,6 +382,7 @@ function ShowRow({
       {/* Show image / initials */}
       <div className="w-10 h-10 rounded-[var(--ts-radius)] flex-shrink-0 overflow-hidden border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] flex items-center justify-center">
         {show.imageUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element -- existing show art
           <img src={show.imageUrl} alt="" className="w-full h-full object-cover" />
         ) : (
           <span className="text-xs font-bold text-[var(--ts-ink-on-paper)]">
@@ -409,22 +413,24 @@ function ShowRow({
         </div>
       </div>
 
-      {/* Audience — Podscan estimate */}
-      <div className="text-center w-20 flex-shrink-0">
+      {/* Audience estimate, confirmed at outreach */}
+      <div className={`text-center flex-shrink-0 ${audienceRange ? "min-w-24 px-1" : "w-20"}`}>
         <div
           className="text-xs text-[var(--ts-ink-muted-on-paper)]"
-          title="Estimated from Podscan data — confirmed at outreach"
+          title="Estimated, confirmed at outreach"
         >
           Audience · est.
         </div>
-        <div className="text-sm font-medium text-[var(--ts-ink-on-paper)]">{formatNumber(show.audienceSize)}</div>
+        <div className="text-sm font-medium text-[var(--ts-ink-on-paper)]">
+          {audienceRange ?? formatNumber(show.audienceSize)}
+        </div>
       </div>
 
-      {/* CPM — Podscan estimate */}
+      {/* CPM estimate, confirmed at outreach */}
       <div className="text-center w-16 flex-shrink-0">
         <div
           className="text-xs text-[var(--ts-ink-muted-on-paper)]"
-          title="Estimated from Podscan data — confirmed at outreach"
+          title="Estimated, confirmed at outreach"
         >
           CPM · est.
         </div>

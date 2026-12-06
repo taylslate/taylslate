@@ -47,4 +47,16 @@ describe("profilePatchFromLookup", () => {
       audience_size: 5000,
     });
   });
+
+  it("omits an empty category list so a saved profile is not wiped", () => {
+    const patch = profilePatchFromLookup({
+      show_name: "My Show",
+      show_description: null,
+      show_image_url: null,
+      show_categories: [],
+      episode_count: null,
+      audience_size: null,
+    });
+    expect(patch).not.toHaveProperty("show_categories");
+  });
 });

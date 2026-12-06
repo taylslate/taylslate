@@ -20,6 +20,8 @@ function surface(over: Partial<SellableSurface> = {}): SellableSurface {
     price: 450,
     notes: null,
     published: true,
+    handle: null,
+    profile_url: null,
     ...over,
   };
 }
@@ -40,5 +42,26 @@ describe("SurfaceAddons", () => {
   it("renders nothing when the creator has not published a surface", () => {
     const { container } = render(<SurfaceAddons surfaces={[surface({ published: false })]} />);
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("renders a handle and profile link only when the server sent them", () => {
+    const { rerender } = render(<SurfaceAddons surfaces={[surface()]} />);
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
+
+    rerender(
+      <SurfaceAddons
+        surfaces={[
+          surface({
+            handle: "dailybrief",
+            profile_url: "https://instagram.com/dailybrief",
+          }),
+        ]}
+      />
+    );
+    expect(screen.getByTestId("surface-addons").textContent).toContain("dailybrief");
+    const link = screen.getByRole("link", { name: "https://instagram.com/dailybrief" });
+    expect(link).toHaveAttribute("href", "https://instagram.com/dailybrief");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer nofollow");
   });
 });

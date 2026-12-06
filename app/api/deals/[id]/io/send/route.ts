@@ -4,6 +4,10 @@ import { EMAIL_ADDRESS_IO, viaTaylslateFrom } from "@/lib/email/addresses";
 import { renderIoAttachmentEmail } from "@/lib/email/templates/io-attachment";
 import { resolveManagedDelivery } from "@/lib/email/send";
 import { getAuthenticatedUser, getDealById, getShowById, getIOByDealId, getProfileById, getNextIONumber, updateDeal, markInsertionOrderSent } from "@/lib/data/queries";
+import { getAuthEmail } from "@/lib/auth/auth-email";
+import { revealAdvertiserContact, revealPublisherContact } from "@/lib/relay/io-contact";
+import { enforceIoSend } from "@/lib/security/rate-limit";
+import { isShowsAdmin } from "@/lib/shows/can-edit-show";
 import { generateIOPdf } from "@/lib/pdf/io-pdf";
 import type { InsertionOrder, IOLineItem, Show, Deal, Profile } from "@/lib/data";
 
@@ -102,6 +106,20 @@ export async function POST(
     if (!deal) {
       return NextResponse.json({ error: "Deal not found" }, { status: 404 });
     }
+    let admin = false;
+    try {
+      admin = await isShowsAdmin(user.id);
+    } catch {
+      admin = false;
+    }
+    const party =
+      deal.agent_id === user.id || deal.brand_id === user.id || deal.agency_id === user.id;
+    if (!party && !admin) {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    const limited = await enforceIoSend(user.id);
+    if (limited) return limited;
 
     const show = await getShowById(deal.show_id);
     if (!show) {
@@ -112,12 +130,10 @@ export async function POST(
     const existingIO = await getIOByDealId(deal.id);
     let io: InsertionOrder;
     let senderName: string;
-    let senderEmail: string;
 
     if (existingIO) {
       io = existingIO;
       senderName = existingIO.publisher_contact_name;
-      senderEmail = existingIO.publisher_contact_email;
     } else {
       const brand = await getProfileById(deal.brand_id);
       const agency = deal.agency_id ? await getProfileById(deal.agency_id) : undefined;
@@ -126,22 +142,29 @@ export async function POST(
       const built = buildIOFromDeal(deal, show, brand, agency, agent, ioNumber);
       io = built.io;
       senderName = built.agent?.full_name ?? "Taylslate";
-      senderEmail = built.agent?.email ?? "";
     }
 
-    // Determine recipient: agency if present, otherwise advertiser/brand
-    const recipientEmail = io.agency_contact_email ?? io.advertiser_contact_email;
     const recipientName = io.agency_contact_name ?? io.advertiser_contact_name;
-
-    if (!recipientEmail) {
+    const recipientProfileId = deal.agency_id || deal.brand_id;
+    let recipientEmail: string | null = null;
+    if (recipientProfileId && recipientProfileId !== user.id) {
+      try {
+        recipientEmail = await getAuthEmail(recipientProfileId);
+      } catch {
+        recipientEmail = null;
+      }
+    }
+    if (!recipientProfileId || !recipientEmail || recipientProfileId === user.id) {
       return NextResponse.json(
-        { error: "No recipient email found on the IO. Add an agency or advertiser email." },
-        { status: 400 }
+        { error: "No recipient on file for this IO" },
+        { status: 409 }
       );
     }
 
-    // Generate PDF
-    const pdfBuffer = generateIOPdf(io);
+    const pdfBuffer = generateIOPdf(io, {
+      showContactVisible: revealPublisherContact(deal, recipientProfileId, false),
+      brandContactVisible: true,
+    });
     const filename = `${io.io_number.replace(/\s+/g, "_")}.pdf`;
 
     // Build email
@@ -152,9 +175,7 @@ export async function POST(
     const delivery = await resolveManagedDelivery({
       to: recipientEmail,
       subject,
-      recipientProfileId: io.agency_contact_email
-        ? (deal.agency_id ?? undefined)
-        : (deal.brand_id ?? undefined),
+      recipientProfileId,
     });
     if (!delivery.ok) {
       return NextResponse.json(
@@ -184,10 +205,8 @@ export async function POST(
     });
 
     if (error) {
-      return NextResponse.json(
-        { error: `Failed to send: ${error.message}` },
-        { status: 500 }
-      );
+      console.warn("[io/send]", (error as { code?: string }).code ?? "unknown");
+      return NextResponse.json({ error: "Failed to send" }, { status: 500 });
     }
 
     // A managed reroute or a skipped send is not an IO the brand was sent.
@@ -201,20 +220,24 @@ export async function POST(
       await updateDeal(deal.id, { status: "io_sent" });
     }
 
-    return NextResponse.json({
+    const body: {
+      success: true;
+      to?: string;
+      toName: typeof recipientName;
+      subject: string;
+      ioNumber: string;
+      senderName: string;
+    } = {
       success: true,
-      to: delivery.to,
       toName: recipientName,
       subject: delivery.subject,
       ioNumber: io.io_number,
       senderName,
-      senderEmail,
-    });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json(
-      { error: `Email send failed: ${message}` },
-      { status: 500 }
-    );
+    };
+    if (revealAdvertiserContact(deal, user.id, admin)) body.to = delivery.to;
+    return NextResponse.json(body);
+  } catch {
+    console.warn("[io/send]", "unknown");
+    return NextResponse.json({ error: "Email send failed" }, { status: 500 });
   }
 }

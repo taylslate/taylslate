@@ -7,7 +7,7 @@ import {
   type ParsedCSVRow,
 } from "@/lib/utils/fuzzy-match";
 import { createClient } from "@/lib/supabase/client";
-import { ONBOARDING_ROLES } from "./roles";
+import { ONBOARDING_ROLES, SHOW_SIGNUP_OPTION } from "./roles";
 import type { Platform } from "@/lib/data/types";
 
 type Step = 1 | 2 | 3;
@@ -145,9 +145,15 @@ export default function OnboardingPage() {
 
   // ---- Role selection ----
   //
-  // Options live in ./roles (ONBOARDING_ROLES). "show" / creator is
-  // deliberately not offered here — shows onboard via the magic-link+OTP
-  // outreach path, not password self-signup.
+  // Options live in ./roles (ONBOARDING_ROLES). "show" / creator is the
+  // separate SHOW_SIGNUP_OPTION card: it never posts to /api/onboarding/role.
+  // Shows self-sign-up through /signup/show with an email code (R1).
+
+  const handleShowSignup = async () => {
+    const supabase = createClient();
+    await supabase.auth.signOut();
+    router.push("/signup/show");
+  };
 
   const handleRoleSelect = async (roleId: string) => {
     const supabase = createClient();
@@ -193,8 +199,8 @@ export default function OnboardingPage() {
   const currentStepIndex = selectedRole === "agent" ? step : (step === 1 ? 1 : 2);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[var(--ts-paper)] p-4 text-[var(--ts-ink-on-paper)]">
-      <div className="w-full max-w-xl">
+    <div className="text-[var(--ts-ink-on-paper)]">
+      <div className="w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] p-6 shadow-sm sm:p-8">
         {/* Stepper */}
         <div className="mb-10 flex items-center justify-center gap-2">
           {stepLabels.map((label, i) => {
@@ -208,7 +214,7 @@ export default function OnboardingPage() {
                     className="h-0.5 w-8 rounded-[var(--ts-radius)]"
                     style={{
                       backgroundColor: isCompleted || isActive
-                        ? "var(--ts-ink-on-paper)"
+                        ? "var(--ts-gold)"
                         : "var(--ts-hairline-on-paper)",
                     }}
                   />
@@ -218,9 +224,9 @@ export default function OnboardingPage() {
                     className="flex h-7 w-7 items-center justify-center rounded-[var(--ts-radius)] text-xs font-semibold transition-colors"
                     style={{
                       backgroundColor: isActive || isCompleted
-                        ? "var(--ts-ink-on-paper)"
+                        ? "var(--ts-gold)"
                         : "var(--ts-paper)",
-                      color: isActive || isCompleted ? "var(--ts-paper)" : "var(--ts-ink-muted-on-paper)",
+                      color: isActive || isCompleted ? "var(--ts-accent)" : "var(--ts-ink-muted-on-paper)",
                       boxShadow: isActive || isCompleted
                         ? undefined
                         : "inset 0 0 0 1px var(--ts-hairline-on-paper)",
@@ -265,7 +271,7 @@ export default function OnboardingPage() {
                 <button
                   key={role.id}
                   onClick={() => handleRoleSelect(role.id)}
-                  className="group flex w-full items-center gap-5 rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] p-5 text-left transition-all hover:border-[var(--ts-ink-on-paper)]"
+                  className="group flex w-full items-center gap-5 rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] p-5 text-left transition-all hover:border-[var(--ts-accent)]"
                 >
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] text-[var(--ts-ink-on-paper)]">
                     {role.icon}
@@ -283,7 +289,31 @@ export default function OnboardingPage() {
                   </svg>
                 </button>
               ))}
+
+              <button
+                onClick={handleShowSignup}
+                className="group flex w-full items-center gap-5 rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] p-5 text-left transition-all hover:border-[var(--ts-accent)]"
+              >
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] text-[var(--ts-ink-on-paper)]">
+                  {SHOW_SIGNUP_OPTION.icon}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="mb-0.5 font-semibold text-[var(--ts-ink-on-paper)]">
+                    {SHOW_SIGNUP_OPTION.title}
+                  </div>
+                  <div className="text-sm text-[var(--ts-ink-muted-on-paper)]">
+                    {SHOW_SIGNUP_OPTION.description}
+                  </div>
+                </div>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--ts-ink-muted-on-paper)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0">
+                  <polyline points="9 18 15 12 9 6" />
+                </svg>
+              </button>
             </div>
+
+            <p className="mt-4 text-center text-sm text-[var(--ts-ink-muted-on-paper)]">
+              Shows sign up with an email code. Use the email you want on your show account.
+            </p>
           </div>
         )}
 
@@ -300,10 +330,10 @@ export default function OnboardingPage() {
             {/* Upload Area */}
             {parsedRows.length === 0 && (
               <div
-                className={`relative rounded-[var(--ts-radius)] border-2 border-dashed p-12 text-center transition-all ${
+                className={`relative rounded-[var(--ts-radius)] border-2 border-dashed bg-[var(--ts-paper)] p-12 text-center transition-all ${
                   dragActive
-                    ? "border-[var(--ts-ink-on-paper)] bg-[var(--ts-paper)]"
-                    : "border-[var(--ts-hairline-on-paper)] hover:border-[var(--ts-ink-on-paper)]"
+                    ? "border-[var(--ts-accent)]"
+                    : "border-[var(--ts-hairline-on-paper)] hover:border-[var(--ts-accent)]"
                 }`}
                 onDragOver={(e) => { e.preventDefault(); setDragActive(true); }}
                 onDragLeave={() => setDragActive(false)}
@@ -311,7 +341,7 @@ export default function OnboardingPage() {
               >
                 {isProcessing ? (
                   <div>
-                    <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-2 border-[var(--ts-hairline-on-paper)] border-t-[var(--ts-ink-on-paper)]" />
+                    <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-2 border-[var(--ts-hairline-on-paper)] border-t-[var(--ts-accent)]" />
                     <p className="text-sm font-medium text-[var(--ts-ink-on-paper)]">Parsing CSV...</p>
                     <p className="mt-1 text-xs text-[var(--ts-ink-muted-on-paper)]">{fileName}</p>
                   </div>
@@ -330,7 +360,7 @@ export default function OnboardingPage() {
                     <p className="mb-4 text-xs text-[var(--ts-ink-muted-on-paper)]">or click to browse</p>
                     <button
                       onClick={() => fileInputRef.current?.click()}
-                      className="rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] px-4 py-2 text-sm font-medium text-[var(--ts-ink-on-paper)] transition-colors hover:border-[var(--ts-ink-on-paper)]"
+                      className="rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2 text-sm font-medium text-[var(--ts-ink-on-paper)] transition-colors hover:border-[var(--ts-accent)]"
                     >
                       Choose file
                     </button>
@@ -428,11 +458,11 @@ export default function OnboardingPage() {
                 <button
                   onClick={handleImport}
                   disabled={isImporting}
-                  className="flex items-center gap-2 rounded-[var(--ts-radius)] bg-[var(--ts-ink-on-paper)] px-6 py-2.5 font-semibold text-[var(--ts-paper)] transition-colors hover:opacity-90 disabled:opacity-50"
+                  className="flex items-center gap-2 rounded-[var(--ts-radius)] bg-[var(--ts-accent)] px-6 py-2.5 font-semibold text-[var(--ts-accent-foreground)] transition-colors hover:opacity-90 disabled:opacity-50"
                 >
                   {isImporting ? (
                     <>
-                      <div className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--ts-paper)]/30 border-t-[var(--ts-paper)]" />
+                      <div className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--ts-accent-foreground)]/30 border-t-[var(--ts-accent-foreground)]" />
                       Importing...
                     </>
                   ) : (
@@ -470,14 +500,14 @@ export default function OnboardingPage() {
             <div className="mt-6 flex items-center justify-center gap-3">
               <button
                 onClick={() => router.push("/dashboard")}
-                className="rounded-[var(--ts-radius)] bg-[var(--ts-ink-on-paper)] px-6 py-2.5 font-semibold text-[var(--ts-paper)] transition-colors hover:opacity-90"
+                className="rounded-[var(--ts-radius)] bg-[var(--ts-accent)] px-6 py-2.5 font-semibold text-[var(--ts-accent-foreground)] transition-colors hover:opacity-90"
               >
                 Go to Dashboard
               </button>
               {selectedRole === "agent" && (
                 <button
                   onClick={() => router.push("/shows")}
-                  className="rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] px-6 py-2.5 font-semibold text-[var(--ts-ink-on-paper)] transition-colors hover:border-[var(--ts-ink-on-paper)]"
+                  className="rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-6 py-2.5 font-semibold text-[var(--ts-ink-on-paper)] transition-colors hover:border-[var(--ts-accent)]"
                 >
                   View Your Shows
                 </button>

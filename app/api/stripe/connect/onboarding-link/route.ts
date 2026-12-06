@@ -43,10 +43,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ url: accountLink.url });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json(
-      { error: `Failed to create onboarding link: ${message}` },
-      { status: 500 }
-    );
+    console.error("[stripe/connect/onboarding-link]", err instanceof Error ? err.message : "Unknown error");
+    return NextResponse.json({ error: "Could not create the onboarding link." }, { status: 500 });
   }
 }

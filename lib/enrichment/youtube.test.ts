@@ -14,7 +14,8 @@ import {
 } from "./youtube";
 
 function stubFetch(body: unknown) {
-  const fetchMock = vi.fn(async (_input: string | URL | Request) => {
+  const fetchMock = vi.fn(async (input: string | URL | Request) => {
+    void input;
     return new Response(JSON.stringify(body), {
       status: 200,
       headers: { "content-type": "application/json" },
@@ -95,18 +96,21 @@ describe("YouTube search market filters", () => {
           videoId: "vid-high",
           title: "Most watched",
           description: "A home workout",
+          publishedAt: "",
         },
         {
           channelId: "UC-first",
           videoId: "vid-second",
           title: "Also watched",
           description: "Same channel",
+          publishedAt: "",
         },
         {
           channelId: "UC-second",
           videoId: "vid-next",
           title: "Next",
           description: "Another creator",
+          publishedAt: "",
         },
       ]);
       expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -142,7 +146,7 @@ describe("YouTube search market filters", () => {
     expect(url.searchParams.get("key")).toBe("test-key");
     expect(page.nextPageToken).toBe("RAWTOKEN");
     expect(page.hits).toEqual([
-      { channelId: "UCpage", videoId: "vid-1", title: "Page", description: "desc" },
+      { channelId: "UCpage", videoId: "vid-1", title: "Page", description: "desc", publishedAt: "" },
     ]);
     expect(JSON.stringify(page)).not.toContain("test-key");
   });
@@ -277,7 +281,7 @@ describe("channel details parts", () => {
     const url = new URL(raw);
     expect(url.pathname).toBe("/youtube/v3/channels");
     expect(url.searchParams.get("part")).toBe(
-      "snippet,statistics,topicDetails,brandingSettings"
+      "snippet,statistics,topicDetails,brandingSettings,status"
     );
     expect(url.searchParams.get("id")).toBe("UCfit");
     expect(rows).toHaveLength(1);
@@ -286,6 +290,58 @@ describe("channel details parts", () => {
     expect(rows[0].topicCategories).toEqual(["Physical fitness", "Nutrition"]);
     expect(rows[0].keywords).toEqual(["fitness", "home workout", "nutrition"]);
     expect(rows[0].videoCount).toBe(40);
+    expect(rows[0].madeForKids).toBeNull();
+  });
+
+  it("maps status.madeForKids without a second channels.list call", async () => {
+    const fetchMock = stubFetch({
+      items: [
+        {
+          id: "UCkids",
+          snippet: {
+            title: "Cocomelon",
+            description: "Kids songs",
+            publishedAt: "2020-01-01T00:00:00.000Z",
+            country: "US",
+            thumbnails: {},
+          },
+          statistics: {
+            viewCount: "1",
+            subscriberCount: "1",
+            hiddenSubscriberCount: false,
+            videoCount: "1",
+          },
+          status: { madeForKids: true },
+        },
+        {
+          id: "UCadult",
+          snippet: {
+            title: "Fit Lab",
+            description: "Training",
+            publishedAt: "2020-01-01T00:00:00.000Z",
+            country: "US",
+            thumbnails: {},
+          },
+          statistics: {
+            viewCount: "1",
+            subscriberCount: "1",
+            hiddenSubscriberCount: false,
+            videoCount: "1",
+          },
+          status: { madeForKids: false },
+        },
+      ],
+    });
+    const client = new YouTubeClient("test-key");
+    const rows = await client.getMultipleChannelDetails(["UCkids", "UCadult"]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const url = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(url.searchParams.get("part")).toContain("status");
+    expect(url.searchParams.get("id")).toBe("UCkids,UCadult");
+    expect(rows.map((row) => [row.channelId, row.madeForKids])).toEqual([
+      ["UCkids", true],
+      ["UCadult", false],
+    ]);
   });
 
   it("uses the same parts for a single channel", async () => {
@@ -295,7 +351,7 @@ describe("channel details parts", () => {
     expect(row).toBeNull();
     const url = new URL(String(fetchMock.mock.calls[0][0]));
     expect(url.searchParams.get("part")).toBe(
-      "snippet,statistics,topicDetails,brandingSettings"
+      "snippet,statistics,topicDetails,brandingSettings,status"
     );
   });
 });
@@ -484,7 +540,8 @@ describe("batched id calls", () => {
   it("uses one channels.list call for 50 ids and two for 51", async () => {
     expect(chunk(Array.from({ length: 50 }, (_, index) => index), YOUTUBE_IDS_PER_CALL)).toHaveLength(1);
     expect(chunk(Array.from({ length: 51 }, (_, index) => index), YOUTUBE_IDS_PER_CALL)).toHaveLength(2);
-    const fetchMock = vi.fn(async (_input: string | URL | Request) => {
+    const fetchMock = vi.fn(async (input: string | URL | Request) => {
+      void input;
       return new Response(JSON.stringify({ items: [] }), {
         status: 200,
         headers: { "content-type": "application/json" },

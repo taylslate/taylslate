@@ -11,6 +11,10 @@ import {
   hasDemographics,
   type HydrateDemographicsDeps,
 } from "./hydrate-demographics";
+import { stampRankingOwnership } from "@/lib/ownership/persist";
+import { scoreShowConviction } from "@/lib/scoring/conviction";
+import { OWNERSHIP_RANK_BONUS } from "@/lib/ownership/tier";
+import type { CampaignPatternRow, RingHypothesisRow } from "@/lib/data/types";
 import { PodscanError, type PodscanDemographics } from "@/lib/enrichment/podscan";
 import type { Show, ShowDemographics, Platform } from "@/lib/data/types";
 
@@ -68,11 +72,58 @@ function makeDeps(opts: {
       if (opts.fetch) return opts.fetch(podscanId);
       return API_PAYLOAD;
     },
+    stampOwnership: async () => {},
   };
   return { deps, fetchCalls };
 }
 
 // ---- hasDemographics ----
+
+describe("ownership stamp", () => {
+  it("passes stored rows to the injected stamp and does not call the database helper", async () => {
+    const seen: string[] = [];
+    const candidate = makeShow({ name: "Recovery Lab" });
+    const { deps } = makeDeps({
+      rows: [
+        {
+          ...makeShow({ id: "cat-recovery", name: "Recovery Lab", ownership_status: "verified" }),
+          slug: "recovery-lab",
+        },
+      ],
+    });
+    deps.stampOwnership = async (pairs) => {
+      seen.push(pairs[0]?.stored.id ?? "");
+    };
+    await hydrateCandidateDemographics([candidate], deps);
+    expect(seen).toEqual(["cat-recovery"]);
+    expect(candidate.ownership_status).toBeUndefined();
+  });
+
+  it("applies the ranking bonus from the raw stored status", async () => {
+    const candidate = makeShow({ name: "Recovery Lab" });
+    const plain = makeShow({ name: "Recovery Lab" });
+    const { deps } = makeDeps({
+      rows: [
+        {
+          ...makeShow({
+            id: "cat-recovery",
+            name: "Recovery Lab",
+            ownership_status: "verified",
+          }),
+          slug: "recovery-lab",
+        },
+      ],
+    });
+    deps.stampOwnership = stampRankingOwnership;
+    await hydrateCandidateDemographics([candidate], deps);
+    expect(candidate.ownership_status).toBe("verified");
+    const ring = { id: "ring-1", confidence: "high" } as RingHypothesisRow;
+    const pattern = { id: "cp-1", aov_bucket: "high", product_attributes: {} } as CampaignPatternRow;
+    const scored = scoreShowConviction(candidate, ring, pattern);
+    const unscored = scoreShowConviction(plain, ring, pattern);
+    expect(scored.composite).toBe(unscored.composite + OWNERSHIP_RANK_BONUS.verified);
+  });
+});
 
 describe("hasDemographics", () => {
   it("treats {} (the discovered-show default), null, and undefined as empty", () => {
@@ -86,7 +137,7 @@ describe("hasDemographics", () => {
 // ---- hydrateCandidateDemographics ----
 
 describe("hydrateCandidateDemographics", () => {
-  it("DB-first: a slug-matched row with demographics fills the candidate, no API call", async () => {
+  it("does not copy stored demographics onto the candidate", async () => {
     const candidate = makeShow({ name: "Recovery Lab", podscan_id: "pd_1" });
     const { deps, fetchCalls } = makeDeps({
       rows: [
@@ -97,10 +148,11 @@ describe("hydrateCandidateDemographics", () => {
       ],
     });
     const result = await hydrateCandidateDemographics([candidate], deps);
-    expect(candidate.demographics).toEqual(STORED_DEMO);
-    expect(result.fromDb).toBe(1);
-    expect(result.fromApi).toBe(0);
-    expect(fetchCalls).toHaveLength(0);
+    expect(candidate.demographics).not.toEqual(STORED_DEMO);
+    expect(result.fromDb).toBe(0);
+    expect(result.sponsorsFromDb).toBe(0);
+    expect(fetchCalls).toEqual(["pd_1"]);
+    expect(result.fromApi).toBe(1);
   });
 
   it("copies a stored podscan_id onto a candidate that lacks one", async () => {
@@ -121,7 +173,7 @@ describe("hydrateCandidateDemographics", () => {
     expect(candidate.podscan_id).toBe("pd_stored");
   });
 
-  it("copies stored current_sponsors onto a candidate with an empty list (DB-only, no API pass)", async () => {
+  it("does not copy stored Podscan sponsors onto the candidate", async () => {
     const candidate = makeShow({ name: "Recovery Lab", podscan_id: "pd_1" });
     const { deps } = makeDeps({
       rows: [
@@ -136,8 +188,8 @@ describe("hydrateCandidateDemographics", () => {
       ],
     });
     const result = await hydrateCandidateDemographics([candidate], deps);
-    expect(candidate.current_sponsors).toEqual(["Shimmer", "LMNT"]);
-    expect(result.sponsorsFromDb).toBe(1);
+    expect(candidate.current_sponsors).toEqual([]);
+    expect(result.sponsorsFromDb).toBe(0);
   });
 
   it("does NOT overwrite a candidate that already has sponsors", async () => {
@@ -356,5 +408,49 @@ describe("hydrateCandidateDemographics", () => {
       errors: [],
     });
     expect(fetchCalls).toHaveLength(0);
+  });
+
+  it("stops pass 2 when the time budget elapses and leaves the rest unhydrated", async () => {
+    let now = 0;
+    const candidates = Array.from({ length: 4 }, (_, i) =>
+      makeShow({ id: `s${i}`, name: `Show ${i}`, podscan_id: `pd_${i}` })
+    );
+    const { deps, fetchCalls } = makeDeps({
+      fetch: async () => {
+        now = 45_000;
+        return API_PAYLOAD;
+      },
+    });
+    deps.now = () => now;
+    const result = await hydrateCandidateDemographics(candidates, deps);
+    expect(fetchCalls).toEqual(["pd_0"]);
+    expect(result.fromApi).toBe(1);
+    expect(result.errors).toEqual([
+      "Demographics hydration time budget elapsed. 3 podcast(s) left unhydrated this run.",
+    ]);
+    expect(candidates[0].demographics.age_25_34).toBe(70);
+    expect(candidates[1].demographics).toEqual({});
+    expect(candidates[2].demographics).toEqual({});
+    expect(candidates[3].demographics).toEqual({});
+  });
+
+  it("honors an injected pass 2 budget", async () => {
+    let now = 0;
+    const candidates = Array.from({ length: 3 }, (_, i) =>
+      makeShow({ id: `s${i}`, name: `Show ${i}`, podscan_id: `pd_${i}` })
+    );
+    const { deps, fetchCalls } = makeDeps({
+      fetch: async () => {
+        now = 1_000;
+        return API_PAYLOAD;
+      },
+    });
+    deps.now = () => now;
+    deps.pass2BudgetMs = 1_000;
+    const result = await hydrateCandidateDemographics(candidates, deps);
+    expect(fetchCalls).toEqual(["pd_0"]);
+    expect(result.errors).toEqual([
+      "Demographics hydration time budget elapsed. 2 podcast(s) left unhydrated this run.",
+    ]);
   });
 });

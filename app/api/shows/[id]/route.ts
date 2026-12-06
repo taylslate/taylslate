@@ -3,7 +3,15 @@ import { createClient } from "@/lib/supabase/server";
 import { getShowById, updateShow } from "@/lib/data/queries";
 import type { Show } from "@/lib/data/types";
 import { canEditShow, isShowsAdmin, showWritePatch } from "@/lib/shows/can-edit-show";
-import { fullShowIdsForCaller, projectShows } from "@/lib/shows/public-fields";
+import {
+  attachOwnershipStatus,
+  fullShowIdsForCaller,
+  hasOwnershipStatus,
+  ownershipVisibleIds,
+  projectShowsForViewer,
+  stripOwnershipStatus,
+} from "@/lib/shows/public-fields";
+import { attachVisibleShowContacts, contactVisibleShowIds } from "@/lib/relay/contact-visibility";
 
 export async function GET(
   _request: NextRequest,
@@ -19,7 +27,8 @@ export async function GET(
     }
 
     const { id } = await params;
-    const show = await getShowById(id);
+    const loaded = await getShowById(id);
+    const [show] = loaded ? await attachOwnershipStatus([loaded]) : [];
     // A missing show is 404. A hidden show (is_discoverable false) is also
     // 404, except for the creating agent (shows.agent_id) and an admin.
     // Other signed-in callers still do not see it. The catalog list stays
@@ -34,8 +43,15 @@ export async function GET(
       }
     }
     const fullIds = await fullShowIdsForCaller(user.id, [show]);
-    const [projected] = projectShows([show], fullIds);
-    return NextResponse.json({ show: projected });
+    const contactIds = await contactVisibleShowIds(user.id, [show.id]);
+    const [withContact] = await attachVisibleShowContacts([show], contactIds);
+    const [projected] = projectShowsForViewer([withContact], fullIds, contactIds);
+    if (!hasOwnershipStatus(projected)) {
+      return NextResponse.json({ show: projected });
+    }
+    const keep = await ownershipVisibleIds(user.id, [show], await isShowsAdmin(user.id));
+    const [visible] = stripOwnershipStatus([projected], keep);
+    return NextResponse.json({ show: visible });
   } catch (error) {
     console.error("Error fetching show:", error);
     return NextResponse.json({ error: "Failed to fetch show" }, { status: 500 });

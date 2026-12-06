@@ -15,10 +15,19 @@ import {
   isAdminViewCookie,
 } from "@/lib/admin/test-accounts";
 import { categoriesToPurchasePowerScore } from "@/lib/scoring/purchase-power";
+import { syncShowClaim } from "@/lib/ownership/persist";
 import { logEvent } from "./events";
-import { transformShow } from "./show-transform";
+import { ownershipStatusFromRow, transformShow } from "./show-transform";
 import { findCatalogDuplicates } from "@/lib/shows/import-catalog-match";
+import { showNameContainsPattern } from "@/lib/shows/search-pattern";
 import { normalizeRosterShowName } from "@/lib/reps/roster-import";
+import { redactCampaignContacts } from "@/lib/relay/contact-visibility";
+import { stripCampaignContactKeys } from "@/lib/relay/campaign-contacts";
+import {
+  IO_READ_COLUMNS,
+  OUTREACH_READ_COLUMNS,
+  SHOW_READ_COLUMNS,
+} from "@/lib/shows/read-columns";
 import type {
   Profile,
   Show,
@@ -110,13 +119,13 @@ export async function getAllShows(): Promise<Show[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("shows")
-    .select("*")
+    .select(SHOW_READ_COLUMNS)
     // Exclude non-discoverable shows (accept-materialized non-catalog shows,
     // seeds) from shared brand-facing discovery/catalog reads (migration 031).
     .eq("is_discoverable", true)
     .order("audience_size", { ascending: false });
   if (error || !data) return [];
-  return data.map(transformShow);
+  return (data as unknown as Record<string, unknown>[]).map(transformShow);
 }
 
 function countPlatforms(rows: { platform: string | null }[]): {
@@ -169,11 +178,11 @@ export async function getShowById(id: string): Promise<Show | null> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("shows")
-    .select("*")
+    .select(SHOW_READ_COLUMNS)
     .eq("id", id)
     .single();
   if (error || !data) return null;
-  return transformShow(data);
+  return transformShow(data as unknown as Record<string, unknown>);
 }
 
 export async function getShowsByAgent(agentId: string): Promise<Show[]> {
@@ -189,11 +198,11 @@ export async function getShowsByAgent(agentId: string): Promise<Show[]> {
   const showIds = rels.map((r) => r.show_id);
   const { data, error } = await supabase
     .from("shows")
-    .select("*")
+    .select(SHOW_READ_COLUMNS)
     .in("id", showIds)
     .order("audience_size", { ascending: false });
   if (error || !data) return [];
-  return data.map(transformShow);
+  return (data as unknown as Record<string, unknown>[]).map(transformShow);
 }
 
 /**
@@ -208,11 +217,11 @@ export async function getShowsByIds(ids: string[]): Promise<Show[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("shows")
-    .select("*")
+    .select(SHOW_READ_COLUMNS)
     .in("id", ids)
     .eq("is_discoverable", true);
   if (error || !data) return [];
-  return data.map(transformShow);
+  return (data as unknown as Record<string, unknown>[]).map(transformShow);
 }
 
 /**
@@ -276,15 +285,48 @@ export async function createDeal(deal: Omit<Deal, "id" | "created_at" | "updated
   return data as Deal;
 }
 
+// Columns a trusted server caller may pass to updateDeal. Money, identity,
+// payment, and signature columns are refused so a request body cannot ride
+// through this admin write. PATCH /api/deals/[id] applies a tighter
+// per-party allowlist before it calls this. Keep the two lists in step.
+const DEAL_UPDATE_KEYS = new Set([
+  "status",
+  "notes",
+  "placement",
+  "ad_format",
+  "flight_start",
+  "flight_end",
+  "is_scripted",
+  "is_personal_experience",
+  "reader_type",
+  "content_type",
+  "pixel_required",
+  "competitor_exclusion",
+  "exclusivity_days",
+  "rofr_days",
+]);
+
 export async function updateDeal(id: string, updates: Partial<Deal>): Promise<Deal | null> {
+  const entries = Object.entries(updates ?? {});
+  if (entries.length === 0) return null;
+  const clean: Record<string, unknown> = {};
+  for (const [key, value] of entries) {
+    if (!DEAL_UPDATE_KEYS.has(key)) {
+      console.error("[updateDeal] refused a field outside the write set");
+      return null;
+    }
+    if (value !== undefined) clean[key] = value;
+  }
+  if (Object.keys(clean).length === 0) return null;
+
   const { data, error } = await supabaseAdmin
     .from("deals")
-    .update(updates)
+    .update(clean)
     .eq("id", id)
     .select()
     .single();
   if (error) {
-    console.error("[updateDeal] Supabase error for deal", id, ":", error.message, error.code);
+    console.error("[updateDeal] Supabase error:", error.code);
     return null;
   }
   if (!data) return null;
@@ -340,19 +382,20 @@ export async function getIOById(id: string): Promise<(InsertionOrder & { line_it
   const supabase = await createClient();
   const { data: ioData, error: ioError } = await supabase
     .from("insertion_orders")
-    .select("*")
+    .select(IO_READ_COLUMNS)
     .eq("id", id)
     .single();
   if (ioError || !ioData) return null;
+  const ioRow = ioData as unknown as InsertionOrder;
 
   const { data: lineItems, error: liError } = await supabase
     .from("io_line_items")
     .select("*")
-    .eq("io_id", ioData.id)
+    .eq("io_id", ioRow.id)
     .order("post_date", { ascending: true });
 
   return {
-    ...ioData,
+    ...ioRow,
     line_items: (liError || !lineItems ? [] : lineItems) as IOLineItem[],
   } as InsertionOrder & { line_items: IOLineItem[] };
 }
@@ -372,15 +415,16 @@ export async function createIO(
   const { data: ioData, error: ioError } = await supabase
     .from("insertion_orders")
     .insert(io)
-    .select()
+    .select(IO_READ_COLUMNS)
     .single();
   if (ioError || !ioData) {
     console.error("[createIO] IO insert failed:", ioError?.code, ioError?.message, ioError?.details, ioError?.hint);
     return null;
   }
+  const ioRow = ioData as unknown as InsertionOrder;
 
   // Insert line items with io_id
-  const itemsWithIoId = lineItems.map((li) => ({ ...li, io_id: ioData.id }));
+  const itemsWithIoId = lineItems.map((li) => ({ ...li, io_id: ioRow.id }));
   const { data: liData, error: liError } = await supabase
     .from("io_line_items")
     .insert(itemsWithIoId)
@@ -390,7 +434,7 @@ export async function createIO(
   }
 
   return {
-    ...ioData,
+    ...ioRow,
     line_items: (liError || !liData ? [] : liData) as IOLineItem[],
   } as InsertionOrder & { line_items: IOLineItem[] };
 }
@@ -453,6 +497,53 @@ export async function getInvoiceById(id: string): Promise<(Invoice & { line_item
     ...invData,
     line_items: (liError || !lineItems ? [] : lineItems) as InvoiceLineItem[],
   } as Invoice & { line_items: InvoiceLineItem[] };
+}
+
+/**
+ * Invoice and the deal id on its IO, for send. Service role, because
+ * invoice and IO policies only name agent_id, brand_id, and agency_id.
+ * A show owner is show_profile_id. The route must reject anyone else.
+ * The IO read is deal_id only. Contact columns are not loaded.
+ */
+export async function getInvoiceForDelivery(
+  invoiceId: string
+): Promise<{ invoice: Invoice & { line_items: InvoiceLineItem[] }; dealId: string } | null> {
+  if (!invoiceId) return null;
+  const { data: invData, error: invError } = await supabaseAdmin
+    .from("invoices")
+    .select("*")
+    .eq("id", invoiceId)
+    .maybeSingle();
+  if (invError || !invData?.io_id) {
+    if (invError) console.warn("[getInvoiceForDelivery]", invError.code ?? "unknown");
+    return null;
+  }
+
+  const { data: ioRow, error: ioError } = await supabaseAdmin
+    .from("insertion_orders")
+    .select("deal_id")
+    .eq("id", invData.io_id)
+    .maybeSingle();
+  const dealId = typeof ioRow?.deal_id === "string" ? ioRow.deal_id : "";
+  if (ioError || !dealId) {
+    if (ioError) console.warn("[getInvoiceForDelivery]", ioError.code ?? "unknown");
+    return null;
+  }
+
+  const { data: lineItems, error: liError } = await supabaseAdmin
+    .from("invoice_line_items")
+    .select("*")
+    .eq("invoice_id", invData.id)
+    .order("post_date", { ascending: true });
+  if (liError) console.warn("[getInvoiceForDelivery]", liError.code ?? "unknown");
+
+  return {
+    invoice: {
+      ...invData,
+      line_items: (liError || !lineItems ? [] : lineItems) as InvoiceLineItem[],
+    } as Invoice & { line_items: InvoiceLineItem[] },
+    dealId,
+  };
 }
 
 export async function createInvoice(
@@ -583,9 +674,20 @@ export async function getDealWithRelations(
 }
 
 export async function deleteDeal(id: string): Promise<boolean> {
+  let showId: string | null = null;
+  try {
+    const existing = await supabaseAdmin.from("deals").select("show_id").eq("id", id).maybeSingle();
+    if (!existing.error && typeof existing.data?.show_id === "string") {
+      showId = existing.data.show_id;
+    }
+  } catch {
+    showId = null;
+  }
   const { error } = await supabaseAdmin.from("deals").delete().eq("id", id);
   if (error) {
-    console.error("[deleteDeal] Supabase error for deal", id, ":", error.message, error.code);
+    console.error("[deleteDeal] Supabase error for deal", id, ":", error.code ?? "unknown");
+  } else if (showId) {
+    await syncShowClaim(showId);
   }
   return !error;
 }
@@ -669,6 +771,21 @@ export async function getAgentStats(agentId: string): Promise<AgentDashboardStat
 }
 
 // ---- Invoice Engine Queries ----
+
+/** Publisher address for an invoice from-line. The user-client IO read is the access check. */
+async function invoiceFromEmail(agentEmail: string | null | undefined, ioId: string): Promise<string> {
+  if (agentEmail) return agentEmail;
+  const { data, error } = await supabaseAdmin
+    .from("insertion_orders")
+    .select("publisher_contact_email")
+    .eq("id", ioId)
+    .maybeSingle();
+  if (error) {
+    console.warn("[createInvoiceFromIO] publisher contact", error.code ?? "unknown");
+    return "";
+  }
+  return typeof data?.publisher_contact_email === "string" ? data.publisher_contact_email : "";
+}
 
 /** Create an invoice from an IO, persisting both invoice and line items in Supabase */
 export async function createInvoiceFromIO(
@@ -767,7 +884,7 @@ export async function createInvoiceFromIO(
     bill_to_name: billToName,
     bill_to_email: billToEmail,
     from_name: agent?.company_name ?? io.publisher_name,
-    from_email: agent?.email ?? io.publisher_contact_email,
+    from_email: await invoiceFromEmail(agent?.email, io.id),
     from_address: io.publisher_address,
     advertiser_name: io.advertiser_name,
     campaign_period: campaignPeriod,
@@ -1060,6 +1177,7 @@ export async function createShow(
     ...showData,
   };
   const actor = options?.actor;
+  delete (requested as { ownership_status?: unknown }).ownership_status;
   if (actor) {
     delete requested.is_verified;
     delete requested.is_claimed;
@@ -1118,11 +1236,11 @@ export async function getShowBySlug(slug: string): Promise<Show | null> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("shows")
-    .select("*")
+    .select(SHOW_READ_COLUMNS)
     .eq("slug", slug)
     .single();
   if (error || !data) return null;
-  return transformShow(data);
+  return transformShow(data as unknown as Record<string, unknown>);
 }
 
 /**
@@ -1143,13 +1261,24 @@ export async function getShowsBySlugs(
     console.error("[getShowsBySlugs] Error:", error.message);
     return [];
   }
-  // Keep the row's slug on the result — transformShow drops it, and callers
-  // key matches on the STORED slug (which is the dedup identity), not on a
-  // re-derived one.
-  return (data ?? []).map((row) => ({
-    ...transformShow(row),
-    slug: row.slug as string,
-  }));
+  // Keep the row's slug on the result. transformShow drops it, and callers
+  // key matches on the stored slug (the dedup identity), not on a
+  // re-derived one. Ownership and data_sources stay off transformShow so
+  // brand reads do not receive them. This lookup is the scoring path, so
+  // it copies both from the raw row.
+  return (data ?? []).map((row) => {
+    const status = ownershipStatusFromRow(row.ownership_status);
+    const rawSources: unknown[] = Array.isArray(row.data_sources)
+      ? (row.data_sources as unknown[])
+      : [];
+    const sources = rawSources.filter((source): source is string => typeof source === "string");
+    return {
+      ...transformShow(row),
+      slug: row.slug as string,
+      ...(status ? { ownership_status: status } : {}),
+      ...(sources.length > 0 ? { data_sources: sources } : {}),
+    };
+  });
 }
 
 export async function updateShow(
@@ -1162,8 +1291,9 @@ export async function updateShow(
     updated_at: new Date().toISOString(),
   });
 
-  // Don't allow updating id
+  // Don't allow updating id. Ownership is written only by lib/ownership.
   delete dbUpdates.id;
+  delete dbUpdates.ownership_status;
 
   const { data, error } = await supabaseAdmin
     .from("shows")
@@ -1184,6 +1314,9 @@ export async function getShowsFiltered(filters: {
   agent_id?: string;
   limit?: number;
 }): Promise<Show[]> {
+  const namePattern = filters.search ? showNameContainsPattern(filters.search) : "";
+  if (filters.search && !namePattern) return [];
+
   const supabase = await createClient();
 
   let showIds: string[] | null = null;
@@ -1201,7 +1334,7 @@ export async function getShowsFiltered(filters: {
 
   let query = supabase
     .from("shows")
-    .select("*")
+    .select(SHOW_READ_COLUMNS)
     // Exclude non-discoverable shows from the catalog/discovery browse
     // (migration 031). Agent-scoped inventory is still narrowed by showIds below.
     .eq("is_discoverable", true)
@@ -1210,8 +1343,8 @@ export async function getShowsFiltered(filters: {
   if (showIds) {
     query = query.in("id", showIds);
   }
-  if (filters.search) {
-    query = query.ilike("name", `%${filters.search}%`);
+  if (namePattern) {
+    query = query.ilike("name", namePattern);
   }
   if (filters.platform) {
     query = query.eq("platform", filters.platform);
@@ -1231,7 +1364,7 @@ export async function getShowsFiltered(filters: {
 
   const { data, error } = await query;
   if (error || !data) return [];
-  return data.map(transformShow);
+  return (data as unknown as Record<string, unknown>[]).map(transformShow);
 }
 
 export async function getAgentShowRelationship(
@@ -1387,6 +1520,8 @@ export async function importShows(
     // agent_id is the session user. A body value is ignored.
     delete dbRow.is_exclusive;
     delete dbRow.agent_id;
+    delete dbRow.ownership_status;
+    delete dbRow.data_sources;
     dbRow.agent_id = agentId;
     // The column default is true. A non-admin import must stay hidden.
     // An admin import stays discoverable unless the row says false.
@@ -1402,7 +1537,8 @@ export async function importShows(
       .single();
 
     if (showError || !newShow) {
-      errors.push(`${showData.name}: ${showError?.message ?? "Unknown error"}`);
+      console.error("Import error:", importFailureCode(showError));
+      errors.push(`${showData.name}: could not be imported.`);
       continue;
     }
 
@@ -1423,14 +1559,12 @@ export async function importShows(
         .from("shows")
         .delete()
         .eq("id", newShow.id);
+      console.error("Import error:", importFailureCode(relError));
       if (deleteError) {
-        errors.push(
-          `${showData.name}: roster link failed (${relError.message}); show ${newShow.id} was left in place (${deleteError.message})`
-        );
+        console.error("Import error:", importFailureCode(deleteError));
+        errors.push(`${showData.name}: could not be imported. Contact support.`);
       } else {
-        errors.push(
-          `${showData.name}: roster link failed (${relError.message}); the new show was removed`
-        );
+        errors.push(`${showData.name}: could not be imported.`);
       }
       continue;
     }
@@ -1440,6 +1574,11 @@ export async function importShows(
   }
 
   return { imported, skipped, errors };
+}
+
+function importFailureCode(error: { code?: string } | null | undefined): string {
+  const code = error?.code;
+  return typeof code === "string" && code.length > 0 ? code : "unknown";
 }
 
 // ---- Enrichment Queries ----
@@ -1665,13 +1804,13 @@ export async function getShowsNeedingEnrichment(agentId: string): Promise<Show[]
 
   const { data, error } = await supabase
     .from("shows")
-    .select("*")
+    .select(SHOW_READ_COLUMNS)
     .in("id", showIds)
     .or(`last_api_refresh.is.null,last_api_refresh.lt.${sevenDaysAgo.toISOString()}`)
     .order("name", { ascending: true });
 
   if (error || !data) return [];
-  return data.map(transformShow);
+  return (data as unknown as Record<string, unknown>[]).map(transformShow);
 }
 
 // ---- Campaign Queries ----
@@ -1688,6 +1827,11 @@ export async function createCampaign(campaign: {
   expansion_opportunities?: unknown[];
 }): Promise<Campaign | null> {
   const supabase = await createClient();
+  const clean = stripCampaignContactKeys({
+    recommendations: campaign.recommendations,
+    youtube_recommendations: campaign.youtube_recommendations ?? [],
+    expansion_opportunities: campaign.expansion_opportunities ?? [],
+  });
   const { data, error } = await supabase
     .from("campaigns")
     .insert({
@@ -1697,9 +1841,9 @@ export async function createCampaign(campaign: {
       budget_total: campaign.budget_total,
       platforms: campaign.platforms,
       status: campaign.status ?? "planned",
-      recommendations: campaign.recommendations,
-      youtube_recommendations: campaign.youtube_recommendations ?? [],
-      expansion_opportunities: campaign.expansion_opportunities ?? [],
+      recommendations: clean.recommendations,
+      youtube_recommendations: clean.youtube_recommendations,
+      expansion_opportunities: clean.expansion_opportunities,
     })
     .select()
     .single();
@@ -1718,7 +1862,7 @@ export async function getCampaignsForUser(userId: string): Promise<Campaign[]> {
     .eq("user_id", userId)
     .order("created_at", { ascending: false });
   if (error || !data) return [];
-  return data as Campaign[];
+  return (data as Campaign[]).map((row) => redactCampaignContacts(row));
 }
 
 /**
@@ -1788,10 +1932,11 @@ export async function updateCampaignScoredShows(
   scoringMeta: Record<string, unknown>
 ): Promise<boolean> {
   const supabase = await createClient();
+  const clean = stripCampaignContactKeys({ scored_shows: scoredShows });
   const { error } = await supabase
     .from("campaigns")
     .update({
-      scored_shows: scoredShows,
+      scored_shows: clean.scored_shows,
       scoring_meta: scoringMeta,
       status: "planned",
       updated_at: new Date().toISOString(),
@@ -1839,10 +1984,11 @@ export async function updateCampaignPlanHandoff(
   selectedShowIds: string[]
 ): Promise<boolean> {
   const supabase = await createClient();
+  const clean = stripCampaignContactKeys({ scored_shows: scoredShows });
   const { error } = await supabase
     .from("campaigns")
     .update({
-      scored_shows: scoredShows,
+      scored_shows: clean.scored_shows,
       scoring_meta: scoringMeta,
       selected_show_ids: selectedShowIds,
       status: "planned",
@@ -2075,7 +2221,8 @@ export async function completeShowProfile(
  * 013 show policy keys on show_profile_id), so the service role performs the
  * update. Fail-soft: never throws; returns the number of deals linked.
  * profiles.email is not the match. A row that copied another login address
- * does not receive that login's deals.
+ * does not receive that login's deals. Linking a profile does not by
+ * itself mark the show claimed. Ranking uses the tight claim rule.
  */
 export async function backfillShowProfileOnAcceptedDeals(
   showProfileId: string,
@@ -2100,12 +2247,18 @@ export async function backfillShowProfileOnAcceptedDeals(
     .update({ show_profile_id: showProfileId })
     .in("outreach_id", outreachIds)
     .is("show_profile_id", null)
-    .select("id");
+    .select("id, show_id");
   if (error) {
-    console.error("[backfillShowProfileOnAcceptedDeals] Error:", error.message);
+    console.error("[backfillShowProfileOnAcceptedDeals] Error:", error.code ?? "unknown");
     return 0;
   }
   const dealIds = (linked ?? []).map((d) => (d as { id: string }).id);
+  const showIds = new Set<string>();
+  for (const row of linked ?? []) {
+    const showId = (row as { show_id?: unknown }).show_id;
+    if (typeof showId === "string" && showId) showIds.add(showId);
+  }
+  for (const showId of showIds) await syncShowClaim(showId);
   if (dealIds.length) {
     await logEvent({
       eventType: "deal.show_profile_backfilled",
@@ -2147,15 +2300,15 @@ export async function getOutreachById(id: string): Promise<Outreach | null> {
 
 export async function getOutreachesForCampaign(
   campaignId: string
-): Promise<Outreach[]> {
+): Promise<Array<Omit<Outreach, "sent_to_email"> & { sent_to_email?: string }>> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("outreaches")
-    .select("*")
+    .select(OUTREACH_READ_COLUMNS)
     .eq("campaign_id", campaignId)
     .order("created_at", { ascending: false });
   if (error || !data) return [];
-  return data as Outreach[];
+  return data as unknown as Array<Omit<Outreach, "sent_to_email"> & { sent_to_email?: string }>;
 }
 
 export async function updateOutreachResponse(
@@ -2283,14 +2436,10 @@ export async function createWave12Deal(
     .select()
     .single();
   if (error || !data) {
-    console.error(
-      "[createWave12Deal] insert failed:",
-      error?.message,
-      error?.code,
-      error?.details
-    );
+    console.error("[createWave12Deal] insert failed:", error?.code ?? "unknown");
     return null;
   }
+  if (input.show_profile_id && input.show_id) await syncShowClaim(input.show_id);
   return data as Wave12Deal;
 }
 

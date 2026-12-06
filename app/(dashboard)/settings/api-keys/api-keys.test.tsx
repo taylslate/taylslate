@@ -313,7 +313,7 @@ describe("settings index card", () => {
     );
     expect(without).not.toContain("/settings/api-keys");
     expect(createHash("sha256").update(without).digest("hex")).toBe(
-      "f044a86a22ba6eed510105e9c32abda04ce8ad046fb642b5104c42fb23b1b27e"
+      "3d8364862911835e6d171ec18e9f6875ba94bfd3f6b91494926ea7b69afd3e81"
     );
     expect(readFileSync(join(process.cwd(), "app/(dashboard)/settings/api-keys/api-keys-client.tsx"), "utf8"))
       .not.toMatch(/localStorage|sessionStorage|console\.log/);

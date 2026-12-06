@@ -8,6 +8,10 @@ import {
   MAGIC_START_OUTREACH_MAX,
   LOGIN_CODE_VERIFY_MAX,
   LOGIN_CODE_VERIFY_WINDOW_SEC,
+  IO_SEND_USER_DAY_MAX,
+  IO_SEND_USER_DAY_WINDOW_SEC,
+  IO_SEND_USER_HOUR_MAX,
+  IO_SEND_USER_HOUR_WINDOW_SEC,
   OUTREACH_SEND_USER_DAY_MAX,
   OUTREACH_SEND_USER_DAY_WINDOW_SEC,
   OUTREACH_SEND_USER_HOUR_MAX,
@@ -21,6 +25,7 @@ import {
   UPLOAD_USER_HOUR_WINDOW_SEC,
   enforceAuthMagic,
   enforceMagicStart,
+  enforceIoSend,
   enforceLoginCodeSend,
   enforceLoginCodeVerify,
   enforceOutreachSend,
@@ -235,7 +240,24 @@ beforeEach(() => {
     const chain = {
       select: vi.fn(() => chain),
       eq: vi.fn(() => chain),
+      in: vi.fn(() => chain),
+      not: vi.fn(() => chain),
       update: vi.fn(() => chain),
+      then: (resolve: (value: unknown) => unknown) =>
+        Promise.resolve({
+          data:
+            table === "shows"
+              ? [
+                  {
+                    id: "33333333-3333-4333-8333-333333333333",
+                    contact_email: "host@example.test",
+                    is_discoverable: true,
+                    podscan_id: "show-1",
+                  },
+                ]
+              : [],
+          error: null,
+        }).then(resolve),
       maybeSingle: vi.fn(async () => {
         if (table === "campaigns") {
           return {
@@ -445,6 +467,42 @@ describe("each limit trips and resets", () => {
     expect(closed?.status).toBe(503);
     expect(await closed?.json()).toEqual({ error: "unavailable" });
   });
+
+  it("limits io sends per hour and per day and fails closed", async () => {
+    rpc.mockClear();
+    await enforceIoSend("io-user");
+    expect(rpc).toHaveBeenCalledWith(
+      "rate_limit_hit",
+      expect.objectContaining({
+        p_bucket: "io_send_user_hour",
+        p_key: "io-user",
+        p_max: IO_SEND_USER_HOUR_MAX,
+        p_window_seconds: IO_SEND_USER_HOUR_WINDOW_SEC,
+      })
+    );
+    expect(rpc).toHaveBeenCalledWith(
+      "rate_limit_hit",
+      expect.objectContaining({
+        p_bucket: "io_send_user_day",
+        p_key: "io-user",
+        p_max: IO_SEND_USER_DAY_MAX,
+        p_window_seconds: IO_SEND_USER_DAY_WINDOW_SEC,
+      })
+    );
+    hits = [];
+    nowMs = Date.UTC(2026, 0, 1);
+    await trip(
+      () => enforceIoSend("io-hour"),
+      IO_SEND_USER_HOUR_MAX,
+      IO_SEND_USER_HOUR_WINDOW_SEC
+    );
+    hits = [];
+    nowMs = Date.UTC(2026, 0, 1);
+    rpcError = { message: "database unavailable" };
+    const closed = await enforceIoSend("io-closed");
+    expect(closed?.status).toBe(503);
+    expect(await closed?.json()).toEqual({ error: "unavailable" });
+  });
 });
 
 describe("limiter failures", () => {
@@ -604,7 +662,7 @@ describe("wired routes", () => {
     const ok = await send();
     expect(ok.status).toBe(200);
     expect(await ok.json()).toEqual({
-      results: [{ show_id: "show-1", success: true, to: "host@show.example" }],
+      results: [{ show_id: "show-1", success: true }],
     });
 
     for (let i = 1; i < OUTREACH_SEND_USER_HOUR_MAX; i++) {

@@ -342,14 +342,17 @@ export async function DELETE() {
   } catch (err) {
     // A discovery / pre-count query failed. Nothing has been deleted yet (these
     // throws only fire before the deletion phase), so abort loudly rather than
-    // let a query error masquerade as an empty result.
+    // let a query error masquerade as an empty result. The Supabase message
+    // stays on the server log.
+    const message = err instanceof Error ? err.message : "Unknown error";
+    console.error("[admin/seed-deal] teardown", message);
     if (err instanceof SeedTeardownQueryError) {
       return NextResponse.json(
-        { error: `Teardown aborted before any deletion — ${err.message}` },
+        { error: "Teardown aborted before any deletion." },
         { status: 500 }
       );
     }
-    throw err;
+    return NextResponse.json({ error: "Teardown failed." }, { status: 500 });
   }
 }
 
@@ -600,8 +603,9 @@ async function runTeardown(adminId: string) {
       .in("id", seededOutreachIds)
       .select("id");
     if (error) {
+      console.error("[admin/seed-deal] delete outreaches", error.message);
       return NextResponse.json(
-        { error: `Failed to delete seeded outreaches: ${error.message}` },
+        { error: "Failed to delete seeded outreaches." },
         { status: 500 }
       );
     }
@@ -618,8 +622,9 @@ async function runTeardown(adminId: string) {
       .select("id")
       .in("show_id", allSeededShowIds);
     if (error) {
+      console.error("[admin/seed-deal] verify deals", error.message);
       return NextResponse.json(
-        { error: `Failed to verify deal teardown: ${error.message}` },
+        { error: "Failed to verify deal teardown." },
         { status: 500 }
       );
     }
@@ -651,9 +656,10 @@ async function runTeardown(adminId: string) {
       .in("id", allSeededShowIds)
       .select("id");
     if (error) {
+      console.error("[admin/seed-deal] delete shows", error.message);
       return NextResponse.json(
         {
-          error: `Failed to delete seeded shows: ${error.message}`,
+          error: "Failed to delete seeded shows.",
           deleted: {
             outreaches: {
               count: deletedOutreachIds.length,
@@ -676,9 +682,10 @@ async function runTeardown(adminId: string) {
       .in("id", seededCampaignIds)
       .select("id");
     if (error) {
+      console.error("[admin/seed-deal] delete campaigns", error.message);
       return NextResponse.json(
         {
-          error: `Failed to delete seeded campaigns: ${error.message}`,
+          error: "Failed to delete seeded campaigns.",
           deleted: {
             outreaches: {
               count: deletedOutreachIds.length,

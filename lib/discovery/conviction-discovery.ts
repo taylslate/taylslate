@@ -28,13 +28,16 @@
 // or model.
 // ============================================================
 
-import type {
-  Show,
-  Platform,
-  RingHypothesisRow,
-  CampaignPatternRow,
-  ConvictionBand,
+import {
+  isBriefV2,
+  type Show,
+  type Platform,
+  type RingHypothesisRow,
+  type CampaignPatternRow,
+  type ConvictionBand,
+  type Campaign,
 } from "@/lib/data/types";
+import { youtubeMarketFromBrief } from "@/lib/youtube/country";
 import {
   discoverShows,
   excludeDeadYouTube,
@@ -59,9 +62,9 @@ import {
 } from "@/lib/data/queries";
 import {
   hydrateCandidateDemographics,
-  hasDemographics,
   type HydrateDemographicsResult,
 } from "./hydrate-demographics";
+import { persistPayloadForShow } from "./podscan-persist";
 import {
   getLatestCampaignPatternForCampaign,
   getConfirmedRings,
@@ -114,7 +117,9 @@ export interface ConvictionDiscoveryResult {
 
 export interface ConvictionDiscoveryDeps {
   discover: (brief: DiscoveryBrief) => Promise<DiscoveryResult>;
-  loadCampaign: (id: string) => Promise<{ platforms: Platform[] } | null>;
+  loadCampaign: (
+    id: string
+  ) => Promise<{ platforms: Platform[]; brief?: Campaign["brief"] } | null>;
   loadPattern: (campaignId: string) => Promise<CampaignPatternRow | null>;
   loadConfirmedRings: (patternId: string) => Promise<RingHypothesisRow[]>;
   persistShow: (
@@ -320,6 +325,10 @@ export async function runConvictionDiscovery(
       : ["podcast", "youtube"];
 
   const brief = buildDiscoveryBrief(pattern, rings, platforms);
+  if (campaign?.brief && isBriefV2(campaign.brief)) {
+    const url = campaign.brief.product?.url?.trim();
+    if (url) brief.brand_domain = url;
+  }
   let discovery: DiscoveryResult;
   try {
     discovery = await deps.discover(brief);
@@ -544,51 +553,14 @@ async function persistCandidate(
   deps: ConvictionDiscoveryDeps
 ): Promise<string | null> {
   try {
-    const saved = await deps.persistShow({
-      name: show.name,
-      platform: show.platform,
-      description: show.description,
-      image_url: show.image_url,
-      categories: show.categories ?? [],
-      audience_interests: show.audience_interests ?? [],
-      tags: show.tags ?? [],
-      network: show.network,
-      contact: show.contact,
-      audience_size: show.audience_size,
-      demographics: show.demographics,
-      audience_purchase_power: show.audience_purchase_power,
-      rate_card: show.rate_card,
-      price_type: show.price_type,
-      ad_formats: show.ad_formats,
-      current_sponsors: show.current_sponsors ?? [],
-      podscan_id: show.podscan_id,
-      apple_id: show.apple_id,
-      spotify_id: show.spotify_id,
-      youtube_channel_id: show.youtube_channel_id,
-      rss_url: show.rss_url,
-      surfaces: show.surfaces,
-      medium_priors: show.medium_priors,
-      data_sources: show.data_sources ?? ["discovery"],
-      is_claimed: false,
-      is_verified: false,
-    });
-    // Slug-collision branch: createShow returns an EXISTING row unmodified.
-    // If that row predates podscan_id/demographics and the hydrated candidate
-    // has them, fill them in (fill-empty-only). A fresh insert already carries
-    // both, so this fires only on collision-with-stale-row. Own try/catch —
-    // a write-back failure must not turn a successful persist into null.
-    if (
-      saved &&
-      ((show.podscan_id && !saved.podscan_id) ||
-        (hasDemographics(show.demographics) &&
-          !hasDemographics(saved.demographics)))
-    ) {
+    const saved = await deps.persistShow(persistPayloadForShow(show));
+    // Slug collision: createShow returns the existing row unchanged.
+    // Fill podscan_id only when that row does not have one. Demographics
+    // and the rest of the Podscan payload are not written back.
+    if (saved && show.podscan_id && !saved.podscan_id) {
       try {
         await deps.backfillShowPodscanData(saved.id, {
           podscan_id: show.podscan_id,
-          demographics: hasDemographics(show.demographics)
-            ? show.demographics
-            : undefined,
         });
       } catch (err) {
         console.warn(
@@ -695,12 +667,16 @@ export function buildDiscoveryBrief(
   const topicText = [category, ...keyAttributes, ...ringLabels].join(" ");
   const target_interests = mapTopicsToInterests(topicText);
 
+  const brandName = typeof attrs.brand_name === "string" ? attrs.brand_name.trim() : "";
+  const market = youtubeMarketFromBrief(attrs.target_geography);
   return {
     target_interests,
     keywords,
     platforms: platforms as string[],
     // Ring labels only. Keywords stay the category fragments above.
     ring_terms: dedupeStrings(ringLabels),
+    ...(brandName ? { brand_name: brandName } : {}),
+    ...(market ? { market } : {}),
   };
 }
 

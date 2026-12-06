@@ -104,6 +104,12 @@ Things that must finish before GTM. The launch bar.
 
 ## Operational Unblock
 
+### AC3: confirm one aircheck, then charge (Nov 11, 2026)
+- Shipped in code. An admin opens `/admin/airchecks` (URL only, no dashboard link) and confirms or rejects one line on the existing review screen. That screen was not edited.
+- Confirm requires a transcribed match of `matched` or `not_matched`, and a booked deal that is not cancelled. It claims the row, then calls `deliverAndChargeLine` once. A second click gets 409. Reject does not charge and runs the make-good hook once. Rejected is final.
+- `lineAlreadyCharged` keys the payment lookup on `deal_id` and `io_line_item_id` inside `lib/airchecks/review.ts`. `lib/stripe`, `lib/payouts`, `lib/billing`, and `lib/delivery` were not edited.
+- Migration 080 is in the repo and is not applied. Apply it on `ldtmhafewfifdizgfrnn` only after merge, only when Chris names 080, in the same release as the deploy, and only after 079 and 040, which are already live. Until then confirm and reject return 503 and do not charge.
+
 ### Automated airchecks, parts 1 and 2 (Nov 2, 2026)
 - Shipped in code. A daily cron pulls the episode for each booked IO spot in its air window, transcribes it with OpenAI Whisper, stores the text and timestamped segments, deletes the audio, and writes a match with confidence, timestamps, and reasons. `ready_for_review` is set. The line is not marked delivered and nothing is charged.
 - Migration 079 is applied on `ldtmhafewfifdizgfrnn` (Nov 2, 2026 UTC). authenticated has no select on `airchecks`.
@@ -137,10 +143,11 @@ Things that must finish before GTM. The launch bar.
 - **All three layers COMPLETE.** Layer 3 (return-to-admin) shipped + verified live July 7, 2026 (commit `a4e3805`, Codex clean) — see SHIPPED section for detail. The locked opaque-token / sha256-at-rest / atomic-single-use security requirement was met exactly (no HMAC-over-plaintext). The cookie-trust gap is closed and the impersonation loop is complete; the tool is now safe for routine use (onboarding brand/agent friends).
 
 ### Direct show search
-- Brands and agencies can search discoverable shows by name at `/shows/search`. A result links to that show's CRM page (`/crm/[showId]`).
-- Discovery is still AI-generative. A search bar inside discovery that hits Podscan, then adds the show to a media plan, is still open.
-- Catalog search coexists with AI discovery.
-- **Why:** Real brands sometimes know what they want. Forcing them through AI discovery when they want to search for "Acquired" specifically is unnecessary friction. The remaining work is Podscan search inside discovery, feeding the same media plan.
+- Catalog search at `/shows/search` shipped earlier (U1). A result links to that show's CRM page (`/crm/[showId]`). The YouTube library group on that page shipped in U1b. Neither one adds a show to a media plan.
+- **Shipped by DISC-SEARCH1.** On `/campaigns/[id]/plan`, a brand or agency searches the Taylslate catalog and Podscan by name and adds the show to that media plan in one click. The new line is priced by the existing media plan builder.
+- The discovery list was not given a second search bar. Discovery stays AI-generative. This search lives on the plan page.
+- Known gaps: the copy is the DISC-SEARCH1 default, and Chris can change it. There is no plan gate. Every brand and agency account gets the search, the same as `/shows/search`. Podscan cost is bounded by the rate limits. `lib/billing/plans.ts` was not read or changed. `getShowsFiltered` still swallows a catalog database error as an empty list. If `GET /podcasts/:id` is not on the plan, the fallback name search queries the podcast id and can miss.
+- **Why:** Real brands sometimes know what they want. Forcing them through AI discovery when they want to search for "Acquired" specifically is unnecessary friction.
 
 ### Test mode for full transaction loop
 - Currently no clean way to test full brand-side discovery → outreach → deal → IO → payment flow with two accounts you control
@@ -347,11 +354,12 @@ From the read-only Podscan consumption audit (see STATUS.md → "Podscan data au
 - **Effort:** ~1 hour
 
 ### Durable retry for stranded payouts (surfaced Sep 15, 2026 live rehearsal)
-- Failure class: `transferPayoutForPayment` throws (Stripe error, outage), the `charge.succeeded` webhook acks 200 by design (fail-soft — a transfer failure must never break the webhook ack), and the payout strands silently — the webhook is the ONLY caller, nothing retries
+- Failure class: `transferPayoutForPayment` throws (Stripe error, outage), the `charge.succeeded` webhook acks 200 by design (fail-soft: a transfer failure must never break the webhook ack), and the payout strands silently. The webhook is the only caller that creates a transfer. A throw before a row exists is not retried.
 - Sep 15 instance (balance_insufficient) fixed at the root by `source_transaction`; the class survives for any other transfer error
-- Options: admin retry route (`POST /api/admin/retry-payout`), or a cron sweep for settled-payments-without-payouts (tripwire + retry)
+- PAYGATE1 shipped the sweep half. `GET /api/cron/payout-releases` (daily `0 22 * * *`) retries the oldest 100 `payouts` rows with `stripe_transfer_id` null, through `transferPayoutForPayment`. The owner gate still applies. An unverified owner stays held with no write. O2 verify and O4 approve call the same release helper.
+- Still open: an admin retry route (`POST /api/admin/retry-payout`), and settled payments that never inserted a payout row (for example, no Stripe Connect account). The sweep only retries rows.
 - Transfer idempotency (`transfer:v2:{paymentId}` + UNIQUE(payment_id)) makes any retry path safe
-- **Effort:** half day (route) or 1 day (cron sweep + alerting)
+- **Effort:** the sweep is done. The admin route is still about half a day.
 
 ### Multi-channel creator profiles (approved Nov 1, 2026, launch foundation)
 - "Show" generalizes to "creator". One creator profile holds any number of channels: podcast, YouTube, newsletter, Rumble, Twitch, Kick, Instagram, TikTok, own site.

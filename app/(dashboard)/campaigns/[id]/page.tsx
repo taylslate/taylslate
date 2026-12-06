@@ -22,6 +22,39 @@ import CampaignDetail from "./campaign-detail";
 import DiscoveryList from "./discovery-list";
 import ConvictionDiscoveryView from "./conviction-discovery-view";
 import { listPublishedSurfacesForShows } from "@/lib/data/show-surfaces";
+import { verifiedShowIds } from "@/lib/shows/verified-flag";
+import {
+  contactVisibleShowIds,
+  redactCampaignContacts,
+  redactConvictionUniverse,
+  redactTieredUniverse,
+} from "@/lib/relay/contact-visibility";
+
+function discoveryShowIds(universe: ConvictionUniverse, tiered: TieredUniverse | undefined): string[] {
+  const ids: string[] = [];
+  for (const group of universe.groups) {
+    for (const entry of group.shows) {
+      if (entry.show?.id) ids.push(entry.show.id);
+    }
+  }
+  if (!tiered) return ids;
+  for (const row of [...tiered.test, ...tiered.scale, ...tiered.bench]) {
+    if (row.showId) ids.push(row.showId);
+    if (row.show?.id) ids.push(row.show.id);
+  }
+  return ids;
+}
+
+function stampVerified(tiered: TieredUniverse, verified: ReadonlySet<string>): TieredUniverse {
+  const stamp = (rows: TieredUniverse["test"]) =>
+    rows.map((row) => ({ ...row, verified: verified.has(row.showId) }));
+  return {
+    ...tiered,
+    test: stamp(tiered.test),
+    scale: stamp(tiered.scale),
+    bench: stamp(tiered.bench),
+  };
+}
 
 export default async function CampaignDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -80,29 +113,37 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
     });
     // Signals and annotations are independent reads. Neither one decides
     // which shows stay in the list.
-    const [annotationsByShow, marketSignalsByShow] = await Promise.all([
+    const showIds = Array.from(new Set(tieredShows.map((s) => s.showId)));
+    const [annotationsByShow, marketSignalsByShow, verifiedIds] = await Promise.all([
       (async (): Promise<Record<string, FounderAnnotationRow[]>> => {
-        if (!isAdmin || tieredShows.length === 0) return {};
-        const showIds = Array.from(new Set(tieredShows.map((s) => s.showId)));
+        if (!isAdmin || showIds.length === 0) return {};
         return getFounderAnnotationsForShows(showIds);
       })(),
       tieredShows.length > 0
         ? loadMarketSignalsForShows(tieredShows.map(showRefFromTiered), signalContext)
         : Promise.resolve({} as Record<string, MarketSignal[]>),
+      verifiedShowIds(showIds),
     ]);
+    if (tiered) tiered = stampVerified(tiered, verifiedIds);
 
     const surfaceIds = tiered
       ? [...tiered.test, ...tiered.scale, ...tiered.bench].map((show) => show.showId)
       : [];
-    const surfacesByShowId = await listPublishedSurfacesForShows(surfaceIds);
+    const surfacesByShowId = await listPublishedSurfacesForShows(surfaceIds, user?.id ?? null);
+
+    const visibleIds = isAdmin
+      ? null
+      : await contactVisibleShowIds(user?.id ?? "", discoveryShowIds(universe, tiered));
+    const universeForClient = visibleIds ? redactConvictionUniverse(universe, visibleIds) : universe;
+    const tieredForClient = tiered && visibleIds ? redactTieredUniverse(tiered, visibleIds) : tiered;
 
     return (
       <ConvictionDiscoveryView
         campaignId={id}
         campaignName={campaign.name}
         budgetTotal={campaign.budget_total ?? null}
-        universe={universe}
-        tiered={tiered}
+        universe={universeForClient}
+        tiered={tieredForClient}
         discoveryRan={discoveryRan}
         selectedShowIds={campaign.selected_show_ids ?? []}
         testSpotCount={campaign.test_spot_count ?? null}
@@ -115,7 +156,7 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
     );
   }
 
-  await userPromise;
+  const legacyUser = await userPromise;
 
   // Wave 6 (legacy): campaigns scored by the flat fit-score engine carry
   // scored_shows — render those via the original discovery list.
@@ -125,11 +166,25 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
     campaign.scored_shows.length > 0;
   if (hasScoredShows) {
     const surfacesByShowId = await listPublishedSurfacesForShows(
-      (campaign.scored_shows ?? []).map((show) => show.podcastId)
+      (campaign.scored_shows ?? []).map((show) => show.podcastId),
+      legacyUser?.id ?? null
     );
-    return <DiscoveryList campaign={campaign} surfacesByShowId={surfacesByShowId} />;
+    return (
+      <DiscoveryList
+        campaign={
+          isInternalAdmin((await userPromise)?.email) ? campaign : redactCampaignContacts(campaign)
+        }
+        surfacesByShowId={surfacesByShowId}
+      />
+    );
   }
 
   // Legacy: campaigns generated via Claude still use the old detail view
-  return <CampaignDetail campaign={campaign} />;
+  return (
+    <CampaignDetail
+      campaign={
+        isInternalAdmin((await userPromise)?.email) ? campaign : redactCampaignContacts(campaign)
+      }
+    />
+  );
 }

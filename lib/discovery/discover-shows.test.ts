@@ -1,4 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { discoverFromOpenCatalog } = vi.hoisted(() => ({
+  discoverFromOpenCatalog: vi.fn(),
+}));
+
+vi.mock("./open-catalog-discovery", () => ({
+  discoverFromOpenCatalog,
+}));
 
 vi.mock("@/lib/enrichment/youtube", async () => {
   const actual = await vi.importActual<typeof import("@/lib/enrichment/youtube")>(
@@ -21,7 +29,7 @@ vi.mock("@/lib/enrichment/podscan", async () => {
 });
 
 import { getYouTubeClientSafe, type YouTubeChannelDetails } from "@/lib/enrichment/youtube";
-import { getPodscanClientSafe } from "@/lib/enrichment/podscan";
+import { getPodscanClientSafe, PodscanError } from "@/lib/enrichment/podscan";
 import { convictionWeights, scoreShowConviction, topicalRelevanceInputs } from "@/lib/scoring/conviction";
 import type { CampaignPatternRow, RingHypothesisRow } from "@/lib/data/types";
 import { createMemoryYoutubeStore, type YoutubeChannelRecord } from "@/lib/youtube-library/store";
@@ -38,9 +46,22 @@ import {
   youtubeLibraryTopicalInput,
 } from "./discover-shows";
 import {
+  openCatalogRowToShow,
   podscanPodcastToShow,
   youtubeChannelToShow,
 } from "./format-discovered-show";
+
+// Library reads inside discovery call the live floor when this key is set.
+// Keep it absent unless a test sets it, and always restore the shell afterward.
+beforeEach(() => {
+  vi.stubEnv("YOUTUBE_API_KEY", "");
+  discoverFromOpenCatalog.mockReset();
+  discoverFromOpenCatalog.mockResolvedValue([]);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 // Build a YouTube Show through the real formatter so audience_size is set
 // the way discovery sets it (averageViews) — no hand-rolled fixture.
@@ -109,6 +130,38 @@ describe("passesYouTubeMarketFilter", () => {
     );
   });
 
+  it("drops explicit non-US countries and keeps a brief that targets another market", () => {
+    const english = "The best fitness channel for your home workouts";
+    for (const country of ["GB", "AU", "NZ"]) {
+      expect(
+        passesYouTubeMarketFilter({
+          country,
+          defaultLanguage: "en",
+          title: "Fit",
+          description: english,
+        })
+      ).toBe(false);
+    }
+    expect(
+      passesYouTubeMarketFilter(
+        { country: "GB", defaultLanguage: "en", title: "Fit", description: english },
+        ["GB"]
+      )
+    ).toBe(true);
+    expect(
+      passesYouTubeMarketFilter(
+        { country: "US", defaultLanguage: "en", title: "Fit", description: english },
+        ["GB"]
+      )
+    ).toBe(false);
+    expect(
+      passesYouTubeMarketFilter(
+        { country: "AU", title: "Fit", description: english },
+        ["GB", "US"]
+      )
+    ).toBe(false);
+  });
+
   it("drops a channel whose country is IN", () => {
     expect(
       passesYouTubeMarketFilter({
@@ -134,6 +187,46 @@ describe("passesYouTubeMarketFilter", () => {
         country: undefined,
         title: "Huberman Lab",
         description: english,
+      })
+    ).toBe(true);
+  });
+
+  it("drops a made-for-kids channel and a null flag with a kids topic", () => {
+    expect(
+      passesYouTubeMarketFilter({
+        country: "US",
+        defaultLanguage: "en",
+        title: "Cocomelon",
+        description: "Nursery rhymes and kids songs",
+        madeForKids: true,
+      })
+    ).toBe(false);
+    expect(
+      passesYouTubeMarketFilter({
+        country: "US",
+        title: "Song Lab",
+        description: "The channel for your training and your health",
+        madeForKids: false,
+        topicCategories: ["Children's music"],
+      })
+    ).toBe(true);
+    expect(
+      passesYouTubeMarketFilter({
+        country: "US",
+        title: "Pinkfong",
+        description: "The channel for your training and your health",
+        madeForKids: null,
+        topicCategories: ["https://en.wikipedia.org/wiki/Children%27s_music"],
+      })
+    ).toBe(false);
+    expect(
+      passesYouTubeMarketFilter({
+        country: "US",
+        title: "Parent Lab",
+        description: "The channel for your training and your health",
+        madeForKids: null,
+        nicheTags: ["Parenting & Family"],
+        topicCategories: ["Parenting"],
       })
     ).toBe(true);
   });
@@ -240,9 +333,30 @@ describe("discoverShows YouTube rings", () => {
           subscriberCount: 900000,
         }),
       ],
+      [
+        "KIDS_TRUE",
+        detail({
+          channelId: "KIDS_TRUE",
+          country: "US",
+          madeForKids: true,
+          subscriberCount: 900000,
+        }),
+      ],
+      [
+        "KIDS_TOPIC",
+        detail({
+          channelId: "KIDS_TOPIC",
+          country: "US",
+          madeForKids: null,
+          topicCategories: ["Nursery rhyme"],
+          subscriberCount: 800000,
+        }),
+      ],
     ]);
 
-    const searchVideos = vi.fn(async (query: string, _maxResults?: number, _order?: string) => {
+    const searchVideos = vi.fn(async (query: string, maxResults?: number, order?: string) => {
+      void maxResults;
+      void order;
       if (query === "endurance athletes") {
         return [
           { channelId: "US1", title: "US One", description: "a" },
@@ -256,6 +370,8 @@ describe("discoverShows YouTube rings", () => {
           { channelId: "EN1", title: "English Lab", description: "a" },
           { channelId: "ES1", title: "Cocina", description: "a" },
           { channelId: "SHORT", title: "Short", description: "a" },
+          { channelId: "KIDS_TRUE", title: "Cocomelon", description: "a" },
+          { channelId: "KIDS_TOPIC", title: "Pinkfong", description: "a" },
         ];
       }
       return [];
@@ -305,6 +421,8 @@ describe("discoverShows YouTube rings", () => {
       "EN1",
       "ES1",
       "SHORT",
+      "KIDS_TRUE",
+      "KIDS_TOPIC",
     ]);
 
     const ids = result.discovered.map((show) => show.youtube_channel_id);
@@ -317,7 +435,8 @@ describe("discoverShows YouTube rings", () => {
 
   it("turns 4 queries of 50 videos into deduped channel ids and holds the 4-search cap", async () => {
     const queries = ["endurance athletes", "busy parents", "strength training", "home cooking"];
-    const searchVideos = vi.fn(async (query: string, _maxResults?: number) => {
+    const searchVideos = vi.fn(async (query: string, maxResults?: number) => {
+      void maxResults;
       const queryIndex = queries.indexOf(query);
       return Array.from({ length: 50 }, (_, i) => {
         const channelId =
@@ -331,7 +450,10 @@ describe("discoverShows YouTube rings", () => {
       });
     });
     const searchChannels = vi.fn();
-    const getMultipleChannelDetails = vi.fn(async (_ids: string[]) => [] as YouTubeChannelDetails[]);
+    const getMultipleChannelDetails = vi.fn(async (ids: string[]) => {
+      void ids;
+      return [] as YouTubeChannelDetails[];
+    });
     vi.mocked(getYouTubeClientSafe).mockReturnValue({
       searchVideos,
       searchChannels,
@@ -382,7 +504,10 @@ describe("discoverShows YouTube rings", () => {
     const searchVideos = vi.fn(async () =>
       ids.map((channelId) => ({ channelId, title: "T", description: "" }))
     );
-    const getMultipleChannelDetails = vi.fn(async (_ids: string[]) => [] as YouTubeChannelDetails[]);
+    const getMultipleChannelDetails = vi.fn(async (ids: string[]) => {
+      void ids;
+      return [] as YouTubeChannelDetails[];
+    });
     vi.mocked(getYouTubeClientSafe).mockReturnValue({
       searchVideos,
       getMultipleChannelDetails,
@@ -411,7 +536,7 @@ describe("discoverShows YouTube rings", () => {
       ring_terms: ["endurance athletes"],
     });
     expect(getYouTubeClientSafe).not.toHaveBeenCalled();
-    expect(result.sources).toEqual({ podscan: 0, youtube: 0 });
+    expect(result.sources).toEqual({ podscan: 0, youtube: 0, open_catalog: 0 });
   });
 
   it("keeps a failed ring search from dropping the other rings", async () => {
@@ -446,7 +571,11 @@ describe("discoverShows YouTube rings", () => {
   });
 
   it("searches the normalized label, the interest query, and the shorter tail for one ring", async () => {
-    const searchVideos = vi.fn(async (_query: string, _maxResults?: number) => []);
+    const searchVideos = vi.fn(async (query: string, maxResults?: number) => {
+      void query;
+      void maxResults;
+      return [];
+    });
     vi.mocked(getYouTubeClientSafe).mockReturnValue({
       searchVideos,
       getMultipleChannelDetails: vi.fn(),
@@ -473,7 +602,11 @@ describe("discoverShows YouTube rings", () => {
   });
 
   it("does not add a fifth search when 4 ring searches all return 0 channels", async () => {
-    const searchVideos = vi.fn(async (_query: string, _maxResults?: number) => []);
+    const searchVideos = vi.fn(async (query: string, maxResults?: number) => {
+      void query;
+      void maxResults;
+      return [];
+    });
     vi.mocked(getYouTubeClientSafe).mockReturnValue({
       searchVideos,
       getMultipleChannelDetails: vi.fn(),
@@ -512,7 +645,11 @@ describe("YouTube interest retry on empty", () => {
   });
 
   it("runs the interest fallback once when every search returns 0 and the cap has room", async () => {
-    const searchVideos = vi.fn(async (_query: string, _maxResults?: number) => []);
+    const searchVideos = vi.fn(async (query: string, maxResults?: number) => {
+      void query;
+      void maxResults;
+      return [];
+    });
     const getMultipleChannelDetails = vi.fn();
     vi.mocked(getYouTubeClientSafe).mockReturnValue({
       searchVideos,
@@ -586,9 +723,11 @@ describe("YouTube interest retry on empty", () => {
   });
 
   it("does not retry when a planned search already returned channels", async () => {
-    const searchVideos = vi.fn(async (_query: string, _maxResults?: number) => [
-      { channelId: "US1", title: "US One", description: "a" },
-    ]);
+    const searchVideos = vi.fn(async (query: string, maxResults?: number) => {
+      void query;
+      void maxResults;
+      return [{ channelId: "US1", title: "US One", description: "a" }];
+    });
     vi.mocked(getYouTubeClientSafe).mockReturnValue({
       searchVideos,
       getMultipleChannelDetails: vi.fn(async (ids: string[]) =>
@@ -910,6 +1049,7 @@ describe("YouTube post-filter stage logs", () => {
         `[discovery] YouTube after market filter: 12 of 13`,
         `[discovery] YouTube dropped videoCount < 10: 1`,
         `[discovery] YouTube dropped brand keyword: 2; first 2: "Supplement Brand" matched "official website"; "Maker Co" matched "Co"`,
+        `[discovery] YouTube dropped upload older than 180 days: 0`,
         `[discovery] YouTube dropped avgViews: 3 (recent < 10000: 2, fallback < 5000: 1)`,
         `[discovery] YouTube avgViews method: recent=6 fallback=3`,
         `[discovery] YouTube survivor median avgViews: 11000`,
@@ -1037,6 +1177,141 @@ describe("YouTube post-filter stage logs", () => {
       errorSpy.mockRestore();
     }
   });
+
+  it("drops non-US channels, storefronts, and stale uploads, and keeps creators", async () => {
+    const now = new Date("2026-12-01T00:00:00.000Z");
+    const fresh = "2026-11-01T00:00:00.000Z";
+    const stale = "2025-01-01T00:00:00.000Z";
+    const channels = [
+      detail({
+        channelId: "CREATOR",
+        title: "The Cold Plunge Podcast",
+        description: "I host weekly episodes on recovery.",
+        subscriberCount: 80_000,
+      }),
+      detail({
+        channelId: "GB1",
+        title: "London Sauna",
+        country: "GB",
+        description: "The best fitness channel for your home workouts",
+        subscriberCount: 70_000,
+      }),
+      detail({
+        channelId: "STORE",
+        title: "Sun Home Saunas",
+        description:
+          "We offer high quality saunas direct to your door. The best customer service in the industry.",
+        subscriberCount: 60_000,
+      }),
+      detail({
+        channelId: "REVIEW",
+        title: "Home Sauna Reviews",
+        description: "Honest review of Sun Home Saunas. I tried the barrel and compared two brands.",
+        subscriberCount: 50_000,
+      }),
+      detail({
+        channelId: "OWN",
+        title: "Kettlebell Kings",
+        description: "Our kettlebells ship from the US.",
+        subscriberCount: 40_000,
+      }),
+      detail({
+        channelId: "STALE",
+        title: "Old Kettlebell Lab",
+        description: "The channel for your training and your health",
+        subscriberCount: 30_000,
+      }),
+      detail({
+        channelId: "ACTIVE",
+        title: "Active Kettlebell Lab",
+        description: "The channel for your training and your health",
+        subscriberCount: 20_000,
+      }),
+    ];
+    const uploadsAt: Record<string, string | null> = {
+      CREATOR: fresh,
+      STORE: fresh,
+      REVIEW: fresh,
+      OWN: fresh,
+      STALE: stale,
+      ACTIVE: fresh,
+    };
+    vi.mocked(getYouTubeClientSafe).mockReturnValue({
+      searchVideos: vi.fn(async () =>
+        channels.map((channel) => ({
+          channelId: channel.channelId,
+          videoId: channel.channelId,
+          title: channel.title,
+          description: channel.description,
+          publishedAt: channel.channelId === "ACTIVE" ? stale : (uploadsAt[channel.channelId] ?? fresh),
+        }))
+      ),
+      getMultipleChannelDetails: vi.fn(async () => channels),
+      recentUploadsStats: vi.fn(async (channelId: string) => ({
+        ...recentStats(40_000),
+        latestPublishedAt: uploadsAt[channelId] ?? null,
+      })),
+    } as never);
+
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      const result = await discoverFromYoutube(["kettlebells"], [], "", [], {
+        brandName: "Kettlebell Kings",
+        now,
+      });
+      expect(result.map((show) => show.youtube_channel_id)).toEqual(["CREATOR", "REVIEW", "ACTIVE"]);
+      const lines = log.mock.calls.map((call) => String(call[0]));
+      expect(lines.some((line) => line.includes("after market filter: 6 of 7"))).toBe(true);
+      expect(lines.some((line) => line.includes("Sun Home Saunas"))).toBe(true);
+      expect(lines.some((line) => line.includes("Kettlebell Kings"))).toBe(true);
+      expect(lines.some((line) => line.includes("dropped upload older than 180 days: 1"))).toBe(true);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("keeps a review or podcast title when the description says buy now", async () => {
+    const now = new Date("2026-12-01T00:00:00.000Z");
+    const channels = [
+      detail({
+        channelId: "PODCAST",
+        title: "The Cold Plunge Podcast",
+        description: "buy now",
+        subscriberCount: 40_000,
+      }),
+      detail({
+        channelId: "REVIEW",
+        title: "Home Sauna Reviews",
+        description: "buy now",
+        subscriberCount: 30_000,
+      }),
+    ];
+    vi.mocked(getYouTubeClientSafe).mockReturnValue({
+      searchVideos: vi.fn(async (query: string, maxResults?: number, order?: string) => {
+        void query;
+        void maxResults;
+        void order;
+        return channels.map((channel) => ({
+          channelId: channel.channelId,
+          videoId: channel.channelId,
+          title: channel.title,
+          description: channel.description,
+          publishedAt: "2026-11-01T00:00:00.000Z",
+        }));
+      }),
+      getMultipleChannelDetails: vi.fn(async (ids: string[]) => {
+        void ids;
+        return channels;
+      }),
+      recentUploadsStats: vi.fn(async (channelId: string) => {
+        void channelId;
+        return { ...recentStats(40_000), latestPublishedAt: "2026-11-01T00:00:00.000Z" };
+      }),
+    } as never);
+
+    const result = await discoverFromYoutube(["sauna"], [], "", [], { now });
+    expect(result.map((show) => show.youtube_channel_id)).toEqual(["PODCAST", "REVIEW"]);
+  });
 });
 
 describe("YouTube library topical input", () => {
@@ -1063,6 +1338,7 @@ describe("YouTube library topical input", () => {
       niche_tags_version: 1,
       tagged_at: "2026-10-01T00:00:00.000Z",
       passed_market_filter: true,
+      made_for_kids: null,
       brand_flag: null,
       show_id: null,
       source: "category",
@@ -1181,6 +1457,101 @@ describe("YouTube library topical input", () => {
   });
 });
 
+describe("Podscan search failures", () => {
+  function pattern(): CampaignPatternRow {
+    return {
+      id: "cp-1",
+      campaign_id: "camp-1",
+      customer_id: "cust-1",
+      created_at: "2026-01-01T00:00:00.000Z",
+      product_attributes: { category: "recovery hardware", key_attributes: ["sauna"] },
+      customer_description: null,
+      aov_bucket: "mid",
+      scoring_weights: null,
+    };
+  }
+
+  function ring(): RingHypothesisRow {
+    return {
+      id: "ring-1",
+      campaign_pattern_id: "cp-1",
+      created_at: "2026-01-01T00:00:00.000Z",
+      kind: "primary",
+      label: "endurance athletes",
+      reasoning: "training recovery",
+      confidence: "high",
+      confidence_score: 80,
+      brand_confirmed: true,
+      brand_decision: "confirmed",
+      slot_position: 0,
+    };
+  }
+
+  function youtubeClient() {
+    return {
+      searchVideos: vi.fn(async () => [{ channelId: "US1", title: "US One", description: "a" }]),
+      getMultipleChannelDetails: vi.fn(async (ids: string[]) =>
+        ids.map((id) => detail({ channelId: id, title: "Recovery Tube" }))
+      ),
+      getRecentVideoStats: vi.fn(async () => ({
+        videos: [],
+        averageViews: 50000,
+        averageLikes: 0,
+        averageComments: 0,
+        totalVideosAnalyzed: 5,
+      })),
+    };
+  }
+
+  const brief = {
+    target_interests: ["Health & Wellness"],
+    keywords: ["sauna"],
+    platforms: ["podcast", "youtube"],
+    ring_terms: ["endurance athletes"],
+  };
+
+  it("keeps scored YouTube shows when every Podscan query returns 429", async () => {
+    const searchEpisodes = vi.fn(async () => {
+      throw new PodscanError("Podscan API error: 429 Too Many Requests", 429, 0, 23130);
+    });
+    vi.stubEnv("PODSCAN_API_KEY", "test-key");
+    vi.mocked(getPodscanClientSafe).mockReturnValue({ searchEpisodes } as never);
+    vi.mocked(getYouTubeClientSafe).mockReturnValue(youtubeClient() as never);
+    try {
+      const result = await discoverShows(brief);
+      expect(searchEpisodes.mock.calls.length).toBeGreaterThan(0);
+      expect(result.sources.podscan).toBe(0);
+      expect(result.sources.youtube).toBe(1);
+      expect(result.discovered.filter((show) => show.platform === "podcast")).toHaveLength(0);
+      const youtube = result.discovered.find((show) => show.platform === "youtube");
+      expect(youtube?.youtube_channel_id).toBe("US1");
+      const scored = scoreShowConviction(youtube!, ring(), pattern());
+      expect(scored.composite).toBeGreaterThan(0);
+      expect(result.errors.length).toBe(searchEpisodes.mock.calls.length);
+      expect(result.errors.every((message) => message.includes("429"))).toBe(true);
+    } finally {
+      vi.mocked(getPodscanClientSafe).mockReturnValue(null);
+    }
+  });
+
+  it("keeps YouTube shows when a Podscan query times out", async () => {
+    const searchEpisodes = vi.fn(async () => {
+      throw new PodscanError("Podscan API timeout");
+    });
+    vi.stubEnv("PODSCAN_API_KEY", "test-key");
+    vi.mocked(getPodscanClientSafe).mockReturnValue({ searchEpisodes } as never);
+    vi.mocked(getYouTubeClientSafe).mockReturnValue(youtubeClient() as never);
+    try {
+      const result = await discoverShows(brief);
+      expect(result.sources.podscan).toBe(0);
+      expect(result.sources.youtube).toBe(1);
+      expect(result.errors.some((message) => message.includes("timeout"))).toBe(true);
+    } finally {
+      vi.mocked(getPodscanClientSafe).mockReturnValue(null);
+    }
+  });
+});
+
 describe("podcast discovery regression", () => {
   const episode = {
     episode_id: "ep_fixture",
@@ -1230,6 +1601,7 @@ describe("podcast discovery regression", () => {
   }
 
   it("keeps podcast results byte-identical on the fixture", async () => {
+    vi.stubEnv("PODSCAN_API_KEY", "test-key");
     vi.mocked(getPodscanClientSafe).mockReturnValue({
       searchEpisodes: async () => ({
         data: [episode],
@@ -1243,7 +1615,7 @@ describe("podcast discovery regression", () => {
         platforms: ["podcast"],
         ring_terms: ["protein gummies"],
       });
-      expect(result.sources).toEqual({ podscan: 1, youtube: 0 });
+      expect(result.sources).toEqual({ podscan: 1, youtube: 0, open_catalog: 0 });
       expect(result.errors).toEqual([]);
       expect(result.discovered.map((show) => slim(show))).toMatchInlineSnapshot(`
         [
@@ -1275,5 +1647,33 @@ describe("podcast discovery regression", () => {
     } finally {
       vi.mocked(getPodscanClientSafe).mockReturnValue(null);
     }
+  });
+
+  it("keeps the open catalog show when the name matches a Podscan show", async () => {
+    vi.stubEnv("PODSCAN_API_KEY", "test-key");
+    const catalogShow = openCatalogRowToShow({
+      podcast_index_id: 7,
+      title: "Health Cast",
+      categories: ["Health"],
+      feed_url: "https://example.com/open.xml",
+      apple_id: "7",
+    });
+    discoverFromOpenCatalog.mockResolvedValue([catalogShow]);
+    vi.mocked(getPodscanClientSafe).mockReturnValue({
+      searchEpisodes: async () => ({
+        data: [episode],
+        pagination: { total: 1, per_page: 25, current_page: 1, last_page: 1 },
+      }),
+    } as never);
+    const result = await discoverShows({
+      target_interests: ["Health & Wellness"],
+      keywords: ["protein"],
+      platforms: ["podcast"],
+    });
+    expect(result.sources).toEqual({ podscan: 1, youtube: 0, open_catalog: 1 });
+    expect(result.discovered).toHaveLength(1);
+    expect(result.discovered[0]?.data_sources).toEqual(["open_catalog"]);
+    expect(result.discovered[0]?.audience_size).toBe(0);
+    expect(result.discovered[0]?.contact.email).toBe("");
   });
 });

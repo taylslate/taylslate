@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser, createInvoiceFromIO } from "@/lib/data/queries";
+import { maskInvoicesForViewer } from "@/lib/invoices/contact-mask";
 
 export async function POST(request: NextRequest) {
   let body: { io_id: string; line_item_ids?: string[] };
@@ -30,9 +31,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    return NextResponse.json({ invoice });
+    const [masked] = await maskInvoicesForViewer([invoice], user.id);
+    return NextResponse.json({ invoice: masked });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json({ error: `Failed to generate invoice: ${message}` }, { status: 500 });
+    console.error("[invoices/generate]", err instanceof Error ? err.message : "Unknown error");
+    return NextResponse.json({ error: "Failed to generate invoice." }, { status: 500 });
   }
 }

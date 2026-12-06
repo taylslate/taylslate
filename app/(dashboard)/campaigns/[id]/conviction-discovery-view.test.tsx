@@ -245,6 +245,73 @@ describe("ConvictionDiscoveryView — tiered dual output", () => {
       screen.getByRole("button", { name: /Other matches \(1\)/ })
     );
     expect(screen.getByText("Bench Show")).toBeInTheDocument();
+    expect(screen.queryByTestId("audience-range")).not.toBeInTheDocument();
+  });
+
+  it("shows a stored audience range on a card and hides it when the range is absent", async () => {
+    renderTiered({
+      test: [
+        tieredShow({
+          showId: "t1",
+          show: show({
+            id: "t1",
+            name: "Ranged Show",
+            platform: "podcast",
+            audience_low: 5_000,
+            audience_high: 25_000,
+          }),
+        }),
+        tieredShow({
+          showId: "t2",
+          show: show({ id: "t2", name: "Plain Show", audience_low: null, audience_high: null }),
+        }),
+      ],
+    });
+
+    expect(screen.getByText("5k\u201325k / ep")).toBeInTheDocument();
+    const plain = screen.getByText("Plain Show").closest("[data-testid='test-show-card']");
+    expect(plain?.querySelector("[data-testid='audience-range']")).toBeNull();
+  });
+
+  it("shows a Verified badge only on shows the server marked verified", async () => {
+    const view = renderTiered({
+      test: [
+        tieredShow({
+          showId: "t1",
+          verified: true,
+          show: show({ id: "t1", name: "Test Show" }),
+        }),
+      ],
+      scale: [
+        tieredShow({
+          showId: "s1",
+          tier: "scale",
+          verified: false,
+          show: show({ id: "s1", name: "Scale Show" }),
+        }),
+      ],
+      bench: [
+        tieredShow({
+          showId: "b1",
+          tier: "dropped",
+          verified: true,
+          composite: 30,
+          band: "speculative",
+          show: show({ id: "b1", name: "Bench Show" }),
+        }),
+      ],
+    });
+
+    expect(screen.getByTestId("test-show-card").querySelector("[data-testid='verified-badge']")).toHaveAccessibleName(
+      "Verified show"
+    );
+    expect(screen.getByTestId("scale-show-card").querySelector("[data-testid='verified-badge']")).toBeNull();
+    expect(view.container.textContent).not.toContain("Claimed");
+
+    await userEvent.click(screen.getByRole("button", { name: /Other matches \(1\)/ }));
+    expect(screen.getByTestId("bench-show-card").querySelector("[data-testid='verified-badge']")).toHaveAccessibleName(
+      "Verified show"
+    );
   });
 
   it("makes both test and scale shows cart-selectable (bench is not)", () => {

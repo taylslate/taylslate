@@ -4,6 +4,7 @@
 // Opens with Claude-drafted body + media-plan defaults; brand can edit and send.
 
 import { useEffect, useState } from "react";
+import { formatAudienceRange } from "@/lib/catalog/format-audience-range";
 import type { OutreachPlacement } from "@/lib/data/types";
 import { tokens } from "@/lib/brand/tokens";
 
@@ -11,8 +12,9 @@ export interface ComposerShow {
   show_id?: string | null;
   podscan_id?: string | null;
   show_name: string;
-  contact_email: string;
   audience_size?: number | null;
+  audienceLow?: number | null;
+  audienceHigh?: number | null;
   estimated_cpm?: number | null;
   show_standard_cpm?: number | null;
   categories?: string[];
@@ -78,7 +80,6 @@ export default function ComposerModal({ show, campaignId, onClose, onSent }: Pro
   const [flightEnd, setFlightEnd] = useState<string>(
     show.flight_end ?? initialFlight.end
   );
-  const [contactEmail, setContactEmail] = useState<string>(show.contact_email);
 
   const [pitchBody, setPitchBody] = useState<string>("");
   const [drafting, setDrafting] = useState<boolean>(true);
@@ -140,7 +141,6 @@ export default function ComposerModal({ show, campaignId, onClose, onSent }: Pro
             show_id: show.show_id,
             podscan_id: show.podscan_id,
             show_name: show.show_name,
-            contact_email: contactEmail,
             categories: show.categories,
             audience_size: show.audience_size,
           },
@@ -172,8 +172,7 @@ export default function ComposerModal({ show, campaignId, onClose, onSent }: Pro
     cpm > 0 &&
     episodes > 0 &&
     Boolean(flightStart) &&
-    Boolean(flightEnd) &&
-    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail);
+    Boolean(flightEnd);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--ts-field)]/45 p-4">
@@ -204,7 +203,13 @@ export default function ComposerModal({ show, campaignId, onClose, onSent }: Pro
         <div className="space-y-5 p-6">
           {/* Show summary */}
           <div className={`${panelClass} grid grid-cols-3 gap-3 p-4 text-sm`} style={radiusStyle}>
-            <Stat label="Audience" value={show.audience_size ? `${(show.audience_size / 1000).toFixed(0)}K` : "—"} />
+            <Stat
+              label="Audience"
+              value={
+                formatAudienceRange(show.audienceLow, show.audienceHigh) ??
+                (show.audience_size ? `${(show.audience_size / 1000).toFixed(0)}K` : "—")
+              }
+            />
             <Stat
               label="Show standard CPM"
               value={show.show_standard_cpm ? `$${show.show_standard_cpm.toFixed(2)}` : "—"}
@@ -220,14 +225,10 @@ export default function ComposerModal({ show, campaignId, onClose, onSent }: Pro
           </div>
 
           {/* Recipient */}
-          <Field label="Recipient email">
-            <input
-              type="email"
-              value={contactEmail}
-              onChange={(e) => setContactEmail(e.target.value)}
-              className={fieldClass}
-              style={radiusStyle}
-            />
+          <Field label="Recipient">
+            <div className={fieldClass} style={radiusStyle}>
+              Sent through Taylslate
+            </div>
           </Field>
 
           {/* Proposed terms */}

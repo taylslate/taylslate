@@ -107,12 +107,8 @@ export async function POST(
           envelope_id: deal.docusign_envelope_id,
         });
       } catch (err) {
-        const message = err instanceof Error ? err.message : "DocuSign error";
-        console.error("[send-to-docusign] show signing url failed:", message);
-        return NextResponse.json(
-          { error: `Couldn't generate signing URL — ${message}` },
-          { status: 502 }
-        );
+        console.error("[send-to-docusign] show signing url failed:", err instanceof Error ? err.message : "Unknown error");
+        return NextResponse.json({ error: "Could not generate the signing link." }, { status: 502 });
       }
     }
   }
@@ -183,7 +179,7 @@ export async function POST(
   // Generate the IO PDF — also fires io.generated event. A saved order
   // supplies the negotiated terms and lines; otherwise the deal defaults stand.
   const savedIo = await getIOByDealId(deal.id);
-  const rendered = generateIoPdfFromDeal({
+  const rendered = await generateIoPdfFromDeal({
     deal,
     brandProfile,
     showProfile: sp as ShowProfile,
@@ -225,12 +221,8 @@ export async function POST(
       source: "send_to_docusign",
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "persistence error";
-    console.error("[send-to-docusign] IO persistence failed:", message);
-    return NextResponse.json(
-      { error: `Couldn't record the insertion order — ${message}` },
-      { status: 500 }
-    );
+    console.error("[send-to-docusign] IO persistence failed:", err instanceof Error ? err.message : "Unknown error");
+    return NextResponse.json({ error: "Could not record the insertion order." }, { status: 500 });
   }
 
   let envelopeId = deal.docusign_envelope_id ?? null;
@@ -256,12 +248,8 @@ export async function POST(
         payload: { envelope_id: envelopeId, io_number: rendered.ioNumber },
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : "DocuSign error";
-      console.error("[send-to-docusign] envelope create failed:", message);
-      return NextResponse.json(
-        { error: `Couldn't reach DocuSign — ${message}` },
-        { status: 502 }
-      );
+      console.error("[send-to-docusign] envelope create failed:", err instanceof Error ? err.message : "Unknown error");
+      return NextResponse.json({ error: "Could not reach DocuSign." }, { status: 502 });
     }
   }
 
@@ -316,11 +304,7 @@ export async function POST(
     });
     return NextResponse.json({ signing_url: signing.url, envelope_id: envelopeId });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "DocuSign error";
-    console.error("[send-to-docusign] signing url failed:", message);
-    return NextResponse.json(
-      { error: `Couldn't generate signing URL — ${message}` },
-      { status: 502 }
-    );
+    console.error("[send-to-docusign] signing url failed:", err instanceof Error ? err.message : "Unknown error");
+    return NextResponse.json({ error: "Could not generate the signing link." }, { status: 502 });
   }
 }

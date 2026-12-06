@@ -6,13 +6,19 @@
 // deals.brand_id = brand user, or a brand_profiles row owned by that user.
 // Campaigns match campaigns.user_id. A show is visible when is_discoverable
 // is true, or when one of this brand's deals points at it.
-// `verified` is true only when getVerifiedProfileTies reports a tie.
-// The shows.is_verified column is not copied. Contact, the rate card,
-// sponsors, slots, and income demographics stay on this response.
+// `verified` is true only when verifiedShowIds says so: ownership_status
+// is verified and a show_ownership_proofs row for that show is verified.
+// A deal profile id and a contact email are not enough. ownership_status
+// is read and is not copied onto the payload. The shows.is_verified
+// column is not copied. Contact email is null until this brand may
+// see it. The rate card, sponsors, slots, and income demographics
+// stay on this response.
 // Callers reach it only with a key tied to a profiles row.
 
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { getVerifiedProfileTies } from "@/lib/shows/apply-geography";
+import { verifiedShowIds } from "@/lib/shows/verified-flag";
+import { fullShowIdsForCaller } from "@/lib/shows/public-fields";
+import { contactVisibleShowIds } from "@/lib/relay/contact-visibility";
 import { ApiReadError } from "@/lib/api/v1/handler";
 import {
   cursorFilter,
@@ -68,6 +74,7 @@ const SHOW_COLUMNS = [
   "contact_email",
   "contact_method",
   "data_sources",
+  "ownership_status",
   "created_at",
 ].join(", ");
 
@@ -169,7 +176,7 @@ export async function listShows(
   query = visible ? query.or(visible) : query.eq("is_discoverable", true);
   const rows = await asList(applyPage(query, page.cursor, page.limit));
   const sliced = pageOf(rows, page.limit);
-  return { data: await serializeShows(sliced.rows), nextCursor: sliced.nextCursor };
+  return { data: await serializeShows(brandId, sliced.rows), nextCursor: sliced.nextCursor };
 }
 
 export async function getShow(brandId: string, showId: string): Promise<SerializedShow> {
@@ -184,7 +191,7 @@ export async function getShow(brandId: string, showId: string): Promise<Serializ
   if (row.is_discoverable !== true && !(await brandOwnsShow(brandId, showId))) {
     throw new ApiReadError(404, "Not found.");
   }
-  const shows = await serializeShows([row]);
+  const shows = await serializeShows(brandId, [row]);
   return shows[0];
 }
 
@@ -402,29 +409,29 @@ async function ownedCampaign(
   return row;
 }
 
-async function serializeShows(rows: Record<string, unknown>[]): Promise<SerializedShow[]> {
-  const ties = await getVerifiedProfileTies(
-    rows.map((row) => ({
-      showId: typeof row.id === "string" ? row.id : undefined,
-      contactEmail: typeof row.contact_email === "string" ? row.contact_email : undefined,
-      dataSources: sourceList(row.data_sources),
-    }))
-  );
-  const verified = new Set<string>();
-  for (const tie of ties) verified.add(tie.showId);
+async function serializeShows(
+  brandId: string,
+  rows: Record<string, unknown>[]
+): Promise<SerializedShow[]> {
+  const ids: string[] = [];
+  for (const row of rows) {
+    if (typeof row.id === "string") ids.push(row.id);
+  }
+  const verified = await verifiedShowIds(ids);
+  let visible = new Set<string>();
+  try {
+    const fullIds = await fullShowIdsForCaller(
+      brandId,
+      rows.filter((row): row is { id: string } => typeof row.id === "string")
+    );
+    visible = await contactVisibleShowIds(brandId, [...fullIds]);
+  } catch {
+    visible = new Set();
+  }
   const out: SerializedShow[] = [];
   for (const row of rows) {
     const id = typeof row.id === "string" ? row.id : "";
-    out.push(serializeShow(row, verified.has(id)));
-  }
-  return out;
-}
-
-function sourceList(value: unknown): string[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  const out: string[] = [];
-  for (const item of value) {
-    if (typeof item === "string") out.push(item);
+    out.push(serializeShow(row, { verified: verified.has(id), contactVisible: visible.has(id) }));
   }
   return out;
 }

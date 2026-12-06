@@ -362,7 +362,7 @@ describe("POST /api/show-profile/lookup", () => {
     expect(await res.json()).toEqual({ found: false });
   });
 
-  it("flattens the Podscan response into the onboarding shape", async () => {
+  it("returns the podscan id and does not return Podscan payload fields", async () => {
     getAuthenticatedUser.mockResolvedValue({ id: "u1" });
     getPodscanClientSafe.mockReturnValue({});
     lookupShowByUrl.mockResolvedValue({
@@ -380,16 +380,18 @@ describe("POST /api/show-profile/lookup", () => {
     expect(body.podcast).toEqual({
       podscan_id: "p1",
       podscan_id_label: SHOW_PROFILE_PODSCAN_ID_LABEL,
-      show_name: "My Show",
-      show_description: "desc",
-      show_image_url: "https://img/x.jpg",
-      show_categories: ["Business", "Tech"],
-      episode_count: 42,
-      audience_size: 12500,
+      show_name: null,
+      show_description: null,
+      show_image_url: null,
+      show_categories: [],
+      episode_count: null,
+      audience_size: null,
     });
+    expect(JSON.stringify(body)).not.toContain("12500");
+    expect(JSON.stringify(body)).not.toContain("My Show");
   });
 
-  it("strips HTML tags from the podcast description before returning", async () => {
+  it("does not return a Podscan description, including HTML", async () => {
     getAuthenticatedUser.mockResolvedValue({ id: "u1" });
     getPodscanClientSafe.mockReturnValue({});
     lookupShowByUrl.mockResolvedValue({
@@ -404,8 +406,7 @@ describe("POST /api/show-profile/lookup", () => {
     });
     const res = await LOOKUP_POST(lookupReq({ url: "https://feeds.example.com/rss" }) as never);
     const body = await res.json();
-    expect(body.podcast.show_description).toBe(
-      "Interviews with builders. New episodes every week."
-    );
+    expect(body.podcast.show_description).toBeNull();
+    expect(JSON.stringify(body)).not.toContain("builders");
   });
 });

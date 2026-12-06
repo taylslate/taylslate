@@ -4,6 +4,7 @@
 // in this campaign. Pulls fresh state on mount and after each send.
 
 import { useMemo, useState } from "react";
+import { formatAudienceRange } from "@/lib/catalog/format-audience-range";
 import type { Outreach, OutreachResponseStatus, ScoredShowRecord, MediaPlanLineItem, Placement } from "@/lib/data/types";
 import { tokens } from "@/lib/brand/tokens";
 import ComposerModal, { type ComposerShow } from "./ComposerModal";
@@ -11,6 +12,7 @@ import ComposerModal, { type ComposerShow } from "./ComposerModal";
 interface SelectedShowEntry {
   show: ScoredShowRecord;
   line_item?: MediaPlanLineItem;
+  can_reach_out: boolean;
 }
 
 interface Props {
@@ -77,15 +79,16 @@ export default function ShowListWithOutreach({
   return (
     <>
       <div className="space-y-2">
-        {selectedShows.map(({ show, line_item }) => {
+        {selectedShows.map(({ show, line_item, can_reach_out }) => {
           const key = show.podcastId;
           const existing = byShowKey.get(key);
           const composerShow: ComposerShow = {
             show_id: null,
             podscan_id: show.podcastId,
             show_name: show.name,
-            contact_email: show.contactEmail ?? "",
             audience_size: show.audienceSize,
+            audienceLow: show.audienceLow,
+            audienceHigh: show.audienceHigh,
             estimated_cpm: show.estimatedCpm,
             categories: show.categories,
             existing_sponsors: [],
@@ -114,8 +117,9 @@ export default function ShowListWithOutreach({
               <div className="min-w-0 flex-1">
                 <div className={`truncate text-sm font-medium ${inkText}`}>{show.name}</div>
                 <div className={`truncate text-xs ${mutedText}`}>
-                  {show.audienceSize.toLocaleString()} downloads · ${show.estimatedCpm.toFixed(2)} CPM
-                  {show.contactEmail ? ` · ${show.contactEmail}` : ""}
+                  {formatAudienceRange(show.audienceLow, show.audienceHigh) ??
+                    show.audienceSize.toLocaleString()}{" "}
+                  downloads · ${show.estimatedCpm.toFixed(2)} CPM
                 </div>
               </div>
 
@@ -136,8 +140,8 @@ export default function ShowListWithOutreach({
               ) : (
                 <button
                   onClick={() => setComposerShow(composerShow)}
-                  disabled={!composerShow.contact_email}
-                  title={!composerShow.contact_email ? "No contact email on file" : "Send outreach"}
+                  disabled={!can_reach_out}
+                  title={!can_reach_out ? "No contact on file yet" : "Send outreach"}
                   className={inkBtnClass}
                   style={radiusStyle}
                 >

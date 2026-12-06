@@ -200,9 +200,9 @@ function toBaseline(calls: TextCall[]): BaselineCall[] {
   }));
 }
 
-function render(promo: string | null | undefined): TextCall[] {
+async function render(promo: string | null | undefined): Promise<TextCall[]> {
   recorder.reset();
-  generateIoPdfFromDeal(fixtureInput(promo));
+  await generateIoPdfFromDeal(fixtureInput(promo));
   return recorder.calls.map((call) => ({
     ...call,
     text: Array.isArray(call.text) ? [...call.text] : call.text,
@@ -244,7 +244,7 @@ describe("IO PDF promo code and DocuSign anchors", () => {
       );
     });
     vi.spyOn(Number.prototype, "toLocaleString").mockImplementation(function (
-      this: Number,
+      this: number,
       locales,
       options
     ) {
@@ -263,8 +263,8 @@ describe("IO PDF promo code and DocuSign anchors", () => {
 
   it.skipIf(process.env.RECORD_IO_BASELINE !== "1")(
     "records the anchor baseline from the current generator",
-    () => {
-      const calls = toBaseline(render(null));
+    async () => {
+      const calls = toBaseline(await render(null));
       mkdirSync(dirname(baselinePath), { recursive: true });
       writeFileSync(baselinePath, `${JSON.stringify(calls, null, 2)}\n`);
       expect(calls.length).toBeGreaterThan(20);
@@ -278,20 +278,20 @@ describe("IO PDF promo code and DocuSign anchors", () => {
     ["blank", "   "],
   ] as const)(
     "promo code %s matches the anchor baseline exactly",
-    (_label, promo) => {
-      expect(toBaseline(render(promo))).toEqual(loadBaseline());
+    async (_label, promo) => {
+      expect(toBaseline(await render(promo))).toEqual(loadBaseline());
     }
   );
 
-  it("keeps the four DocuSign anchor strings", () => {
+  it("keeps the four DocuSign anchor strings", async () => {
     expect(SIGNATURE_ANCHORS.advertiser).toBe("Advertiser Signature Tab");
     expect(SIGNATURE_ANCHORS.publisher).toBe("Publisher Signature Tab");
     expect(SIGNATURE_ANCHORS.advertiserDate).toBe("Advertiser Date Tab");
     expect(SIGNATURE_ANCHORS.publisherDate).toBe("Publisher Date Tab");
   });
 
-  it("draws SHOW20 once between the last term and STANDARD TERMS", () => {
-    const calls = render("SHOW20");
+  it("draws SHOW20 once between the last term and STANDARD TERMS", async () => {
+    const calls = await render("SHOW20");
     const baseline = loadBaseline();
     const promoLabels = callsContaining(calls, "Promo Code:");
     const promoValues = callsContaining(calls, "SHOW20");
@@ -364,9 +364,9 @@ describe("IO PDF promo code and DocuSign anchors", () => {
     expect(advertiser.y).toBe(publisher.y);
   });
 
-  it("prints a 64-character promo code as its 24-character slug on one line", () => {
+  it("prints a 64-character promo code as its 24-character slug on one line", async () => {
     const slug = "W".repeat(24);
-    const calls = render("W".repeat(64));
+    const calls = await render("W".repeat(64));
     const promoLabelAt = calls.findIndex((call) => call.text === "Promo Code:");
     expect(promoLabelAt).toBeGreaterThanOrEqual(0);
     const value = calls[promoLabelAt + 1];
@@ -375,8 +375,8 @@ describe("IO PDF promo code and DocuSign anchors", () => {
     expect(value.y).toBe(calls[promoLabelAt].y);
   });
 
-  it("draws the slug X and does not add a second copy of any anchor", () => {
-    const calls = render("X Advertiser Signature Tab Publisher Date Tab");
+  it("draws the slug X and does not add a second copy of any anchor", async () => {
+    const calls = await render("X Advertiser Signature Tab Publisher Date Tab");
     const promoLabelAt = calls.findIndex((call) => call.text === "Promo Code:");
     expect(promoLabelAt).toBeGreaterThanOrEqual(0);
     expect(linesOf(calls[promoLabelAt + 1])).toEqual(["X"]);

@@ -79,11 +79,12 @@ describe("api v1 serializers", () => {
         stripe_account_id: "acct_secret",
         payment_method_id: "pm_secret",
       },
-      false
+      { verified: false, contactVisible: true }
     );
 
     expectAllowlist(show, SHOW_FIELDS);
     expect(show.verified).toBe(false);
+    expect(show).not.toHaveProperty("ownership_status");
     expect(show.audience_size).toBe(12000);
     expect(show.rates).toEqual({
       preroll_cpm: null,
@@ -103,7 +104,30 @@ describe("api v1 serializers", () => {
     expect(show).not.toHaveProperty("is_verified");
     expect(JSON.stringify(show)).not.toContain("acct_secret");
 
-    expect(serializeShow({ id: "s", name: "S" }, true).verified).toBe(true);
+    const hidden = serializeShow(
+      { id: "s", name: "S", contact_email: "host@example.test", contact_name: "Ada" },
+      { verified: false, contactVisible: false }
+    );
+    expect(hidden.contact.email).toBeNull();
+    expect(hidden.contact.name).toBe("Ada");
+    expect(JSON.stringify(hidden)).not.toContain("host@example.test");
+    const opened = serializeShow(
+      { id: "s", name: "S", contact_email: "host@example.test" },
+      { contactVisible: true, verified: true }
+    );
+    expect(opened.contact.email).toBe("host@example.test");
+    expect(opened.verified).toBe(true);
+
+    const lockedByFlag = serializeShow(
+      { id: "s", name: "S", contact_email: "host@example.com" },
+      false
+    );
+    expect(lockedByFlag.contact.email).toBeNull();
+    expect(lockedByFlag.verified).toBe(false);
+
+    const tied = serializeShow({ id: "s", name: "S", ownership_status: "claimed" }, true);
+    expect(tied.verified).toBe(true);
+    expect(tied).not.toHaveProperty("ownership_status");
   });
 
   it("returns exactly the campaign allowlist and drops nested contact fields", () => {
