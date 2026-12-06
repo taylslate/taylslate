@@ -14,9 +14,9 @@ export default function PrivacyPage() {
   return (
     <LegalDocument title="Privacy Policy">
       <p>
-        This policy is a draft for [COMPANY LEGAL NAME]. It describes what
-        Taylslate collects and how that information is used. It is not legal
-        advice while the draft line above is on this page.
+        This policy is a draft for Taylslate LLC. It describes what Taylslate
+        collects and how that information is used. It is not legal advice
+        while the draft line above is on this page.
       </p>
 
       <LegalSection heading="What we collect">
@@ -182,10 +182,14 @@ export default function PrivacyPage() {
 
       <LegalSection heading="Your rights">
         <p>
-          Email [PRIVACY CONTACT EMAIL] to ask for access to, correction of, or
-          deletion of your account data. You can also disconnect YouTube as
-          described under Google and YouTube data. [CONFIRM WITH COUNSEL] Any
-          additional rights, and how long a response should take.
+          Email{" "}
+          <LegalBodyLink href="mailto:hello@taylslate.com">
+            hello@taylslate.com
+          </LegalBodyLink>{" "}
+          to ask for access to, correction of, or deletion of your account
+          data. You can also disconnect YouTube as described under Google and
+          YouTube data. [CONFIRM WITH COUNSEL] Any additional rights, and how
+          long a response should take.
         </p>
       </LegalSection>
 
@@ -227,11 +231,14 @@ export default function PrivacyPage() {
 
       <LegalSection heading="Contact">
         <p>
-          [COMPANY LEGAL NAME]
+          Taylslate LLC
           <br />
-          [MAILING ADDRESS]
+          30 E Broadway, Suite 203 #1340, Salt Lake City, UT 84111
           <br />
-          Privacy contact: [PRIVACY CONTACT EMAIL]
+          Privacy contact:{" "}
+          <LegalBodyLink href="mailto:hello@taylslate.com">
+            hello@taylslate.com
+          </LegalBodyLink>
         </p>
         <p>
           The terms of service are at{" "}

@@ -16,9 +16,9 @@ export default function TermsPage() {
   return (
     <LegalDocument title="Terms of Service">
       <p>
-        These terms are written for [COMPANY LEGAL NAME], [ENTITY TYPE AND
-        STATE OF FORMATION]. They are not an agreed contract while the line
-        above is on this page. Effective date: [EFFECTIVE DATE].
+        These terms are written for Taylslate LLC, a California limited
+        liability company. They are not an agreed contract while the line
+        above is on this page. Effective date: December 3, 2026.
       </p>
 
       <LegalSection heading="Who may use Taylslate">
@@ -157,19 +157,22 @@ export default function TermsPage() {
 
       <LegalSection heading="Contact">
         <p>
-          [COMPANY LEGAL NAME]
+          Taylslate LLC
           <br />
-          [ENTITY TYPE AND STATE OF FORMATION]
+          a California limited liability company
           <br />
-          [MAILING ADDRESS]
+          30 E Broadway, Suite 203 #1340, Salt Lake City, UT 84111
           <br />
-          Legal contact: [LEGAL CONTACT EMAIL]
+          Legal contact:{" "}
+          <LegalBodyLink href="mailto:hello@taylslate.com">
+            hello@taylslate.com
+          </LegalBodyLink>
           <br />
-          Governing law: [GOVERNING LAW STATE]
+          Governing law: Utah
           <br />
-          Venue: [VENUE]
+          Venue: the state and federal courts located in Salt Lake County, Utah
           <br />
-          Effective date: [EFFECTIVE DATE]
+          Effective date: December 3, 2026
         </p>
         <p>
           The privacy policy is at{" "}

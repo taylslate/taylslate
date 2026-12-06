@@ -4953,3 +4953,43 @@ No migration. No other relay file was edited.
 - A fourth subdomain label stays. A host glued onto letters stays, such as `notinstagram.com`.
 - `www.substack.com` stays. A dotted handle after a word, such as `is @tayl.slate`, is removed by the existing email pass as one token.
 - The subject is still stripped when the thread is unlocked, because `cleanSubject` always calls this function locked. That is the same rule already used for an email in the subject.
+
+## LG2-FILL
+
+### What was built
+
+Filled the locked company details on `/privacy` and `/terms`. The pages now name Taylslate LLC, a California limited liability company, at 30 E Broadway, Suite 203 #1340, Salt Lake City, UT 84111. Privacy and legal contact are hello@taylslate.com, each a mailto link. Governing law is Utah. Venue is the state and federal courts located in Salt Lake County, Utah. Effective date is December 3, 2026.
+
+`[CONFIRM WITH COUNSEL]` and `[CONFIRM CURRENT PRICING]` stay as written. `LEGAL_DRAFT_BANNER`, `CONSENT_LINE`, and `DataUseCopy` are unchanged. Current `main` was merged into this branch with a merge commit.
+
+Venue is the default Chris still has to confirm.
+
+### Where
+
+- `app/privacy/page.tsx`
+- `app/privacy/page.test.tsx`
+- `app/terms/page.tsx`
+- `app/terms/page.test.tsx`
+- `lib/learning/pooled-deal-priors.test.ts` (the terms-page color guard treated suite `#1340` as a hex color)
+- `docs/SENIOR_DEV_HANDOFF.md`
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx eslint --max-warnings 0` on the changed TypeScript files: 0 errors, 0 warnings.
+
+`npx vitest run --maxWorkers=4`: 560 files, 4631 passed, 41 skipped.
+
+`npx next build` compiled and generated 150 pages. `/privacy` and `/terms` are static.
+
+Square brackets left in `app/privacy/page.tsx` and `app/terms/page.tsx` are only `[CONFIRM WITH COUNSEL]` and `[CONFIRM CURRENT PRICING]`.
+
+Signed-out screenshots of both Contact sections. No cookies. Both pages returned 200 and stayed on `/privacy` and `/terms`.
+
+### Known gaps
+
+- `[CONFIRM WITH COUNSEL]` and `[CONFIRM CURRENT PRICING]` remain. Chris decides those.
+- Venue is filled with the Salt Lake County default and is not yet confirmed.
+- `LEGAL_DRAFT_BANNER` stays. Removing it is separate.
+- This PR does not merge. Skeen reviews. Chris merges. Merging is publishing.

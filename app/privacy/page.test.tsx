@@ -5,17 +5,7 @@ import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/image", () => ({
-  default: ({
-    src,
-    alt,
-    width,
-    height,
-  }: {
-    src: string;
-    alt: string;
-    width: number;
-    height: number;
-  }) => <img src={src} alt={alt} width={width} height={height} />,
+  default: () => null,
 }));
 
 vi.mock("next/link", () => ({
@@ -44,7 +34,7 @@ describe("Privacy Policy page", () => {
     cleanup();
   });
 
-  it("renders the draft banner, the approved consent line, and the placeholders", () => {
+  it("renders the draft banner, the approved consent line, and the company details", () => {
     render(<PrivacyPage />);
 
     expect(
@@ -56,9 +46,20 @@ describe("Privacy Policy page", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByText(CONSENT_LINE)).toBeInTheDocument();
-    expect(document.body.textContent).toContain("[COMPANY LEGAL NAME]");
-    expect(document.body.textContent).toContain("[MAILING ADDRESS]");
-    expect(document.body.textContent).toContain("[PRIVACY CONTACT EMAIL]");
+    expect(document.body.textContent).toContain("Taylslate LLC");
+    expect(document.body.textContent).toContain(
+      "30 E Broadway, Suite 203 #1340, Salt Lake City, UT 84111",
+    );
+    expect(document.body.textContent).not.toContain("[COMPANY LEGAL NAME]");
+    expect(document.body.textContent).not.toContain("[MAILING ADDRESS]");
+    expect(document.body.textContent).not.toContain("[PRIVACY CONTACT EMAIL]");
+    const privacyMail = screen.getAllByRole("link", {
+      name: "hello@taylslate.com",
+    });
+    expect(privacyMail).toHaveLength(2);
+    for (const link of privacyMail) {
+      expect(link).toHaveAttribute("href", "mailto:hello@taylslate.com");
+    }
     expect(document.body.textContent).toContain("[CONFIRM WITH COUNSEL]");
     expect(document.body.textContent).toContain("pooling-v1");
     expect(document.body.textContent).toContain("Supabase");
@@ -143,6 +144,7 @@ describe("Privacy Policy page", () => {
     expect(document.body.textContent).toContain(
       "You can also disconnect YouTube as described under Google and YouTube data.",
     );
-    expect(document.body.textContent).toContain("[PRIVACY CONTACT EMAIL]");
+    expect(document.body.textContent).toContain("hello@taylslate.com");
+    expect(document.body.textContent).not.toContain("[PRIVACY CONTACT EMAIL]");
   });
 });
