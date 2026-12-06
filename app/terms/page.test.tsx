@@ -94,7 +94,10 @@ describe("Terms of Service page", () => {
       "See current prices and fees on the pricing page.",
     );
     expect(document.body.textContent).toContain(
-      "The ad deal is a contract between the brand and the show. Taylslate is not a party to that contract. A brand is charged only for a read that has been verified as delivered. If the ad does not run, the brand does not pay. Taylslate's fee applies only to reads that ran.",
+      "The ad deal is a contract between the brand and the show. Taylslate is not a party to that contract. A brand is charged only for a read that has been verified as delivered. If the ad does not run, the brand does not pay. The platform fee applies only to reads that ran. Plan subscriptions are billed monthly as listed on the pricing page.",
+    );
+    expect(document.body.textContent).toContain(
+      "The platform fee sits on the brand side:",
     );
     expect(document.body.textContent).not.toContain(
       "Brands are charged per episode through our payment processor, as set out in the deal.",

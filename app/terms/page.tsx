@@ -86,10 +86,11 @@ export default function TermsPage() {
           The ad deal is a contract between the brand and the show. Taylslate
           is not a party to that contract. A brand is charged only for a read
           that has been verified as delivered. If the ad does not run, the
-          brand does not pay. Taylslate&apos;s fee applies only to reads that
-          ran. The show is paid out through Stripe Connect
+          brand does not pay. The platform fee applies only to reads that
+          ran. Plan subscriptions are billed monthly as listed on the pricing
+          page. The show is paid out through Stripe Connect
           after that charge succeeds. A show may request an early payout for a
-          fee. Taylslate&apos;s fee sits on the brand side: the brand is charged
+          fee. The platform fee sits on the brand side: the brand is charged
           the rate on the insertion order plus the platform fee, and the show
           is paid the rate on the order. See current prices and fees on the{" "}
           <LegalBodyLink href="/#pricing">pricing page</LegalBodyLink>.

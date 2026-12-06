@@ -5,6 +5,7 @@ import {
   LegalDocument,
   LegalSection,
 } from "@/components/marketing/legal-document";
+import { PODCAST_INDEX_CREDIT } from "@/lib/catalog/credit";
 import { publicMetadata } from "@/lib/marketing/site";
 import { CONSENT_LINE } from "@/app/terms/page";
 
@@ -153,9 +154,8 @@ export default function PrivacyPage() {
           <li>Anthropic: AI copy and scoring.</li>
           <li>Podscan: public podcast show data.</li>
           <li>
-            Podcast Index (podcastindex.org): the public podcast directory
-            dump. We store it and use it to help brands find shows. We do not
-            call the Podcast Index API.
+            {PODCAST_INDEX_CREDIT}. We store it and use it to help brands find
+            shows. We do not call the Podcast Index API.
           </li>
           <li>
             Deepgram: aircheck transcription. Episode audio is sent to

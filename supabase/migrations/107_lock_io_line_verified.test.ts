@@ -241,16 +241,24 @@ describe("migration 107 lock verified", () => {
     expect(row.rows[0].verified).toBe(true);
   });
 
-  it("keeps the stored verified value when an authenticated update changes another column", async () => {
-    await asRole(
-      "authenticated",
-      `update public.io_line_items set gross_rate = 40 where id = '${LINE}'`
+  it("keeps the stored verified value when an authenticated update sets verified false", async () => {
+    await db.exec(
+      "grant update (verified) on table public.io_line_items to authenticated"
     );
-    const row = await db.query<{ verified: boolean; gross_rate: string }>(
-      `select verified, gross_rate::text from public.io_line_items where id = '${LINE}'`
-    );
-    expect(row.rows[0].verified).toBe(true);
-    expect(Number(row.rows[0].gross_rate)).toBe(40);
+    try {
+      await asRole(
+        "authenticated",
+        `update public.io_line_items set verified = false where id = '${LINE}'`
+      );
+      const row = await db.query<{ verified: boolean }>(
+        `select verified from public.io_line_items where id = '${LINE}'`
+      );
+      expect(row.rows[0].verified).toBe(true);
+    } finally {
+      await db.exec(
+        "revoke update (verified) on table public.io_line_items from authenticated"
+      );
+    }
   });
 
   it("lets the postgres role change verified", async () => {
