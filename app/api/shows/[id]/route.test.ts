@@ -275,7 +275,8 @@ describe("GET /api/shows/[id]", () => {
         id: "show-1",
         name: "Night Desk",
         platform: "podcast",
-        audience_size: 0,
+        audience_size: null,
+        audience_unmeasured: true,
         categories: [],
       },
     });
@@ -305,7 +306,8 @@ describe("GET /api/shows/[id]", () => {
         id: "show-1",
         name: "Night Desk",
         platform: "podcast",
-        audience_size: 0,
+        audience_size: null,
+        audience_unmeasured: true,
         categories: [],
       },
     });

@@ -386,9 +386,11 @@ describe("POST /api/campaigns/[id]/interpret", () => {
       )
     );
 
-    await call();
+    const body = await (await call()).json();
 
     const analogs = persistInput().analogs;
+    expect(body.primary_ring.analog_campaigns).toEqual(["ColdCo"]);
+    expect(JSON.stringify(body)).not.toContain("Plunge");
     expect(analogs).toHaveLength(2); // ColdCo + HeatWorks only
     expect(
       analogs.some((a: { analogName: string }) => a.analogName === "Plunge")
@@ -798,7 +800,7 @@ describe("POST /api/campaigns/[id]/interpret — Layer 4 amendment", () => {
         pattern: null,
         rings: FIXTURE_REASONING_RINGS,
         convictionScores: [],
-        analogs: [],
+        analogs: [{ analog_name: "ColdCo" }, { analog_name: "HeatWorks" }],
       });
       // Replay-guard reads (both requests) see nothing; the loser's poll after
       // the wait interval finds the winner's persisted row.

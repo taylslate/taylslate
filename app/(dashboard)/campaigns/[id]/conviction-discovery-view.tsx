@@ -330,6 +330,28 @@ export default function ConvictionDiscoveryView({
         setDiscoverError(msg);
         return;
       }
+      let payload: { errors?: unknown; kept_show_count?: unknown } | null = null;
+      try {
+        payload = await res.json();
+      } catch {
+        payload = null;
+      }
+      const sourceErrors = Array.isArray(payload?.errors)
+        ? payload.errors.filter(
+            (item): item is string => typeof item === "string" && item.trim().length > 0
+          )
+        : [];
+      const kept =
+        typeof payload?.kept_show_count === "number" ? payload.kept_show_count : null;
+      if (sourceErrors.length > 0 && !(kept != null && kept > 0)) {
+        setDiscoverError("Some sources didn't respond. Try again.");
+        return;
+      }
+      if (sourceErrors.length > 0) {
+        setDiscoverNotice(
+          "Some sources didn't respond. The shows below may be an incomplete list. Try again."
+        );
+      }
       // Re-read the server component so the persisted scores render (or the
       // ran-but-empty state shows). router.refresh keeps this component mounted.
       // Do not wrap it in startTransition. On Next 16 that transition's
@@ -396,10 +418,15 @@ export default function ConvictionDiscoveryView({
         );
       }
       if (discoverError) {
+        const sourcesDown = discoverError.startsWith("Some sources didn't respond");
         return (
           <CenteredState
-            title="Discovery didn't complete"
-            body={discoverError}
+            title={sourcesDown ? "Some sources didn't respond" : "Discovery didn't complete"}
+            body={
+              sourcesDown
+                ? "Try again. Discovery did not finish reading its sources."
+                : discoverError
+            }
             action={{ label: "Try again", onClick: runDiscovery }}
           />
         );
@@ -432,6 +459,9 @@ export default function ConvictionDiscoveryView({
       isAdmin={isAdmin}
       annotationsByShow={annotationsByShow}
     >
+      {discoverNotice ? (
+        <p className={`mb-4 text-sm ${mutedText}`}>{discoverNotice}</p>
+      ) : null}
       <TieredScoredUniverse
         campaignId={campaignId}
         campaignName={campaignName}

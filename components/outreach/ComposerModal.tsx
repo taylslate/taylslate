@@ -4,7 +4,6 @@
 // Opens with Claude-drafted body + media-plan defaults; brand can edit and send.
 
 import { useEffect, useState } from "react";
-import { formatAudienceRange } from "@/lib/catalog/format-audience-range";
 import type { OutreachPlacement } from "@/lib/data/types";
 import { tokens } from "@/lib/brand/tokens";
 
@@ -82,6 +81,7 @@ export default function ComposerModal({ show, campaignId, onClose, onSent }: Pro
   );
 
   const [pitchBody, setPitchBody] = useState<string>("");
+  const [draftSource, setDraftSource] = useState<"model" | "template" | null>(null);
   const [drafting, setDrafting] = useState<boolean>(true);
   const [sending, setSending] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -100,7 +100,6 @@ export default function ComposerModal({ show, campaignId, onClose, onSent }: Pro
             show: {
               show_name: show.show_name,
               categories: show.categories,
-              audience_size: show.audience_size,
               existing_sponsors: show.existing_sponsors,
             },
             proposed: { cpm, episode_count: episodes, placement },
@@ -110,6 +109,7 @@ export default function ComposerModal({ show, campaignId, onClose, onSent }: Pro
         if (!cancelled) {
           if (res.ok && data.pitch_body) {
             setPitchBody(data.pitch_body);
+            setDraftSource(data.draft_source === "template" ? "template" : "model");
           } else {
             setError(data.error ?? "Couldn't draft a pitch — write your own below.");
           }
@@ -202,25 +202,10 @@ export default function ComposerModal({ show, campaignId, onClose, onSent }: Pro
 
         <div className="space-y-5 p-6">
           {/* Show summary */}
-          <div className={`${panelClass} grid grid-cols-3 gap-3 p-4 text-sm`} style={radiusStyle}>
-            <Stat
-              label="Audience"
-              value={
-                formatAudienceRange(show.audienceLow, show.audienceHigh) ??
-                (show.audience_size ? `${(show.audience_size / 1000).toFixed(0)}K` : "—")
-              }
-            />
+          <div className={`${panelClass} p-4 text-sm`} style={radiusStyle}>
             <Stat
               label="Show standard CPM"
               value={show.show_standard_cpm ? `$${show.show_standard_cpm.toFixed(2)}` : "—"}
-            />
-            <Stat
-              label="Est. spot price"
-              value={
-                show.audience_size && cpm
-                  ? `$${Math.round((show.audience_size / 1000) * cpm).toLocaleString()}`
-                  : "—"
-              }
             />
           </div>
 
@@ -287,6 +272,12 @@ export default function ComposerModal({ show, campaignId, onClose, onSent }: Pro
               </div>
             </Field>
           </div>
+
+          {draftSource === "template" && (
+            <p className={`text-sm ${mutedText}`}>
+              This is a template, not an AI-written pitch. Edit it before you send.
+            </p>
+          )}
 
           {/* Pitch body */}
           <Field label={drafting ? "Pitch body (drafting…)" : "Pitch body"}>

@@ -31,6 +31,7 @@ import {
   createLLMClient,
   loadPrompt,
 } from "@/lib/llm/client";
+import { wrapUntrusted } from "@/lib/llm/untrusted";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { InterpretedRing, RingHypothesisKind } from "@/lib/data/types";
 
@@ -110,7 +111,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     "You proposed this ring:",
     `- Label: ${String(ringRow.label ?? "")}`,
     `- Confidence: ${String(ringRow.confidence ?? "")}`,
-    `- Reasoning: ${String(ringRow.reasoning ?? "")}`,
+    `- Reasoning: ${wrapUntrusted("ring", String(ringRow.reasoning ?? ""))}`,
     "",
     "The brand says this is not quite right. Their correction (their own words):",
     `"${refinementText}"`,

@@ -2,8 +2,10 @@
 //
 // A signed-in caller with no tie to a show gets an allowlist: id, name,
 // platform, audience_size, categories, plus image_url and description
-// when those strings are non-empty. audience_low and audience_high are
-// included only when the row already has a positive stored range.
+// when those strings are non-empty. audience_size is null, and
+// audience_unmeasured is true, when the row has no positive size.
+// audience_low and audience_high are included only when the row already
+// has a positive stored range.
 // image_url is the shows image column.
 // Contact, rate card, and every other key stay off that object.
 //
@@ -35,7 +37,10 @@ export interface PublicShowFields {
   id: string;
   name: string;
   platform: Show["platform"];
-  audience_size: number;
+  /** Null when the row has no positive audience size. Never 0. */
+  audience_size: number | null;
+  /** Present when audience_size is null. A stored positive size omits it. */
+  audience_unmeasured?: boolean;
   categories: string[];
   image_url?: string;
   description?: string;
@@ -55,9 +60,11 @@ export function toPublicShowFields(row: unknown): PublicShowFields {
     row && typeof row === "object" ? (row as Record<string, unknown>) : {};
   const platform: Show["platform"] = show.platform === "youtube" ? "youtube" : "podcast";
   const audience =
-    typeof show.audience_size === "number" && Number.isFinite(show.audience_size)
+    typeof show.audience_size === "number" &&
+    Number.isFinite(show.audience_size) &&
+    show.audience_size > 0
       ? show.audience_size
-      : 0;
+      : null;
   const categories = Array.isArray(show.categories)
     ? show.categories.filter((category): category is string => typeof category === "string")
     : [];
@@ -66,6 +73,7 @@ export function toPublicShowFields(row: unknown): PublicShowFields {
     name: typeof show.name === "string" ? show.name : "",
     platform,
     audience_size: audience,
+    ...(audience == null ? { audience_unmeasured: true as const } : {}),
     categories,
   };
   const image = nonEmpty(show.image_url);

@@ -33,11 +33,11 @@ Return a JSON object with these fields:
       "guaranteed_downloads": "number — guaranteed downloads/views per episode",
       "show_name": "string — name of the show/podcast/channel",
       "placement": "pre-roll | mid-roll | post-roll",
-      "is_scripted": "boolean — whether ad copy is scripted (default false)",
-      "is_personal_experience": "boolean — whether host has used product (default true)",
-      "reader_type": "host_read | producer_read | guest_read (default host_read)",
-      "content_type": "evergreen | dated (default evergreen)",
-      "pixel_required": "boolean — whether tracking pixel is required (default false)",
+      "is_scripted": "boolean | null — whether ad copy is scripted",
+      "is_personal_experience": "boolean | null — whether the host has used the product",
+      "reader_type": "host_read | producer_read | guest_read | null",
+      "content_type": "evergreen | dated | null",
+      "pixel_required": "boolean | null — whether a tracking pixel is required",
       "gross_rate": "number — what brand/agency pays for this line item",
       "gross_cpm": "number — CPM charged to brand (gross_rate / guaranteed_downloads * 1000)",
       "price_type": "cpm | flat_rate",
@@ -45,13 +45,13 @@ Return a JSON object with these fields:
     }
   ],
 
-  "payment_terms": "string — e.g. 'Net 30 EOM' (default 'Net 30 EOM')",
-  "competitor_exclusion": "string[] — list of excluded competitor brands",
-  "exclusivity_days": "number — competitor exclusivity window (default 90)",
-  "rofr_days": "number — right of first refusal period (default 30)",
-  "cancellation_notice_days": "number — cancellation notice required (default 14)",
-  "download_tracking_days": "number — download tracking window (default 45)",
-  "make_good_threshold": "number — underdelivery threshold as decimal, e.g. 0.10 for 10% (default 0.10)"
+  "payment_terms": "string | null — e.g. 'Net 30 EOM'",
+  "competitor_exclusion": "string[] — list of excluded competitor brands, or []",
+  "exclusivity_days": "number | null — competitor exclusivity window",
+  "rofr_days": "number | null — right of first refusal period",
+  "cancellation_notice_days": "number | null — cancellation notice required",
+  "download_tracking_days": "number | null — download tracking window",
+  "make_good_threshold": "number | null — underdelivery threshold as a decimal, e.g. 0.10 for 10%"
 }
 
 ## Extraction Rules
@@ -61,16 +61,16 @@ Return a JSON object with these fields:
 3. **CPM Calculation**: If gross_cpm is not explicitly stated, calculate it: (gross_rate / guaranteed_downloads) * 1000.
 4. **Net vs Gross**: If only one rate is shown (no agency markup), set both gross_rate and net_due to the same value.
 5. **Price Type**: If the document mentions CPM pricing, set "cpm". If it shows flat/fixed rates, set "flat_rate".
-6. **Placement**: Look for terms like "pre-roll", "mid-roll", "post-roll", ":60 mid", ":30 pre", etc. Default to "mid-roll".
-7. **Platform**: If the show is a YouTube channel, set "youtube". Otherwise default to "podcast".
-8. **Missing fields**: Use the defaults specified in the schema. Never omit required fields.
+6. **Placement**: Look for terms like "pre-roll", "mid-roll", "post-roll", ":60 mid", ":30 pre". If the document does not say, return null.
+7. **Platform**: If the document says the show is a YouTube channel, set "youtube". If it says podcast, set "podcast". If it does not say, return null.
+8. **Missing fields**: Return null for any field the document does not state. Keep the key. Do not fill a default. Do not guess.
 9. **Multiple shows**: Each show/episode combination should be a separate line item.
 10. **Terms**: Look for payment terms, exclusivity clauses, cancellation policies, and make-good thresholds in the terms section.
 
 ## Important
 
 - Return ONLY valid JSON. No markdown, no explanation, no code fences.
-- If a field cannot be determined from the document, use the default value.
+- If a field cannot be determined from the document, return null. Do not invent a value.
 - Extract ALL line items found in the document.
 - Preserve exact company names, contact names, and email addresses as written.`;
 

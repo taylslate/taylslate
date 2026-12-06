@@ -15,7 +15,9 @@ import { getAuthenticatedUser, getCampaignById } from "@/lib/data/queries";
 import { logEvent } from "@/lib/data/events";
 import { stripHtml } from "@/lib/utils/strip-html";
 import { safeFetch } from "@/lib/security/safe-fetch";
+import { assessPageText, PAGE_UNREADABLE_MESSAGE } from "@/lib/brief/page-text";
 import { callLLMWithFallback, createLLMClient, loadPrompt } from "@/lib/llm/client";
+import { UNTRUSTED_DATA_RULE, wrapUntrusted } from "@/lib/llm/untrusted";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { AovBucket, ProductDerivation } from "@/lib/data/types";
 
@@ -60,20 +62,28 @@ export async function POST(request: NextRequest, context: RouteContext) {
   let pageContent: string;
   if (url) {
     const fetched = await fetchPageText(url);
-    if (fetched === null) {
+    if (fetched.ok === false) {
+      const thin = fetched.reason === "thin";
       await logEvent({
         eventType: "brief.url_derivation_failed",
         entityType: "campaign",
         entityId: id,
         actorId: user.id,
-        payload: { url, reason: "url_unreachable" },
+        payload: { url, reason: thin ? "page_unreadable" : "url_unreachable" },
       });
+      if (thin) {
+        return NextResponse.json({
+          error: "page_unreadable",
+          message: PAGE_UNREADABLE_MESSAGE,
+          fallback_required: true,
+        });
+      }
       return NextResponse.json({
         error: "url_unreachable",
         fallback_required: true,
       });
     }
-    pageContent = fetched;
+    pageContent = fetched.text;
   } else {
     pageContent = paragraph as string;
   }
@@ -96,7 +106,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     message = await callLLMWithFallback({
       client,
       system: loadPrompt("derive-product.md"),
-      userContent: pageContent.slice(0, MAX_CONTENT_CHARS),
+      userContent: `${UNTRUSTED_DATA_RULE}\n\n${wrapUntrusted("page", pageContent.slice(0, MAX_CONTENT_CHARS))}`,
       maxTokens: MAX_LLM_TOKENS,
     });
   } catch (err) {
@@ -140,7 +150,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
  * services. Blocked targets collapse to url_unreachable like any other
  * fetch failure.
  */
-async function fetchPageText(url: string): Promise<string | null> {
+async function fetchPageText(
+  url: string
+): Promise<{ ok: true; text: string } | { ok: false; reason: "unreachable" | "thin" }> {
   const res = await safeFetch(url, {
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     headers: {
@@ -150,13 +162,14 @@ async function fetchPageText(url: string): Promise<string | null> {
       Accept: "text/html,application/xhtml+xml",
     },
   });
-  if (!res || !res.ok) return null;
+  if (!res || !res.ok) return { ok: false, reason: "unreachable" };
   try {
     const html = await res.text();
-    const text = stripHtml(html);
-    return text.length > 0 ? text : null;
+    const assessed = assessPageText(stripHtml(html));
+    if (!assessed.ok) return { ok: false, reason: "thin" };
+    return { ok: true, text: assessed.text };
   } catch {
-    return null;
+    return { ok: false, reason: "unreachable" };
   }
 }
 
@@ -226,15 +239,15 @@ function readStringArray(obj: Record<string, unknown>, key: string): string[] {
   return [];
 }
 
-function readAovBucket(obj: Record<string, unknown>): AovBucket {
+function readAovBucket(obj: Record<string, unknown>): AovBucket | null {
   const value = obj.aov_bucket;
   // The shipped AovBucket enum is "mid" (migration 019 / Layer 1's
   // BriefInput); normalize "medium" in case the model emits the spec's
-  // original wording.
+  // original wording. "unknown" and any other value stay null so a missing
+  // price is not stored as mid.
   if (value === "medium") return "mid";
   if (value === "low" || value === "mid" || value === "high") return value;
-  console.warn("[derive-product] LLM response missing/invalid aov_bucket:", value);
-  return "mid";
+  return null;
 }
 
 async function derivationFailed(

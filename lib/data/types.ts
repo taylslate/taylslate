@@ -1241,7 +1241,7 @@ export interface ProductDerivation {
   brand_name: string;
   category: string;
   product_description: string;
-  aov_bucket: AovBucket;
+  aov_bucket: AovBucket | null;
   aov_reasoning: string;
   key_attributes: string[];
 }

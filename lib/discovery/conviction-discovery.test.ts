@@ -1006,7 +1006,7 @@ describe("runConvictionDiscovery", () => {
     const result = await runConvictionDiscovery("camp-1", h.deps);
     expect(result.scoredCount).toBeGreaterThan(0);
     // No demographics → neutral-degraded, exactly the pre-hydration behavior.
-    expect(h.recordCalls[0].audienceFitScore).toBe(50);
+    expect(h.recordCalls[0].audienceFitScore).toBeNull();
   });
 
   it("surfaces hydration soft errors and counts on the result/event", async () => {

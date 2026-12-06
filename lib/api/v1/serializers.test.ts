@@ -218,6 +218,17 @@ describe("api v1 serializers", () => {
       shows: { contact_email: "score@example.com", stripe_account: "acct" },
     });
     expectAllowlist(score, SCORE_FIELDS);
+    expect(score.audience_fit_score).toBe(80);
+    expect(score.audience_fit_unmeasured).toBe(false);
+
+    const placeholder = serializeScore({
+      id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+      audience_fit_score: 50,
+      topical_relevance_score: 70,
+      composite_score: 60,
+    });
+    expect(placeholder.audience_fit_score).toBeNull();
+    expect(placeholder.audience_fit_unmeasured).toBe(true);
     expect(score).not.toHaveProperty("shows");
     expect(score).not.toHaveProperty("setup_intent_id");
     expect(JSON.stringify(score)).not.toContain("score@example.com");

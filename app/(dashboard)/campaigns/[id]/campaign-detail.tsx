@@ -80,7 +80,7 @@ export default function CampaignDetail({ campaign }: { campaign: Campaign }) {
       const res = await fetch("/api/campaigns/outreach/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ campaign }),
+        body: JSON.stringify({ campaign_id: campaign.id }),
       });
       const data = await res.json();
       if (!res.ok) {

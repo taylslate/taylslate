@@ -194,12 +194,15 @@ export default function BriefIntakeForm({
       // A newer derive superseded this one while it was in flight — drop the
       // stale response rather than overwrite the current derivation.
       if (isStale()) return;
-      if (data.error === "url_unreachable") {
+      if (data.error === "url_unreachable" || data.error === "page_unreadable") {
         setProduct((p) => ({
           ...p,
           deriving: false,
           fallbackMode: true,
-          deriveError: null,
+          deriveError:
+            data.error === "page_unreadable"
+              ? "Couldn't read enough of this page. Enter the product details instead."
+              : null,
         }));
         return;
       }
@@ -298,6 +301,15 @@ export default function BriefIntakeForm({
 
     const reusing = mode === "decisions" && returning;
 
+    if (
+      product.derivation &&
+      product.derivation.aov_bucket !== "low" &&
+      product.derivation.aov_bucket !== "mid" &&
+      product.derivation.aov_bucket !== "high"
+    ) {
+      setError("Choose an average order value. No price was on the page, so this was left unknown.");
+      return;
+    }
     if (!reusing && !product.derivation) {
       setError(
         "Add your product URL (or paste a description) so we can read what you sell."

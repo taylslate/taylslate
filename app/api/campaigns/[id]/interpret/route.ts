@@ -56,6 +56,8 @@ import {
   createLLMClient,
   loadPrompt,
 } from "@/lib/llm/client";
+import { UNTRUSTED_DATA_RULE, wrapUntrusted } from "@/lib/llm/untrusted";
+import { partitionAnalogs, scrubDroppedBrands } from "@/lib/discovery/cited-analogs";
 import { getEffectiveWeights } from "@/lib/scoring/weights";
 import { isBriefV2 } from "@/lib/data/types";
 import type Anthropic from "@anthropic-ai/sdk";
@@ -505,17 +507,19 @@ function buildUserContent(
 ): string {
   const d = resolved.derivation;
   const lines: string[] = [
+    UNTRUSTED_DATA_RULE,
+    "",
     "## Campaign brief",
     "",
     "Product:",
     `- Brand: ${d.brand_name}`,
     `- Category: ${d.category}`,
-    `- Description: ${d.product_description}`,
-    `- AOV bucket: ${d.aov_bucket}${d.aov_reasoning ? ` (${d.aov_reasoning})` : ""}`,
+    `- Description: ${wrapUntrusted("product", d.product_description)}`,
+    `- AOV bucket: ${d.aov_bucket ?? "unknown"}${d.aov_reasoning ? ` (${d.aov_reasoning})` : ""}`,
     `- Key attributes: ${d.key_attributes.join(", ") || "none provided"}`,
     "",
     "Customer (brand's own words):",
-    resolved.customerText || "(none provided)",
+    wrapUntrusted("customer", resolved.customerText || "(none provided)"),
     "",
     `Goals: ${resolved.goals.join(", ") || "none provided"}`,
   ];
@@ -529,7 +533,7 @@ function buildUserContent(
         : "not provided"
     }`,
     `Flight window: ${formatFlight(resolved.flight)}`,
-    `Exclusions (raw): ${resolved.exclusionsText || "none provided"}`
+    `Exclusions (raw): ${wrapUntrusted("exclusions", resolved.exclusionsText || "none provided")}`
   );
 
   lines.push("", "## Pattern library context", "");
@@ -551,7 +555,7 @@ function buildUserContent(
         } | AOV bucket: ${row.aov_bucket ?? "unknown"} | Ran: ${
           row.created_at.slice(0, 10)
         }`,
-        `   Customer: ${summary}`
+        `   Customer: ${wrapUntrusted("analog", summary)}`
       );
     });
   }
@@ -733,6 +737,40 @@ function effectiveWeightsForBucket(aovBucket: AovBucket | null) {
   );
 }
 
+function filterDisplayedRing(
+  ring: ParsedRing,
+  libraryNames: string[],
+  warn: boolean
+): ParsedRing {
+  const { kept, dropped } = partitionAnalogs(ring.analog_campaigns, libraryNames);
+  if (warn) {
+    for (const name of dropped) {
+      console.warn(
+        `[interpret] LLM cited analog "${name}" not in the pattern library context — skipping analog_matches row`
+      );
+    }
+  }
+  const reasoning =
+    dropped.length > 0 ? scrubDroppedBrands(ring.reasoning, dropped) : ring.reasoning;
+  return {
+    ...ring,
+    analog_campaigns: kept,
+    reasoning:
+      dropped.length > 0 && !reasoning
+        ? "No pattern-library analog was cited for this ring."
+        : reasoning,
+  };
+}
+
+function storedAnalogNames(rows: Array<Record<string, unknown>>): string[] {
+  const names: string[] = [];
+  for (const row of rows) {
+    const name = row.analog_name;
+    if (typeof name === "string" && name.trim()) names.push(name.trim());
+  }
+  return names;
+}
+
 async function persistInterpretation(
   campaignId: string,
   userId: string,
@@ -741,6 +779,17 @@ async function persistInterpretation(
   analogs: CampaignPatternRow[],
   targetAudience: BrandTargetAudience | null
 ): Promise<BriefInterpretation> {
+  const libraryNames = analogs
+    .map((row) => readStringAttr(row.product_attributes ?? {}, "brand_name"))
+    .filter((name) => name.trim().length > 0);
+  output = {
+    ...output,
+    primary_ring: filterDisplayedRing(output.primary_ring, libraryNames, true),
+    lateral_rings: output.lateral_rings.map((ring) =>
+      filterDisplayedRing(ring, libraryNames, true)
+    ),
+  };
+
   const weights = effectiveWeightsForBucket(resolved.aovBucket);
   // Server-side parse of the raw exclusions text — a deterministic split,
   // not something the LLM output schema is trusted with.
@@ -954,6 +1003,7 @@ async function replayInterpretation(
       )
     : [];
 
+  const allowed = storedAnalogNames(reasoning.analogs);
   return toResponse(
     pattern.id,
     {
@@ -961,8 +1011,8 @@ async function replayInterpretation(
       interpretation_confidence: readConfidence(
         patternData.interpretation_confidence
       ),
-      primary_ring: primary,
-      lateral_rings: laterals,
+      primary_ring: filterDisplayedRing(primary, allowed, false),
+      lateral_rings: laterals.map((ring) => filterDisplayedRing(ring, allowed, false)),
     },
     ringIds,
     exclusionsParsed

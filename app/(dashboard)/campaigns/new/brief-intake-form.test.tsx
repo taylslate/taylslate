@@ -219,6 +219,26 @@ describe("BriefIntakeForm — first-time brand", () => {
     expect(body.flight).toEqual({ mode: "preset", preset: "asap" });
   });
 
+  it("page_unreadable tells the brand to enter details", async () => {
+    stubFetchRoutes({
+      derive: () => ({
+        error: "page_unreadable",
+        message: "Couldn't read enough of this page. Enter the product details instead.",
+        fallback_required: true,
+      }),
+    });
+    const user = userEvent.setup();
+    renderForm();
+
+    await user.type(screen.getByLabelText("Product URL"), "https://thin.example");
+    await user.click(screen.getByRole("button", { name: "Read it" }));
+
+    expect(
+      await screen.findByText("Couldn't read enough of this page. Enter the product details instead.")
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/describe the product instead/)).toBeInTheDocument();
+  });
+
   it("url_unreachable switches to the paste-a-paragraph fallback", async () => {
     stubFetchRoutes({
       derive: () => ({ error: "url_unreachable", fallback_required: true }),

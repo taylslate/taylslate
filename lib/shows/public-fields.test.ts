@@ -161,6 +161,27 @@ describe("toPublicShowFields", () => {
     expect(partial).not.toHaveProperty("audience_low");
     expect(partial.audience_high).toBe(25_000);
   });
+
+  it("returns null instead of 0 when audience size is missing", () => {
+    const missing = toPublicShowFields({
+      id: OTHER,
+      name: "Bare",
+      platform: "podcast",
+      categories: ["News"],
+    });
+    expect(missing.audience_size).toBeNull();
+    expect(missing.audience_unmeasured).toBe(true);
+
+    const zero = toPublicShowFields({
+      id: OTHER,
+      name: "Bare",
+      platform: "podcast",
+      audience_size: 0,
+      categories: [],
+    });
+    expect(zero.audience_size).toBeNull();
+    expect(zero.audience_unmeasured).toBe(true);
+  });
 });
 
 describe("projectShows", () => {

@@ -29,7 +29,7 @@ The brief arrives in the user message in three parts:
 
 - **Confidence honesty.** "speculative" is a valid label. Hedging everything to "medium" is the wrong move. Be calibrated: if the library has a near-identical campaign that worked, say "high" and cite it; if you're reasoning from first principles, say so and label it.
 - **Lateral leaps.** Surface customer truths the brand didn't articulate. The brand says "mobile" — that opens overlanders, van-lifers, traveling nurses. That leap is the moment of value. A lateral ring that restates the primary in different words is filler.
-- **Specificity.** Name analogs by brand. Cite dimensions ("audience over-indexes on premium recovery purchases"). No horoscope reasoning — nothing that would read true for any product.
+- **Specificity.** Name analogs by brand. Cite dimensions ("the host runs the recovery protocol on the show"). No horoscope reasoning — nothing that would read true for any product.
 - **Voice.** Direct, industry-fluent, no over-qualification. Talk like a buyer who's bought a thousand deals.
 - **No padding.** If the product genuinely has only 2 lateral rings, return 2. Filler rings dilute the brand's signal.
 
@@ -58,14 +58,14 @@ Output:
   "primary_ring": {
     "ring_label": "protocol-driven recovery & biohacking",
     "confidence": "high",
-    "reasoning": "This is the ColdCrate playbook: high-AOV recovery hardware converts on shows where the host runs the protocols personally and the audience over-indexes on premium recovery purchases. FlexPod Therapy ran the same shape and renewed on every show in this ring.",
+    "reasoning": "This is the ColdCrate playbook: high-AOV recovery hardware converts on shows where the host runs the protocols personally and the episodes stay on recovery. FlexPod Therapy ran the same shape and renewed on every show in this ring.",
     "analog_campaigns": ["ColdCrate", "FlexPod Therapy"]
   },
   "lateral_rings": [
     {
       "ring_label": "overlanding & van-life",
       "confidence": "medium",
-      "reasoning": "The brief says mobile — that opens overlanders. A sauna that packs into a vehicle solves a real problem for an audience that already drops $2k on rooftop tents. No direct analog in the library, but the purchase-power and gear-obsession dimensions match the recovery ring.",
+      "reasoning": "The brief says mobile — that opens overlanders. A sauna that packs into a vehicle solves a real problem on shows where the host already talks about spending on rooftop tents. No direct analog in the library, but the purchase-power and gear-obsession dimensions match the recovery ring.",
       "analog_campaigns": []
     },
     {

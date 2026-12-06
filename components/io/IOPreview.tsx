@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import type { InsertionOrder } from "@/lib/data";
 import { formatDateOnly } from "@/lib/format/date-only";
 import { tokens } from "@/lib/brand/tokens";
@@ -12,6 +13,8 @@ interface IOPreviewProps {
   isConfirming?: boolean;
   publisherContactHidden?: boolean;
   advertiserContactHidden?: boolean;
+  /** Fields filled because the PDF did not state them. Empty for a complete file. */
+  defaultedFields?: string[];
 }
 
 const radiusStyle = { borderRadius: tokens.radius };
@@ -37,6 +40,12 @@ function money(amount: number): string {
   });
 }
 
+function defaultedLabel(field: string): string {
+  const line = field.match(/^line_items\[(\d+)\]\.(.+)$/);
+  const raw = (line ? line[2] : field).replace(/_/g, " ");
+  return line ? `Line ${Number(line[1]) + 1} ${raw}` : raw;
+}
+
 export default function IOPreview({
   io,
   onEdit,
@@ -44,7 +53,9 @@ export default function IOPreview({
   isConfirming,
   publisherContactHidden,
   advertiserContactHidden,
+  defaultedFields = [],
 }: IOPreviewProps) {
+  const [defaultsConfirmed, setDefaultsConfirmed] = useState(false);
   const lineItems = io.line_items ?? [];
   const totalDownloads = io.total_downloads ?? 0;
   const totalGross = io.total_gross ?? 0;
@@ -289,13 +300,36 @@ export default function IOPreview({
         )}
       </section>
 
+      {defaultedFields.length > 0 && (
+        <section className={panelClass} style={radiusStyle}>
+          <h3 className={sectionHead}>Filled in because the file did not say</h3>
+          <p className={`mb-3 text-sm ${mutedText}`}>
+            These values were not in the PDF. Confirm them before import.
+          </p>
+          <ul className={`mb-4 list-disc pl-5 text-sm ${inkText}`}>
+            {defaultedFields.map((field) => (
+              <li key={field}>{defaultedLabel(field)}</li>
+            ))}
+          </ul>
+          <label className={`flex items-start gap-2 text-sm ${inkText}`}>
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={defaultsConfirmed}
+              onChange={(event) => setDefaultsConfirmed(event.target.checked)}
+            />
+            I confirm these defaults.
+          </label>
+        </section>
+      )}
+
       <div className="flex flex-wrap items-center gap-3">
         <button onClick={onEdit} className={ghostBtnClass} style={radiusStyle}>
           Edit
         </button>
         <button
           onClick={onConfirm}
-          disabled={isConfirming}
+          disabled={isConfirming || (defaultedFields.length > 0 && !defaultsConfirmed)}
           className={inkBtnClass}
           style={radiusStyle}
         >

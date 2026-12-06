@@ -98,6 +98,7 @@ const FIELD_SCHEMAS: Record<string, Schema> = {
   show_id: nullableString,
   ring_hypothesis_id: nullableString,
   audience_fit_score: nullableNumber,
+  audience_fit_unmeasured: { type: "boolean" },
   topical_relevance_score: nullableNumber,
   purchase_power_score: nullableNumber,
   composite_score: nullableNumber,

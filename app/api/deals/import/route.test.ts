@@ -137,8 +137,17 @@ describe("POST /api/deals/import existing paths", () => {
     expect(payload.system).toBe(IO_EXTRACTION_SYSTEM_PROMPT);
     expect(payload.messages[0].content[0].type).toBe("document");
     expect(options).toBeUndefined();
-    expect(getAuthenticatedUser).not.toHaveBeenCalled();
+    expect(getAuthenticatedUser).toHaveBeenCalled();
     expect(createLLMClient).not.toHaveBeenCalled();
+    expect(body.provenance.defaulted).toEqual(expect.arrayContaining(["payment_terms"]));
+  });
+
+  it("requires a signed-in user before reading an IO PDF", async () => {
+    getAuthenticatedUser.mockResolvedValueOnce(null);
+    const bytes = new Uint8Array(readFileSync(path.join(FIXTURE, "past-campaign.pdf")));
+    const res = await POST(upload("io.pdf", "application/pdf", bytes) as never);
+    expect(res.status).toBe(401);
+    expect(mockCreate).not.toHaveBeenCalled();
   });
 
   it("keeps manual JSON entry off the model", async () => {

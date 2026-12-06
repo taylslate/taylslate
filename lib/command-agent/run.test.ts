@@ -729,7 +729,14 @@ describe("command agent turn", () => {
     expect(userText).toContain("Look up a show");
     const brandAndTool = sent.messages.filter((message) => message.role === "user" && typeof message.content === "string");
     expect(brandAndTool.some((message) => String(message.content).includes("Look up a show") && String(message.content).includes("get_show"))).toBe(false);
-    expect(sent.messages.some((message) => message.content === '{"tool":"get_show","status":"ok"}')).toBe(true);
+    const replay = sent.messages.find(
+      (message) => typeof message.content === "string" && message.content.includes('"tool":"get_show"')
+    );
+    expect(replay).toBeTruthy();
+    const replayBody = JSON.parse(String(replay?.content)) as { tool: string; status: string; summary: string };
+    expect(replayBody).toMatchObject({ tool: "get_show", status: "ok" });
+    expect(replayBody.summary).toMatch(/unstructured result/);
+    expect(replayBody.summary).not.toContain(injected);
     expect(JSON.stringify(sent.messages)).not.toContain(injected);
   });
 

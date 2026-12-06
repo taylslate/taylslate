@@ -40,6 +40,8 @@ describe("ComposerModal", () => {
 
     expect(screen.queryByLabelText(/recipient email/i)).toBeNull();
     expect(document.querySelector("input[type='email']")).toBeNull();
+    expect(screen.queryByText("Audience")).toBeNull();
+    expect(screen.queryByText("Est. spot price")).toBeNull();
     expect(screen.getByText("Sent through Taylslate")).toBeTruthy();
     expect(screen.getByText("Recipient")).toBeTruthy();
 

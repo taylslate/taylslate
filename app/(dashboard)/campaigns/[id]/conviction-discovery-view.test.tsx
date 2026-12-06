@@ -676,6 +676,28 @@ describe("ConvictionDiscoveryView — discovery completion clears the scoring st
     expect(screen.getByText(/No shows cleared the bar/i)).toBeInTheDocument();
   });
 
+  it("does not present a source failure as zero matches", async () => {
+    global.fetch = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ok: true,
+        errors: ["Podscan timed out"],
+        kept_show_count: 0,
+        scored_count: 0,
+      }),
+    })) as unknown as typeof fetch;
+
+    render(unscoredElement());
+
+    await waitFor(() =>
+      expect(screen.getByText("Some sources didn't respond")).toBeInTheDocument()
+    );
+    expect(screen.queryByText(/No shows cleared the bar/i)).not.toBeInTheDocument();
+    expect(screen.getByText(/did not finish reading its sources/i)).toBeInTheDocument();
+    expect(mockRefresh).not.toHaveBeenCalled();
+  });
+
   it("clears the scoring state when discover returns an error", async () => {
     global.fetch = vi.fn(async () => ({
       ok: false,
