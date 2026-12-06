@@ -4,6 +4,11 @@ import { cleanup, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("next/font/google", () => ({
+  Fraunces: () => ({ variable: "--font-app-display", className: "font-display" }),
+  Figtree: () => ({ variable: "--font-app-sans", className: "font-body" }),
+}));
+
 vi.mock("next/image", () => ({
   default: () => null,
 }));
@@ -40,11 +45,9 @@ describe("Privacy Policy page", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "Privacy Policy" }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "Draft for review. Not yet legal advice or an agreed contract.",
-      ),
-    ).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain(
+      "Draft for review. Not yet legal advice or an agreed contract.",
+    );
     expect(screen.getByText(CONSENT_LINE)).toBeInTheDocument();
     expect(document.body.textContent).toContain("Taylslate LLC");
     expect(document.body.textContent).toContain(
@@ -60,7 +63,8 @@ describe("Privacy Policy page", () => {
     for (const link of privacyMail) {
       expect(link).toHaveAttribute("href", "mailto:hello@taylslate.com");
     }
-    expect(document.body.textContent).toContain("[CONFIRM WITH COUNSEL]");
+    expect(document.body.textContent).not.toMatch(/\[[^\]]+\]/);
+    expect(document.querySelector(".brand-app")).not.toBeNull();
     expect(document.body.textContent).toContain("pooling-v1");
     expect(document.body.textContent).toContain("Supabase");
     expect(document.body.textContent).toContain("YouTube Data API");
@@ -103,8 +107,9 @@ describe("Privacy Policy page", () => {
       "If you remove Taylslate at Google, we treat that as a lapsed authorization and delete your tokens when our daily check detects it.",
     );
     expect(google).toContain(
-      "[CONFIRM WITH COUNSEL] Whether YouTube API policy III.D.3 requires deletion within 7 days after that revocation at Google.",
+      "Whether YouTube API policy III.D.3 requires deletion within 7 days after that revocation at Google.",
     );
+    expect(google).not.toContain("[CONFIRM WITH COUNSEL]");
     expect(google).not.toContain("Either way, we delete your tokens right away");
     expect(google).not.toContain(
       "We revoke our access at Google and delete your tokens right away.",

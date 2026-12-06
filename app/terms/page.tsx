@@ -17,8 +17,7 @@ export default function TermsPage() {
     <LegalDocument title="Terms of Service">
       <p>
         These terms are written for Taylslate LLC, a California limited
-        liability company. They are not an agreed contract while the line
-        above is on this page. Effective date: December 3, 2026.
+        liability company. Effective date: December 3, 2026.
       </p>
 
       <LegalSection heading="Who may use Taylslate">
@@ -34,8 +33,8 @@ export default function TermsPage() {
       <LegalSection heading="Accounts and sign-in">
         <p>
           You need an account. Sign-in is a 6-digit code sent to your email.
-          [CONFIRM WITH COUNSEL] Who may open an account, including any rule
-          about age or authority to bind a company.
+          Who may open an account, including any rule about age or authority
+          to bind a company.
         </p>
       </LegalSection>
 
@@ -68,9 +67,9 @@ export default function TermsPage() {
       <LegalSection heading="User content and uploads">
         <p>
           You may submit a campaign brief, brand or show profile details, and
-          uploaded past-campaign files (CSV, XLSX, or PDF). [CONFIRM WITH
-          COUNSEL] What license you grant Taylslate to host and process that
-          material. An uploaded file stays private to the brand that uploaded
+          uploaded past-campaign files (CSV, XLSX, or PDF). What license you
+          grant Taylslate to host and process that material. An uploaded file
+          stays private to the brand that uploaded
           it unless that brand opts in, as described under How we use data.
         </p>
       </LegalSection>
@@ -87,8 +86,8 @@ export default function TermsPage() {
           after that charge succeeds. A show may request an early payout for a
           fee. Taylslate&apos;s fee sits on the brand side: the brand is charged
           the rate on the insertion order plus the platform fee, and the show
-          is paid the rate on the order. See the pricing shown in your account
-          [CONFIRM CURRENT PRICING].
+          is paid the rate on the order. See current prices and fees on the{" "}
+          <LegalBodyLink href="/#pricing">pricing page</LegalBodyLink>.
         </p>
         <p>
           If an insertion order is marked to pay outside Taylslate, that order
@@ -96,8 +95,7 @@ export default function TermsPage() {
           does not apply.
         </p>
         <p>
-          [CONFIRM WITH COUNSEL] Refunds, chargebacks, and what happens if a
-          charge fails.
+          Refunds, chargebacks, and what happens if a charge fails.
         </p>
       </LegalSection>
 
@@ -106,9 +104,8 @@ export default function TermsPage() {
           Do not use Taylslate for unlawful activity, and do not upload
           material you do not have the right to share. The insertion order
           Taylslate generates includes a morality and take-down clause between
-          the advertiser and the publisher. [CONFIRM WITH COUNSEL]
-          Taylslate&apos;s own process for suspending an account or removing
-          material.
+          the advertiser and the publisher. Taylslate&apos;s own process for
+          suspending an account or removing material.
         </p>
       </LegalSection>
 
@@ -119,39 +116,38 @@ export default function TermsPage() {
           signature lines are Advertiser and Publisher. An on-platform order
           says the brand is charged the rate on the order plus the platform
           fee, and the show is paid the full rate on the order. The order can
-          name an agency of record when one is set. [CONFIRM WITH COUNSEL]
-          Whether Taylslate is a party to that advertising agreement.
+          name an agency of record when one is set. Whether Taylslate is a
+          party to that advertising agreement.
         </p>
       </LegalSection>
 
       <LegalSection heading="Disclaimers">
         <p>
-          [CONFIRM WITH COUNSEL] Whether Taylslate disclaims warranties, and
-          whether discovery scores, download estimates, or recommendations are
-          a promise of results. These terms do not promise a refund, an
+          Whether Taylslate disclaims warranties, and whether discovery
+          scores, download estimates, or recommendations are a promise of
+          results. These terms do not promise a refund, an
           uptime level, or a particular advertising result.
         </p>
       </LegalSection>
 
       <LegalSection heading="Limitation of liability">
         <p>
-          [CONFIRM WITH COUNSEL] Any cap on what Taylslate would owe, including
-          whether indirect or consequential damages are excluded.
+          Any cap on what Taylslate would owe, including whether indirect or
+          consequential damages are excluded.
         </p>
       </LegalSection>
 
       <LegalSection heading="Termination">
         <p>
-          [CONFIRM WITH COUNSEL] When Taylslate or a user may close an
-          account, and what happens to open deals and unpaid charges.
+          When Taylslate or a user may close an account, and what happens to
+          open deals and unpaid charges.
         </p>
       </LegalSection>
 
       <LegalSection heading="Changes to these terms">
         <p>
-          This page is not an agreed contract yet. [CONFIRM WITH COUNSEL] How
-          Taylslate will tell users when these terms change, and when a change
-          takes effect.
+          This page is not an agreed contract yet. How Taylslate will tell
+          users when these terms change, and when a change takes effect.
         </p>
       </LegalSection>
 

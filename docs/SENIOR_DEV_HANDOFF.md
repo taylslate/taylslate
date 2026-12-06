@@ -4993,3 +4993,5 @@ Signed-out screenshots of both Contact sections. No cookies. Both pages returned
 - Venue is filled with the Salt Lake County default and is not yet confirmed.
 - `LEGAL_DRAFT_BANNER` stays. Removing it is separate.
 - This PR does not merge. Skeen reviews. Chris merges. Merging is publishing.
+
+Chris approved the venue, the pricing link, removal of every counsel marker, and removal of the draft banner. Venue stays the state and federal courts located in Salt Lake County, Utah. Payments links to `/#pricing` (there is no `/pricing` route) with no prices on the page. `LEGAL_DRAFT_BANNER` is gone. `LegalDocument` is used only by `/privacy` and `/terms`. Both pages use `tone="ink-gold"`. Auth and signup are untouched.

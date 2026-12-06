@@ -15,8 +15,7 @@ export default function PrivacyPage() {
     <LegalDocument title="Privacy Policy">
       <p>
         This policy is a draft for Taylslate LLC. It describes what Taylslate
-        collects and how that information is used. It is not legal advice
-        while the draft line above is on this page.
+        collects and how that information is used. It is not legal advice.
       </p>
 
       <LegalSection heading="What we collect">
@@ -42,8 +41,7 @@ export default function PrivacyPage() {
         <p>
           We use this information to run accounts, discovery, outreach,
           insertion orders, signatures, and payments, and to keep a record of
-          what happened. [CONFIRM WITH COUNSEL] Any use beyond operating the
-          service.
+          what happened. Any use beyond operating the service.
         </p>
       </LegalSection>
 
@@ -86,9 +84,8 @@ export default function PrivacyPage() {
         </p>
         <p>
           Who can see it: you, and Taylslate staff who review a sponsor read.
-          Brands do not see your captions or analytics. [CONFIRM WITH COUNSEL]
-          Whether staff review needs its own line under Google&apos;s
-          human-reading rules.
+          Brands do not see your captions or analytics. Whether staff review
+          needs its own line under Google&apos;s human-reading rules.
         </p>
         <p>
           Caption text and the sponsor-read excerpt are deleted 30 days after
@@ -101,8 +98,8 @@ export default function PrivacyPage() {
           delete your tokens right away, and delete the remaining Google data
           within 7 days. If you remove Taylslate at Google, we treat that as a lapsed
           authorization and delete your tokens when our daily check detects
-          it. [CONFIRM WITH COUNSEL] Whether YouTube API policy III.D.3
-          requires deletion within 7 days after that revocation at Google.
+          it. Whether YouTube API policy III.D.3 requires deletion within 7
+          days after that revocation at Google.
         </p>
         <p>
           Disconnect at any time on{" "}
@@ -163,9 +160,8 @@ export default function PrivacyPage() {
 
       <LegalSection heading="Retention">
         <p>
-          [CONFIRM WITH COUNSEL] How long account, profile, brief, upload,
-          deal, payment, and log data are kept, including after you ask for
-          deletion.
+          How long account, profile, brief, upload, deal, payment, and log
+          data are kept, including after you ask for deletion.
         </p>
       </LegalSection>
 
@@ -175,8 +171,7 @@ export default function PrivacyPage() {
           limited by row rules, and server-side writes use a separate service
           credential. Card numbers are collected by Stripe, not stored by
           Taylslate. This draft does not claim a certification, insurance, or
-          an uptime level. [CONFIRM WITH COUNSEL] Any security statement that
-          should be added.
+          an uptime level. Any security statement that should be added.
         </p>
       </LegalSection>
 
@@ -188,8 +183,8 @@ export default function PrivacyPage() {
           </LegalBodyLink>{" "}
           to ask for access to, correction of, or deletion of your account
           data. You can also disconnect YouTube as described under Google and
-          YouTube data. [CONFIRM WITH COUNSEL] Any additional rights, and how
-          long a response should take.
+          YouTube data. Any additional rights, and how long a response should
+          take.
         </p>
       </LegalSection>
 
@@ -208,24 +203,23 @@ export default function PrivacyPage() {
           Taylslate does not install an advertising pixel or a third-party
           analytics script in this application. Login, signup, and
           forgot-password load a Cloudflare Turnstile script for a bot check.
-          [CONFIRM WITH COUNSEL] What that script stores in the browser, and
-          how long it is kept. [CONFIRM WITH COUNSEL] Whether a host such as
-          Vercel or Supabase sets additional cookies we do not control in the
-          browser.
+          What that script stores in the browser, and how long it is kept.
+          Whether a host such as Vercel or Supabase sets additional cookies
+          we do not control in the browser.
         </p>
       </LegalSection>
 
       <LegalSection heading="Children">
         <p>
-          Taylslate is not directed to children under 18. [CONFIRM WITH
-          COUNSEL] Whether the minimum age should be stated differently.
+          Taylslate is not directed to children under 18. Whether the minimum
+          age should be stated differently.
         </p>
       </LegalSection>
 
       <LegalSection heading="Changes">
         <p>
-          This page is a draft. [CONFIRM WITH COUNSEL] How a change to this
-          policy will be announced, and when it takes effect.
+          This page is a draft. How a change to this policy will be announced,
+          and when it takes effect.
         </p>
       </LegalSection>
 

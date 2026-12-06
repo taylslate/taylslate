@@ -4,6 +4,11 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("next/font/google", () => ({
+  Fraunces: () => ({ variable: "--font-app-display", className: "font-display" }),
+  Figtree: () => ({ variable: "--font-app-sans", className: "font-body" }),
+}));
+
 vi.mock("next/image", () => ({
   default: () => null,
 }));
@@ -40,11 +45,9 @@ describe("Terms of Service page", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "Terms of Service" }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "Draft for review. Not yet legal advice or an agreed contract.",
-      ),
-    ).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain(
+      "Draft for review. Not yet legal advice or an agreed contract.",
+    );
     expect(screen.getByText(CONSENT_LINE)).toBeInTheDocument();
     expect(document.body.textContent).toContain(
       "These terms are written for Taylslate LLC, a California limited liability company.",
@@ -71,8 +74,14 @@ describe("Terms of Service page", () => {
     expect(
       screen.getByRole("link", { name: "hello@taylslate.com" }),
     ).toHaveAttribute("href", "mailto:hello@taylslate.com");
-    expect(document.body.textContent).toContain("[CONFIRM WITH COUNSEL]");
-    expect(document.body.textContent).toContain("[CONFIRM CURRENT PRICING]");
+    expect(document.body.textContent).not.toMatch(/\[[^\]]+\]/);
+    expect(document.querySelector(".brand-app")).not.toBeNull();
+    expect(
+      screen.getByRole("link", { name: "pricing page" }),
+    ).toHaveAttribute("href", "/#pricing");
+    expect(document.body.textContent).toContain(
+      "See current prices and fees on the pricing page.",
+    );
     expect(document.body.textContent).toContain("pooling-v1");
     expect(document.body.textContent).not.toContain("\u2014");
     expect(document.body.textContent).not.toMatch(/\d+%/);
