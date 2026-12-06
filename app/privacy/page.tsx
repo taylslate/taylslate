@@ -177,6 +177,31 @@ export default function PrivacyPage() {
         </ul>
       </LegalSection>
 
+      <LegalSection heading="Show owners who are not users">
+        <p>
+          Some shows in the catalog are not run by a Taylslate account. For
+          those shows we store a public author name from the Podcast Index
+          directory dump. We use that name to search for shows, and a brand
+          can see it as the show label. We also store an owner email when
+          that show&apos;s public RSS feed includes one. {PODCAST_INDEX_CREDIT}.
+          We do not call the Podcast Index API.
+        </p>
+        <p>
+          We do not show that email to brands. We do not use it to email the
+          show or to send outreach. Discovery does not load it. We keep the
+          email with that show&apos;s catalog record. The product does not
+          delete it on a timer.
+        </p>
+        <p>
+          If you are the owner named on a public feed and you want that email
+          corrected or removed, write to{" "}
+          <LegalBodyLink href="mailto:hello@taylslate.com">
+            hello@taylslate.com
+          </LegalBodyLink>
+          .
+        </p>
+      </LegalSection>
+
       <LegalSection heading="Retention">
         <p>
           We keep account, profile, brief, upload, deal, payment, and log data

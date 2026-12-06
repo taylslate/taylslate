@@ -59,7 +59,7 @@ describe("Privacy Policy page", () => {
     const privacyMail = screen.getAllByRole("link", {
       name: "hello@taylslate.com",
     });
-    expect(privacyMail).toHaveLength(3);
+    expect(privacyMail).toHaveLength(4);
     for (const link of privacyMail) {
       expect(link).toHaveAttribute("href", "mailto:hello@taylslate.com");
     }
@@ -151,6 +151,15 @@ describe("Privacy Policy page", () => {
     );
     expect(document.body.textContent).toContain(
       "Data from Podcast Index (podcastindex.org). We store it and use it to help brands find shows. We do not call the Podcast Index API.",
+    );
+    expect(document.body.textContent).toContain(
+      "Some shows in the catalog are not run by a Taylslate account. For those shows we store a public author name from the Podcast Index directory dump. We use that name to search for shows, and a brand can see it as the show label. We also store an owner email when that show's public RSS feed includes one. Data from Podcast Index (podcastindex.org). We do not call the Podcast Index API.",
+    );
+    expect(document.body.textContent).toContain(
+      "We do not show that email to brands. We do not use it to email the show or to send outreach. Discovery does not load it. We keep the email with that show's catalog record. The product does not delete it on a timer.",
+    );
+    expect(document.body.textContent).toContain(
+      "If you are the owner named on a public feed and you want that email corrected or removed, write to hello@taylslate.com.",
     );
     expect(document.body.textContent).toContain("Effective date: December 6, 2026");
     expect(document.body.textContent).toContain(
