@@ -12,9 +12,10 @@
 // (deal, line item) pair).
 //
 // Auth: INTERNAL_ADMIN_EMAILS (comma-separated allowlist) only. There is
-// NO public-facing path to this; brands trigger charges through
-// /api/deals/[id]/charge-episode. This endpoint is the temporary harness
-// for ops + the future Podscribe webhook target.
+// NO public-facing path to this. POST /api/deals/[id]/charge-episode can
+// charge a line only after verified is already true; it does not mark
+// delivery. This endpoint is the temporary harness for ops + the future
+// Podscribe webhook target.
 //
 // TODO(post-Wave-13): replace with the real Podscribe verification
 // webhook handler. Same DB writes, same chargeForEpisode call — but the
