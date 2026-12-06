@@ -83,8 +83,8 @@ export default function TermsPage() {
           does not store the card number. Stripe does.
         </p>
         <p>
-          The brand is charged for an episode when delivery of that episode is
-          verified, not up front. The show is paid out through Stripe Connect
+          Brands are charged per episode through our payment processor, as set
+          out in the deal. The show is paid out through Stripe Connect
           after that charge succeeds. A show may request an early payout for a
           fee. Taylslate&apos;s fee sits on the brand side: the brand is charged
           the rate on the insertion order plus the platform fee, and the show

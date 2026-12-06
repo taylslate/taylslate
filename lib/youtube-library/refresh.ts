@@ -13,7 +13,7 @@
 import { chunk, type YouTubeChannelDetails } from "@/lib/enrichment/youtube";
 import { passesYouTubeMarketFilter, youtubeBrandMatch } from "@/lib/discovery/discover-shows";
 import { redactSecretParams } from "@/lib/discovery/redact-secrets";
-import { loadActiveAuthorizedChannelIds } from "@/lib/youtube/authorized";
+import { loadActiveAuthorizedChannelIds, loadSweepActiveChannelIds } from "@/lib/youtube/authorized";
 import { bulkDiscoveryEnabled } from "@/lib/youtube/policy";
 import { runLiveAuthorizedRetention } from "@/lib/youtube/retention";
 import {
@@ -421,7 +421,7 @@ export async function sweepStalePublicLibrary(input: {
     (row) => !input.keptIds?.has(row.channel_id)
   );
   if (input.exemptAuthorized && stale.length > 0) {
-    const authorized = await loadActiveAuthorizedChannelIds(stale.map((row) => row.channel_id));
+    const authorized = await loadSweepActiveChannelIds(stale.map((row) => row.channel_id));
     stale = stale.filter((row) => !authorized.has(row.channel_id));
   }
   const deleteIds = stale.filter((row) => !row.show_id).map((row) => row.channel_id);
@@ -496,22 +496,25 @@ export async function runYoutubeLibraryRefresh(input?: {
     let deleted = 0;
     let nulled = 0;
     let stopped: YoutubeRefreshReport["stopped"] = null;
-    const store = input?.store ?? (libraryConfigured() ? getYoutubeLibraryStore() : undefined);
-    if (store) {
+    let sweepStore = input?.store ?? (libraryConfigured() ? getYoutubeLibraryStore() : undefined);
+    if (sweepStore && !input?.store) {
       try {
-        if (!input?.store) await store.ensureReady();
-        const sweep = await sweepStalePublicLibrary({
-          store,
-          now,
-          pastTime: () => clock() >= timeDeadlineMs,
-          exemptAuthorized: true,
-        });
-        deleted = sweep.deleted;
-        nulled = sweep.nulled;
-        if (sweep.timedOut) stopped = "time";
+        await sweepStore.ensureReady();
       } catch (err) {
         if (!isMissingLibraryTable(err)) throw err;
+        sweepStore = undefined;
       }
+    }
+    if (sweepStore) {
+      const sweep = await sweepStalePublicLibrary({
+        store: sweepStore,
+        now,
+        pastTime: () => clock() >= timeDeadlineMs,
+        exemptAuthorized: true,
+      });
+      deleted = sweep.deleted;
+      nulled = sweep.nulled;
+      if (sweep.timedOut) stopped = "time";
     }
     log("[youtube-library] API refresh skipped: bulk_disabled");
     return { ...skippedReport("bulk_disabled", elapsed()), deleted, nulled, stopped };

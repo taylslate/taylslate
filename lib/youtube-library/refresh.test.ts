@@ -398,6 +398,38 @@ describe("refresh", () => {
       })
     ).rejects.toThrow("sweep broke");
   });
+
+  it("deletes and clears nothing when the authorization load fails", async () => {
+    setAuthorizedChannelOverride(null);
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+    const store = createMemoryYoutubeStore();
+    const linked = record("linked", "2026-01-01T00:00:00.000Z", "show-1");
+    linked.niche_tags = ["Health & Wellness"];
+    linked.niche_tags_version = 1;
+    linked.tagged_at = "2026-10-01T00:00:00.000Z";
+    linked.made_for_kids = true;
+    await store.saveChannel(record("free", "2026-01-02T00:00:00.000Z"));
+    await store.saveChannel(linked);
+    await expect(
+      runYoutubeLibraryRefresh({
+        store,
+        api: {
+          search: async () => [],
+          list: async () => ({ found: [], missing: [] }),
+          seedLookupCost: () => 0,
+          lookupSeed: async () => ({ channelId: null, notFound: true }),
+        },
+        now: new Date("2026-10-26T00:00:00.000Z"),
+        log: () => {},
+      })
+    ).rejects.toThrow("not configured");
+    expect(store.channels.has("free")).toBe(true);
+    expect(store.channels.get("free")?.title).toBe("free");
+    expect(store.channels.get("linked")?.title).toBe("linked");
+    expect(store.channels.get("linked")?.niche_tags).toEqual(["Health & Wellness"]);
+    expect(store.channels.get("linked")?.made_for_kids).toBe(true);
+  });
 });
 
 function api(list: (ids: string[]) => Promise<{ found: YouTubeChannelDetails[]; missing: string[] }>, extra: Record<string, unknown> = {}) {

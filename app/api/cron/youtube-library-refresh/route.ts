@@ -23,7 +23,11 @@ function authorized(req: NextRequest): boolean {
 
 function safeError(err: unknown): string {
   const message = err instanceof Error ? err.message : "refresh failed";
-  return redactSecretParams(message).slice(0, 300);
+  return redactSecretParams(message)
+    .replace(/Key \(([^)]+)\)=\((?:[^)\\]|\\.)*\)/g, "Key ($1)=([redacted])")
+    .replace(/\bUC[A-Za-z0-9_-]{22}\b/g, "[redacted]")
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, "[redacted]")
+    .slice(0, 300);
 }
 
 export async function GET(request: NextRequest) {
