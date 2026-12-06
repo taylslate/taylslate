@@ -235,6 +235,9 @@ export function emptyYoutubeFields(): Pick<
   | "avg_views_method"
   | "topic_categories"
   | "keywords"
+  | "niche_tags"
+  | "niche_tags_version"
+  | "tagged_at"
   | "passed_market_filter"
   | "brand_flag"
 > {
@@ -251,6 +254,9 @@ export function emptyYoutubeFields(): Pick<
     avg_views_method: null,
     topic_categories: [],
     keywords: [],
+    niche_tags: [],
+    niche_tags_version: 0,
+    tagged_at: null,
     passed_market_filter: false,
     brand_flag: null,
   };
@@ -530,7 +536,12 @@ export function createMemoryYoutubeStore(shows: ShowLinkCandidate[] = []): Youtu
     async nullStaleYoutubeFields(channelId) {
       const row = channels.get(channelId);
       if (!row) return;
-      channels.set(channelId, { ...row, ...emptyYoutubeFields(), updated_at: row.updated_at });
+      channels.set(channelId, {
+        ...row,
+        ...emptyYoutubeFields(),
+        made_for_kids: null,
+        updated_at: row.updated_at,
+      });
     },
     async listStale(cutoffIso) {
       return [...channels.values()]
@@ -1014,9 +1025,15 @@ export function createSupabaseYoutubeStore(): YoutubeLibraryStore {
     },
     async nullStaleYoutubeFields(channelId) {
       const blank = emptyYoutubeFields();
+      const update: Record<string, unknown> = {
+        ...blank,
+        topic_categories: [],
+        keywords: [],
+      };
+      if (await kidsColumnReady()) update.made_for_kids = null;
       const { error } = await supabaseAdmin
         .from("youtube_channels")
-        .update({ ...blank, topic_categories: [], keywords: [] })
+        .update(update)
         .eq("channel_id", channelId);
       throwIfMissing(error);
     },

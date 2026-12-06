@@ -1,7 +1,8 @@
 // GET /api/cron/youtube-library-refresh
-// Vercel Cron, daily. While the bulk pull is off, this route only
-// re-verifies OAuth grants and clears Authorized stats 7 days after
-// revocation. It does not delete the stored channel library.
+// Vercel Cron, daily. While the bulk pull is off, this route still
+// re-verifies OAuth grants, clears Authorized stats 7 days after
+// revocation, and runs the 30-day public-library sweep. Live discovery
+// can store channel rows while YOUTUBE_BULK_DISCOVERY is off.
 //
 // Auth: Vercel Cron sends `Authorization: Bearer <CRON_SECRET>`.
 // A missing secret, or a request without that bearer token, is 401.
@@ -22,7 +23,11 @@ function authorized(req: NextRequest): boolean {
 
 function safeError(err: unknown): string {
   const message = err instanceof Error ? err.message : "refresh failed";
-  return redactSecretParams(message).slice(0, 300);
+  return redactSecretParams(message)
+    .replace(/Key \(([^)]+)\)=\((?:[^)\\]|\\.)*\)/g, "Key ($1)=([redacted])")
+    .replace(/\bUC[A-Za-z0-9_-]{22}\b/g, "[redacted]")
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, "[redacted]")
+    .slice(0, 300);
 }
 
 export async function GET(request: NextRequest) {
@@ -34,7 +39,8 @@ export async function GET(request: NextRequest) {
     const result = await runYoutubeLibraryRefresh();
     return NextResponse.json(result);
   } catch (err) {
-    console.error("[youtube-library] refresh failed", safeError(err));
-    return NextResponse.json({ error: "refresh failed" }, { status: 500 });
+    const message = safeError(err);
+    console.error("[youtube-library] refresh failed", message);
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

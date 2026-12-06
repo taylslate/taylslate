@@ -50,7 +50,12 @@ describe("public page metadata", () => {
 
   it("server-renders marketing pages with Open Graph tags and a sitemap entry", () => {
     const pages = marketingPages();
-    expect(pages.map((page) => page.path)).toEqual(["/", "/for-shows"]);
+    expect(pages.map((page) => page.path)).toEqual([
+      "/",
+      "/for-shows",
+      "/terms",
+      "/privacy",
+    ]);
 
     for (const page of pages) {
       expect(isClientModule(read(page.pageFile))).toBe(false);
@@ -82,7 +87,12 @@ describe("public page metadata", () => {
 
     const urls = sitemap().map((entry) => entry.url);
     expect(urls).toEqual(pages.map((page) => absoluteUrl(page.path)));
-    expect(urls).toEqual([SITE_ORIGIN, `${SITE_ORIGIN}/for-shows`]);
+    expect(urls).toEqual([
+      SITE_ORIGIN,
+      `${SITE_ORIGIN}/for-shows`,
+      `${SITE_ORIGIN}/terms`,
+      `${SITE_ORIGIN}/privacy`,
+    ]);
     const home = pages[0];
     expect(home?.description).not.toMatch(/January 2027/);
     expect(publicMetadata("/").description).toBe(
