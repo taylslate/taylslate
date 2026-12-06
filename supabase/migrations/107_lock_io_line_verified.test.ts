@@ -99,7 +99,7 @@ describe("migration 107 lock verified", () => {
     }
   }
 
-  async function asRole(role: "authenticated" | "service_role", statement: string) {
+  async function asRole(role: "authenticated" | "service_role" | "postgres", statement: string) {
     try {
       await db.exec(`
         begin;
@@ -115,6 +115,15 @@ describe("migration 107 lock verified", () => {
 
   beforeAll(async () => {
     await db.exec(prelude);
+    await db.exec(`
+      do $$
+      begin
+        if not exists (select 1 from pg_roles where rolname = 'postgres') then
+          create role postgres nologin;
+        end if;
+      end $$;
+      grant select, insert, update, delete on table public.io_line_items to postgres;
+    `);
     await db.exec(sql);
     await db.exec(`
       insert into public.io_line_items (
@@ -127,8 +136,11 @@ describe("migration 107 lock verified", () => {
     `);
   });
 
-  it("documents that Chris applies it and that 085 must not be re-run after", () => {
-    expect(sql).toContain("NOT applied.");
+  it("documents that it was applied on 2026-12-05 and that 085 must not be re-run after", () => {
+    expect(sql).toContain("Applied to production on 2026-12-05.");
+    expect(sql).not.toContain("NOT applied.");
+    expect(sql).toMatch(/\nbegin;\n/);
+    expect(sql.trimEnd().endsWith("commit;")).toBe(true);
     expect(sql).toContain("Do not re-apply 085 after this file.");
     expect(sql).toContain("revoke update (verified)");
     const grant = sql.slice(sql.indexOf("grant update ("), sql.indexOf(") on table public.io_line_items to authenticated"));
@@ -227,5 +239,36 @@ describe("migration 107 lock verified", () => {
       `select verified from public.io_line_items where id = '${LINE}'`
     );
     expect(row.rows[0].verified).toBe(true);
+  });
+
+  it("keeps the stored verified value when an authenticated update sets verified false", async () => {
+    await db.exec(
+      "grant update (verified) on table public.io_line_items to authenticated"
+    );
+    try {
+      await asRole(
+        "authenticated",
+        `update public.io_line_items set verified = false where id = '${LINE}'`
+      );
+      const row = await db.query<{ verified: boolean }>(
+        `select verified from public.io_line_items where id = '${LINE}'`
+      );
+      expect(row.rows[0].verified).toBe(true);
+    } finally {
+      await db.exec(
+        "revoke update (verified) on table public.io_line_items from authenticated"
+      );
+    }
+  });
+
+  it("lets the postgres role change verified", async () => {
+    await asRole(
+      "postgres",
+      `update public.io_line_items set verified = false where id = '${LINE}'`
+    );
+    const row = await db.query<{ verified: boolean }>(
+      `select verified from public.io_line_items where id = '${LINE}'`
+    );
+    expect(row.rows[0].verified).toBe(false);
   });
 });

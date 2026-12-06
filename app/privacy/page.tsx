@@ -5,6 +5,7 @@ import {
   LegalDocument,
   LegalSection,
 } from "@/components/marketing/legal-document";
+import { PODCAST_INDEX_CREDIT } from "@/lib/catalog/credit";
 import { publicMetadata } from "@/lib/marketing/site";
 import { CONSENT_LINE } from "@/app/terms/page";
 
@@ -16,7 +17,7 @@ export default function PrivacyPage() {
       <p>
         This policy describes what Taylslate LLC collects and how that
         information is used. It is not legal advice. Effective date:
-        December 3, 2026.
+        December 6, 2026.
       </p>
 
       <LegalSection heading="What we collect">
@@ -152,6 +153,10 @@ export default function PrivacyPage() {
           <li>Resend: email.</li>
           <li>Anthropic: AI copy and scoring.</li>
           <li>Podscan: public podcast show data.</li>
+          <li>
+            {PODCAST_INDEX_CREDIT}. We store it and use it to help brands find
+            shows. We do not call the Podcast Index API.
+          </li>
           <li>
             Deepgram: aircheck transcription. Episode audio is sent to
             Deepgram for transcription.

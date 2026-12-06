@@ -4994,3 +4994,11 @@ Signed-out screenshots of both Contact sections. No cookies. Both pages returned
 - `/privacy` and `/terms` are indexable. Their descriptions no longer say draft.
 - This PR does not merge. Skeen reviews. Chris merges. Merging is publishing.
 - Run 4: live discovery can store public YouTube channel rows while `YOUTUBE_BULK_DISCOVERY` is off, so the 30-day library sweep in the refresh cron runs in that case too. Sign-in copy includes a password. Deepgram and OpenAI Whisper are named as transcription processors.
+
+## PAY-LOCK2: migration 107 applied (2026-12-05)
+
+Migration `107_lock_io_line_verified.sql` was applied to production on 2026-12-05. Postcheck: `authenticated` column UPDATE on `io_line_items` is 22 columns and does not include `verified`. Trigger `io_line_items_lock_verified` is present and enabled.
+
+Do not re-apply migration 085 after 107. 085's grant list still names `verified` and would put that column UPDATE back on `authenticated`.
+
+`deliverAndChargeLine` remains the service-role writer that sets `verified` and charges. The IO route and the legacy IO form do not write it.

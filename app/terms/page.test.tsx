@@ -60,7 +60,7 @@ describe("Terms of Service page", () => {
       "Venue: the state and federal courts located in Salt Lake County, Utah",
     );
     expect(document.body.textContent).toContain(
-      "Effective date: December 3, 2026",
+      "Effective date: December 6, 2026",
     );
     expect(document.body.textContent).not.toContain("[COMPANY LEGAL NAME]");
     expect(document.body.textContent).not.toContain(
@@ -92,6 +92,15 @@ describe("Terms of Service page", () => {
     }
     expect(document.body.textContent).toContain(
       "See current prices and fees on the pricing page.",
+    );
+    expect(document.body.textContent).toContain(
+      "The ad deal is a contract between the brand and the show. Taylslate is not a party to that contract. A brand is charged only for a read that has been verified as delivered. If the ad does not run, the brand does not pay. The platform fee applies only to reads that ran. Plan subscriptions are billed monthly as listed on the pricing page.",
+    );
+    expect(document.body.textContent).toContain(
+      "The platform fee sits on the brand side:",
+    );
+    expect(document.body.textContent).not.toContain(
+      "Brands are charged per episode through our payment processor, as set out in the deal.",
     );
     expect(document.body.textContent).toContain("pooling-v1");
     expect(document.body.textContent).not.toContain("\u2014");

@@ -17,7 +17,7 @@ export default function TermsPage() {
     <LegalDocument title="Terms of Service">
       <p>
         These terms are written for Taylslate LLC, a California limited
-        liability company. Effective date: December 3, 2026.
+        liability company. Effective date: December 6, 2026.
       </p>
 
       <LegalSection heading="Who may use Taylslate">
@@ -83,10 +83,14 @@ export default function TermsPage() {
           does not store the card number. Stripe does.
         </p>
         <p>
-          Brands are charged per episode through our payment processor, as set
-          out in the deal. The show is paid out through Stripe Connect
+          The ad deal is a contract between the brand and the show. Taylslate
+          is not a party to that contract. A brand is charged only for a read
+          that has been verified as delivered. If the ad does not run, the
+          brand does not pay. The platform fee applies only to reads that
+          ran. Plan subscriptions are billed monthly as listed on the pricing
+          page. The show is paid out through Stripe Connect
           after that charge succeeds. A show may request an early payout for a
-          fee. Taylslate&apos;s fee sits on the brand side: the brand is charged
+          fee. The platform fee sits on the brand side: the brand is charged
           the rate on the insertion order plus the platform fee, and the show
           is paid the rate on the order. See current prices and fees on the{" "}
           <LegalBodyLink href="/#pricing">pricing page</LegalBodyLink>.
@@ -191,7 +195,7 @@ export default function TermsPage() {
           <br />
           Venue: the state and federal courts located in Salt Lake County, Utah
           <br />
-          Effective date: December 3, 2026
+          Effective date: December 6, 2026
         </p>
         <p>
           The privacy policy is at{" "}
