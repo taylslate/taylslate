@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import IOGeneratorForm from "./IOGeneratorForm";
@@ -77,6 +79,60 @@ function renderForm(flags: { publisherContactHidden?: boolean; advertiserContact
     />
   );
 }
+
+describe("IOGeneratorForm delivery", () => {
+  it("does not write verified from the client", () => {
+    const src = readFileSync(join(__dirname, "IOGeneratorForm.tsx"), "utf8");
+    expect(src).not.toContain("Mark as Delivered");
+    expect(src).not.toContain("verified: true");
+    expect(src).not.toContain("verified: li.verified");
+  });
+
+  it("shows a pending line without a mark-delivered button", () => {
+    render(
+      <IOGeneratorForm
+        deal={deal as never}
+        show={show as never}
+        brand={brand as never}
+        agent={agent as never}
+        existingIO={{
+          id: "io-1",
+          io_number: "IO-2026-0004",
+          status: "draft",
+          advertiser_name: "Northwind",
+          publisher_name: "Harbor",
+          publisher_contact_name: "Host",
+          publisher_contact_email: "host@example.test",
+          payment_terms: "Net 30 EOM",
+          line_items: [
+            {
+              id: "line-1",
+              format: "podcast",
+              post_date: "2026-06-01",
+              guaranteed_downloads: 1000,
+              show_name: "Harbor",
+              placement: "mid-roll",
+              is_scripted: false,
+              is_personal_experience: true,
+              reader_type: "host_read",
+              content_type: "evergreen",
+              pixel_required: false,
+              gross_rate: 25,
+              gross_cpm: 25,
+              price_type: "cpm",
+              net_due: 25,
+              verified: false,
+              make_good_triggered: false,
+            },
+          ],
+        } as never}
+      />
+    );
+    expect(screen.getByText("Pending")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /mark as delivered/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /save delivery/i })).toBeNull();
+  });
+});
 
 describe("IOGeneratorForm contact flags", () => {
   it("keeps the email inputs when the flags are absent", () => {

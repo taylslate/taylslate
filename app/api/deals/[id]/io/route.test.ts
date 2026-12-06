@@ -851,3 +851,151 @@ describe("negotiated IO fields", () => {
     expect(updates[0]).toEqual(expect.objectContaining({ spot_format: null }));
   });
 });
+
+describe("IO line verified is not client-writable", () => {
+  function captureLineWrites() {
+    const updates: unknown[] = [];
+    const inserts: unknown[] = [];
+    createClient.mockResolvedValueOnce({
+      from: () => {
+        const builder: Record<string, unknown> = {};
+        const self = () => builder;
+        builder.update = vi.fn((payload: unknown) => {
+          updates.push(payload);
+          return builder;
+        });
+        builder.insert = vi.fn((payload: unknown) => {
+          inserts.push(payload);
+          return builder;
+        });
+        builder.eq = vi.fn(self);
+        builder.select = vi.fn(self);
+        builder.delete = vi.fn(self);
+        builder.not = vi.fn(self);
+        builder.then = (resolve: (value: unknown) => unknown) =>
+          Promise.resolve({
+            data: [{ id: "new-line", guaranteed_downloads: 1000, gross_rate: 25, net_due: 25 }],
+            error: null,
+          }).then(resolve);
+        return builder;
+      },
+    });
+    supabaseAdmin.from.mockImplementation(() => {
+      const builder: Record<string, unknown> = {};
+      const self = () => builder;
+      builder.delete = vi.fn(self);
+      builder.eq = vi.fn(self);
+      builder.not = vi.fn(self);
+      builder.select = vi.fn(self);
+      builder.then = (resolve: (value: unknown) => unknown) =>
+        Promise.resolve({ data: null, error: null }).then(resolve);
+      return builder;
+    });
+    return { updates, inserts };
+  }
+
+  const newLine = {
+    format: "podcast",
+    post_date: "2026-12-01",
+    guaranteed_downloads: 1000,
+    show_name: "Oddvice",
+    placement: "mid-roll",
+    gross_rate: 25,
+    gross_cpm: 25,
+    price_type: "cpm",
+    net_due: 25,
+  };
+
+  it("drops verified from a PATCH of an existing line", async () => {
+    const { updates } = captureLineWrites();
+    const res = await PATCH(
+      jsonReq("PATCH", {
+        line_items: [{ ...lineItem, net_due: 40, verified: true }],
+      }) as never,
+      params as never
+    );
+    expect(res.status).toBe(200);
+    expect(updates[0]).toMatchObject({ net_due: 40 });
+    expect(updates[0]).not.toHaveProperty("verified");
+  });
+
+  it("inserts verified false when the client sends true", async () => {
+    const { inserts } = captureLineWrites();
+    const res = await PATCH(
+      jsonReq("PATCH", {
+        sync_line_items: true,
+        line_items: [lineItem, { ...newLine, verified: true }],
+      }) as never,
+      params as never
+    );
+    expect(res.status).toBe(200);
+    const rows = inserts[0] as Array<{ verified: boolean }>;
+    expect(rows).toHaveLength(1);
+    expect(rows[0].verified).toBe(false);
+  });
+
+  it("inserts verified false when the client omits verified", async () => {
+    const { inserts } = captureLineWrites();
+    const res = await PATCH(
+      jsonReq("PATCH", {
+        sync_line_items: true,
+        line_items: [lineItem, newLine],
+      }) as never,
+      params as never
+    );
+    expect(res.status).toBe(200);
+    const rows = inserts[0] as Array<{ verified?: boolean }>;
+    expect(rows[0].verified).toBe(false);
+    expect("verified" in (newLine as object)).toBe(false);
+  });
+
+  it("persists a new IO with verified false when the body says true or omits it", async () => {
+    supabaseAdmin.from.mockImplementation(() => {
+      const builder: Record<string, unknown> = {};
+      const self = () => builder;
+      builder.update = vi.fn(self);
+      builder.eq = vi.fn(self);
+      builder.select = vi.fn(self);
+      builder.then = (resolve: (value: unknown) => unknown) =>
+        Promise.resolve({ data: null, error: null }).then(resolve);
+      return builder;
+    });
+    getIOByDealId.mockResolvedValueOnce(null).mockResolvedValue({
+      id: "io-new",
+      io_number: "IO-2026-0008",
+      line_items: [lineItem],
+    });
+    const posted = await POST(
+      jsonReq("POST", {
+        advertiser_name: "SaunaBox",
+        publisher_name: "Oddvice",
+        line_items: [{ ...newLine, verified: true }],
+      }) as never,
+      params as never
+    );
+    expect(posted.status).toBe(201);
+    const first = persistIoForDeal.mock.calls.at(-1)?.[0] as {
+      rendered: { lineItems: Array<{ verified: boolean }> };
+    };
+    expect(first.rendered.lineItems[0].verified).toBe(false);
+
+    getIOByDealId.mockResolvedValueOnce(null).mockResolvedValue({
+      id: "io-new",
+      io_number: "IO-2026-0008",
+      line_items: [lineItem],
+    });
+    const omitted = await POST(
+      jsonReq("POST", {
+        advertiser_name: "SaunaBox",
+        publisher_name: "Oddvice",
+        line_items: [newLine],
+      }) as never,
+      params as never
+    );
+    expect(omitted.status).toBe(201);
+    const second = persistIoForDeal.mock.calls.at(-1)?.[0] as {
+      rendered: { lineItems: Array<{ verified: boolean }> };
+    };
+    expect(second.rendered.lineItems[0].verified).toBe(false);
+  });
+});
