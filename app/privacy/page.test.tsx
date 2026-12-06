@@ -150,6 +150,10 @@ describe("Privacy Policy page", () => {
       "Google (YouTube Data API and YouTube Analytics API): public channel data, and, for creators who connect a channel, the data described under Google and YouTube data.",
     );
     expect(document.body.textContent).toContain(
+      "Podcast Index (podcastindex.org): the public podcast directory dump. We store it and use it to help brands find shows. We do not call the Podcast Index API.",
+    );
+    expect(document.body.textContent).toContain("Effective date: December 6, 2026");
+    expect(document.body.textContent).toContain(
       "Connecting a YouTube channel sets a short-lived cookie (10 minutes) that protects the Google sign-in step.",
     );
     expect(document.body.textContent).toContain(

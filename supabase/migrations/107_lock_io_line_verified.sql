@@ -17,15 +17,13 @@
 -- Do not re-apply 085 after this file. 085's grant list still names
 -- verified and would put the column back.
 --
--- NOT applied. Apply only after merge and Chris's OK. Paste this file
--- into the SQL Editor. Do not run it from the app, a seed script, or a
--- deploy hook.
+-- Applied to production on 2026-12-05. Postcheck: authenticated column
+-- UPDATE is 22 columns and does not include verified. Trigger
+-- io_line_items_lock_verified is present and enabled.
 --
 -- Idempotent. Safe to re-run. No backfill. No new table.
 --
--- The application already ignores client verified on insert and PATCH.
--- Until this file is applied, a direct Data API write can still set
--- the column. The IO route cannot.
+-- The application ignores client verified on insert and PATCH.
 --
 -- Introspection (run after applying, read only):
 --   select column_name, privilege_type
@@ -41,6 +39,8 @@
 --      and not tgisinternal;
 --   Expected: one row.
 -- ============================================================
+
+begin;
 
 revoke update (verified) on table public.io_line_items from authenticated, anon, public;
 
@@ -112,3 +112,5 @@ create trigger io_line_items_lock_verified
   before insert or update on public.io_line_items
   for each row
   execute function private.io_line_items_lock_verified();
+
+commit;

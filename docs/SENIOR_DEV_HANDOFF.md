@@ -1,5 +1,13 @@
 # Senior dev handoff
 
+## PAY-LOCK2: migration 107 applied (2026-12-05)
+
+Migration `107_lock_io_line_verified.sql` was applied to production on 2026-12-05. Postcheck: `authenticated` column UPDATE on `io_line_items` is 22 columns and does not include `verified`. Trigger `io_line_items_lock_verified` is present and enabled.
+
+Do not re-apply migration 085 after 107. 085's grant list still names `verified` and would put that column UPDATE back on `authenticated`.
+
+`deliverAndChargeLine` remains the service-role writer that sets `verified` and charges. The IO route and the legacy IO form do not write it.
+
 ## YOUTUBE-LIVE2 (2026-12-01)
 
 ### What was built
