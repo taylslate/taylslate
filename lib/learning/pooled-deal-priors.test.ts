@@ -198,6 +198,8 @@ describe("approved terms line", () => {
     expect(page).toContain(CONSENT_LINE);
     expect(page).not.toContain("\u2014");
     expect(page).not.toMatch(/pending approval|draft/i);
-    expect(page).not.toMatch(/--brand-|#[0-9a-fA-F]{3,8}/);
+    // Suite 203 #1340 is the locked mailing address, not a color token.
+    const withoutAddress = page.replace("#1340", "1340");
+    expect(withoutAddress).not.toMatch(/--brand-|#[0-9a-fA-F]{3,8}/);
   });
 });
