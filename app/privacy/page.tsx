@@ -187,8 +187,10 @@ export default function PrivacyPage() {
           We do not call the Podcast Index API.
         </p>
         <p>
-          We do not show that email to brands. We do not use it to email the
-          show or to send outreach. Discovery does not load it. We keep the
+          We do not show that email to brands. We may send one message to
+          that address inviting the owner to claim the show on Taylslate,
+          with a way to opt out of further mail. We do not use it for any
+          other outreach. Discovery does not load it. We keep the
           email with that show&apos;s catalog record. There is no automatic
           deletion. A later catalog import can replace or clear the stored
           email if the public feed no longer includes it.
