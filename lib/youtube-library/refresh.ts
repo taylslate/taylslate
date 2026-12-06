@@ -34,6 +34,7 @@ import {
   emptyYoutubeFields,
   getYoutubeLibraryStore,
   isMissingLibraryTable,
+  libraryConfigured,
   statsFreshCutoff,
   UPLOADS_STATS_UNITS,
   uploadsStatsAffordable,
@@ -390,37 +391,59 @@ export async function runRefreshQueue(input: {
   if (pastTime()) {
     if (stopped) log(`[youtube-library] refresh sweep skipped: ${stopped}`);
   } else {
-    const passStop = stopped;
-    const cutoff = statsFreshCutoff(nowDate);
-    const stale = (await input.store.listStale(cutoff)).filter((row) => !keptIds.has(row.channel_id));
-    const deleteIds = stale.filter((row) => !row.show_id).map((row) => row.channel_id);
-    const nullIds = stale.filter((row) => row.show_id).map((row) => row.channel_id);
-    let sweepTimedOut = false;
-    for (const batch of chunk(deleteIds, SWEEP_BATCH)) {
-      if (pastTime()) {
-        sweepTimedOut = true;
-        break;
-      }
-      await input.store.deleteChannels(batch);
-      deleted += batch.length;
-    }
-    if (!sweepTimedOut) {
-      for (const batch of chunk(nullIds, SWEEP_BATCH)) {
-        if (pastTime()) {
-          sweepTimedOut = true;
-          break;
-        }
-        await mapLimit(batch, READ_CONCURRENCY, async (channelId) => {
-          await input.store.nullStaleYoutubeFields(channelId);
-        });
-        nulled += batch.length;
-      }
-    }
-    if (sweepTimedOut && passStop === null) stopped = "time";
+    const sweep = await sweepStalePublicLibrary({
+      store: input.store,
+      now: nowDate,
+      pastTime,
+      keptIds,
+    });
+    deleted += sweep.deleted;
+    nulled += sweep.nulled;
+    if (sweep.timedOut && stopped === null) stopped = "time";
   }
 
   const elapsedMs = Math.max(0, clock() - startedMs);
   return { skipped: false, units, refreshed, deleted, nulled, stopped, elapsedMs, chunks };
+}
+
+/** 30-day public-library sweep. No YouTube units. Runs with or without bulk discovery. */
+export async function sweepStalePublicLibrary(input: {
+  store: YoutubeLibraryStore;
+  now: Date;
+  pastTime: () => boolean;
+  keptIds?: ReadonlySet<string>;
+}): Promise<{ deleted: number; nulled: number; timedOut: boolean }> {
+  if (input.pastTime()) return { deleted: 0, nulled: 0, timedOut: true };
+  const cutoff = statsFreshCutoff(input.now);
+  const stale = (await input.store.listStale(cutoff)).filter(
+    (row) => !input.keptIds?.has(row.channel_id)
+  );
+  const deleteIds = stale.filter((row) => !row.show_id).map((row) => row.channel_id);
+  const nullIds = stale.filter((row) => row.show_id).map((row) => row.channel_id);
+  let deleted = 0;
+  let nulled = 0;
+  let timedOut = false;
+  for (const batch of chunk(deleteIds, SWEEP_BATCH)) {
+    if (input.pastTime()) {
+      timedOut = true;
+      break;
+    }
+    await input.store.deleteChannels(batch);
+    deleted += batch.length;
+  }
+  if (!timedOut) {
+    for (const batch of chunk(nullIds, SWEEP_BATCH)) {
+      if (input.pastTime()) {
+        timedOut = true;
+        break;
+      }
+      await mapLimit(batch, READ_CONCURRENCY, async (channelId) => {
+        await input.store.nullStaleYoutubeFields(channelId);
+      });
+      nulled += batch.length;
+    }
+  }
+  return { deleted, nulled, timedOut };
 }
 
 function skippedReport(
@@ -462,8 +485,31 @@ export async function runYoutubeLibraryRefresh(input?: {
     } catch (err) {
       log(`[youtube-library] retention ${queueErrorText(err instanceof Error ? err.message : "failed")}`);
     }
-    log("[youtube-library] refresh skipped: bulk_disabled");
-    return skippedReport("bulk_disabled", elapsed());
+    const now = input?.now ?? new Date(startedMs);
+    const timeDeadlineMs = input?.deadlineMs ?? startedMs + YOUTUBE_LIBRARY_REFRESH_TIME_BUDGET_MS;
+    let deleted = 0;
+    let nulled = 0;
+    let stopped: YoutubeRefreshReport["stopped"] = null;
+    const store = input?.store ?? (libraryConfigured() ? getYoutubeLibraryStore() : undefined);
+    if (store) {
+      try {
+        if (!input?.store) await store.ensureReady();
+        const sweep = await sweepStalePublicLibrary({
+          store,
+          now,
+          pastTime: () => clock() >= timeDeadlineMs,
+        });
+        deleted = sweep.deleted;
+        nulled = sweep.nulled;
+        if (sweep.timedOut) stopped = "time";
+      } catch (err) {
+        if (!isMissingLibraryTable(err)) {
+          log(`[youtube-library] sweep ${queueErrorText(err instanceof Error ? err.message : "failed")}`);
+        }
+      }
+    }
+    log("[youtube-library] API refresh skipped: bulk_disabled");
+    return { ...skippedReport("bulk_disabled", elapsed()), deleted, nulled, stopped };
   }
   const store = input?.store ?? getYoutubeLibraryStore();
   const timeDeadlineMs = input?.deadlineMs ?? startedMs + YOUTUBE_LIBRARY_REFRESH_TIME_BUDGET_MS;
