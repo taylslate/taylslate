@@ -177,6 +177,43 @@ export default function PrivacyPage() {
         </ul>
       </LegalSection>
 
+      <LegalSection heading="Show owners who are not users">
+        <p>
+          Some shows in the catalog are not run by a Taylslate account. For
+          those shows we store a public author name from the Podcast Index
+          directory dump. We use that name to search for shows, and a brand
+          can see it listed with the show as the network or publisher name. We also store an owner email when
+          that show&apos;s public RSS feed includes one. {PODCAST_INDEX_CREDIT}.
+          We do not call the Podcast Index API.
+        </p>
+        <p>
+          We do not show that email to brands. We may send one message to
+          that address inviting the owner to claim the show on Taylslate,
+          with a way to opt out of further mail. We do not use it for any
+          other outreach. Discovery does not load it. We keep the
+          email with that show&apos;s catalog record. There is no automatic
+          deletion. A later catalog import can replace or clear the stored
+          email if the public feed no longer includes it.
+        </p>
+        <p>
+          Shows that come from Podscan also include a publisher name from
+          Podscan. A brand can see that name listed with the show. We also
+          store emails from Podscan and from a show&apos;s public RSS feed on
+          an internal contact list. Signed-in users cannot read that list.
+          The server uses those emails only to match a show to the account
+          that accepted or signed a deal, and only when the outreach address
+          is one of those emails.
+        </p>
+        <p>
+          If you are the owner named on a public feed and you want that email
+          corrected or removed, write to{" "}
+          <LegalBodyLink href="mailto:hello@taylslate.com">
+            hello@taylslate.com
+          </LegalBodyLink>
+          .
+        </p>
+      </LegalSection>
+
       <LegalSection heading="Retention">
         <p>
           We keep account, profile, brief, upload, deal, payment, and log data
