@@ -32,7 +32,7 @@ export default function ShowSignupPage() {
   return (
     <AuthShell>
       <div className="mb-8">
-        <h1 className="text-2xl font-semibold tracking-tight">
+        <h1 className="text-2xl tracking-tight">
           Sign up as a show or creator
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-[var(--ts-ink-muted-on-paper)]">

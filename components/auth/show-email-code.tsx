@@ -2,7 +2,17 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { tokens } from "@/lib/brand/tokens";
-import { inputClass, labelClass, primaryBtnClass } from "@/components/auth/auth-shell";
+
+// Same field classes as auth-shell. Local so this module does not load next/font
+// (the pitch page imports it, and Vitest cannot evaluate next/font).
+const inputClass =
+  "w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-3 py-2 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none";
+const labelClass =
+  "mb-1.5 block text-sm font-medium text-[var(--ts-ink-on-paper)]";
+const primaryBtnClass =
+  "w-full rounded-[var(--ts-radius)] bg-[var(--ts-accent)] py-2.5 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
+const secondaryBtnClass =
+  "w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] py-2.5 text-sm font-medium text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-canvas)] disabled:cursor-not-allowed disabled:opacity-50";
 import { isValidLoginEmail, normalizeLoginEmail } from "@/lib/auth/login-magic";
 import {
   isSixDigitCode,
@@ -231,7 +241,7 @@ export function ShowEmailCode({
             type="button"
             onClick={() => void requestCode()}
             disabled={submitting !== null || cooldown > 0}
-            className="w-full border border-[var(--ts-ink-on-paper)]/20 py-2.5 text-sm font-medium text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-ink-on-paper)]/5 disabled:cursor-not-allowed disabled:opacity-50"
+            className={secondaryBtnClass}
             style={{ borderRadius: tokens.radius }}
           >
             {cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}

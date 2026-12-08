@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { tokens } from "@/lib/brand/tokens";
-import { AuthShell, inputClass } from "@/components/auth/auth-shell";
+import { AuthShell, inputClass, secondaryBtnClass } from "@/components/auth/auth-shell";
 import { ShowEmailCode } from "@/components/auth/show-email-code";
 import {
   TurnstileWidget,
@@ -67,7 +67,7 @@ function LoginForm() {
   return (
     <>
       <div className="mb-8">
-        <h1 className="text-2xl font-semibold tracking-tight">Log in</h1>
+        <h1 className="text-2xl tracking-tight">Log in</h1>
         <p className="mt-2 text-sm leading-relaxed text-[var(--ts-ink-muted-on-paper)]">
           We&apos;ll email a 6-digit code.
         </p>
@@ -137,7 +137,7 @@ function LoginForm() {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full border border-[var(--ts-ink-on-paper)]/20 py-2.5 text-sm font-medium text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-ink-on-paper)]/5 disabled:cursor-not-allowed disabled:opacity-50"
+              className={secondaryBtnClass}
               style={{ borderRadius: tokens.radius }}
             >
               {submitting ? "Logging in..." : "Log in"}

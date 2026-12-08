@@ -27,6 +27,19 @@ afterEach(() => {
 });
 
 describe("ShowEmailCode", () => {
+  it("uses navy primary, white secondary, and no copper or paper hex", () => {
+    const { container } = renderForm();
+    const send = screen.getByRole("button", { name: "Send code" });
+    expect(send.className).toContain("bg-[var(--ts-accent)]");
+    expect(send.className).toContain("text-[var(--ts-accent-foreground)]");
+    expect(screen.getByLabelText("Email").className).toContain(
+      "border-[var(--ts-hairline-on-paper)]",
+    );
+    expect(screen.getByLabelText("Email").className).toContain("bg-[var(--ts-paper)]");
+    expect(container.innerHTML).not.toContain("#c17a45");
+    expect(container.innerHTML).not.toContain("#f2ebe1");
+  });
+
   it("requests a code, then verifies it", async () => {
     fetchMock
       .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ ok: true }) })
@@ -80,6 +93,11 @@ describe("ShowEmailCode", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send code" }));
     const resend = await screen.findByRole("button", { name: "Resend code in 60s" });
     expect(resend).toBeDisabled();
+    expect(resend.className).toContain("border-[var(--ts-hairline-on-paper)]");
+    expect(resend.className).toContain("bg-[var(--ts-paper)]");
+    expect(screen.getByRole("button", { name: "Use a different email" }).className).toContain(
+      "text-[var(--ts-accent-text)]",
+    );
     await act(async () => {
       vi.advanceTimersByTime(59_000);
     });

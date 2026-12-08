@@ -5024,3 +5024,36 @@ Left for later: fuzzy matching for transcript brand detection in `lib/airchecks/
 - Untrusted catalog text: `lib/llm/untrusted.ts`, plus the prompt and builder sites listed in the PR
 
 Review follow-up: refine and add-ring filter cited brands against the pattern library before save. Tay's replayed tool summary is wrapped as untrusted data. Import auth runs before the body is read. Outreach generation has a per-user hourly limit. Manual IO preview does not say the defaults were missing from a PDF. A later pass also leaves guaranteed downloads blank on a new deal, hides YouTube subscriber, video, and view counts, and nulls the public audience range.
+
+## STYLE-AUTH1
+
+### What shipped
+
+Login, brand sign-up, show sign-up, forgot password, reset password, and `/auth/magic` use the signed-in Ink and Gold shell. `AuthShell` passes `tone="ink-gold"` and puts `brand-app` plus the Fraunces and Figtree variables on the marketing wrapper. The form is a white card on the canvas. Primary actions are navy. Secondary actions are white with a hairline. Inputs are white with a navy focus border. Copy, form actions, redirects, and Turnstile behavior are unchanged. No migration.
+
+`/login/show` still redirects to `/login`. The field class strings are copied in `show-email-code.tsx` so the pitch page does not import `next/font` under Vitest.
+
+### Where
+
+- `components/auth/auth-shell.tsx`
+- `components/auth/show-email-code.tsx` and its test
+- `app/(auth)/login/page.tsx`, `signup/page.tsx`, `signup/show/page.tsx`, `forgot-password/page.tsx`, `reset-password/page.tsx`, `reset-password/reset-password-form.tsx`, and their tests
+- `app/auth/magic/page.tsx` and `page.test.tsx`
+- `docs/jobs/STYLE-AUTH1.md`
+- `docs/screenshots/STYLE-AUTH1/`
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 530 files, 4266 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on the changed TypeScript files: 0 errors.
+
+`npx next build` compiled and generated 150 pages.
+
+### Known gaps
+
+- Field classes are duplicated in `show-email-code.tsx`. A shared module would be a new file.
+- `/login/show` has no UI of its own.
+- The Turnstile wrapper has no palette classes and was not edited.

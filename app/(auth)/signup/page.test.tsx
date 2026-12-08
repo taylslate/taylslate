@@ -30,6 +30,10 @@ vi.mock("next/image", () => ({
 vi.mock("@/lib/supabase/client", () => ({
   createClient: () => ({ auth: { signUp } }),
 }));
+vi.mock("@/lib/brand/app-fonts", () => ({
+  appDisplayFont: { variable: "font-display-var" },
+  appBodyFont: { variable: "font-body-var" },
+}));
 // Stub the Turnstile widget: issue the token on mount (when enabled) and expose
 // reset() via the ref so we can assert the single-use reset-on-failure logic.
 vi.mock("@/components/auth/turnstile-widget", async () => {
@@ -81,7 +85,30 @@ beforeEach(() => {
 });
 afterEach(() => cleanup());
 
+function expectInkAndGold(container: HTMLElement) {
+  const shell = container.querySelector(".brand-app");
+  expect(shell).not.toBeNull();
+  expect(shell?.className).toContain("font-display-var");
+  expect(shell?.className).toContain("font-body-var");
+  expect(shell?.className).toContain("bg-[var(--ts-canvas)]");
+  const html = container.innerHTML;
+  expect(html).not.toContain("#c17a45");
+  expect(html).not.toContain("#f2ebe1");
+  expect(html).toContain("shadow-sm");
+}
+
 describe("SignupPage", () => {
+  it("renders the form inside brand-app with a navy primary button", () => {
+    const { container } = render(<SignupPage />);
+    expectInkAndGold(container);
+    const submit = screen.getByRole("button", { name: "Create account" });
+    expect(submit.className).toContain("bg-[var(--ts-accent)]");
+    expect(submit.className).toContain("text-[var(--ts-accent-foreground)]");
+    expect(screen.getByRole("heading", { level: 1, name: "Create your account" }).className).not.toContain(
+      "font-semibold",
+    );
+  });
+
   it("renders identical check-email copy for a new signup and the existing-email decoy (no account-existence leak)", async () => {
     signUp.mockResolvedValue(NEW_SIGNUP);
     const a = render(<SignupPage />);
