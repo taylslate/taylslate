@@ -45,8 +45,8 @@ export default function AudienceForm({
       </p>
       {podscanEstimate != null && (
         <div className="mt-4 rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-3 text-xs text-[var(--ts-ink-muted-on-paper)]">
-          Podscan estimate: <strong className="text-[var(--ts-ink-on-paper)]">{podscanEstimate.toLocaleString()}</strong> downloads/ep.
-          Use your own number if you have it — it&apos;s more accurate.
+          Estimate: <strong className="text-[var(--ts-ink-on-paper)]">{podscanEstimate.toLocaleString()}</strong> downloads/ep.
+          Use your own number if you have it. It&apos;s more accurate.
         </div>
       )}
     </OnboardingShell>

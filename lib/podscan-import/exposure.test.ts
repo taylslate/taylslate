@@ -18,7 +18,7 @@ const TEXT = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".sql", ".md
 function allowed(path: string): boolean {
   return (
     path.startsWith("lib/podscan-import/") ||
-    path === "scripts/podscan-import.ts" ||
+    path.startsWith("archive/podscan/") ||
     path.startsWith("supabase/migrations/093_") ||
     path.startsWith("supabase/migrations/096_") ||
     path.startsWith("supabase/migrations/097_") ||

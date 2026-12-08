@@ -15,7 +15,6 @@ import { stampRankingOwnership } from "@/lib/ownership/persist";
 import { scoreShowConviction } from "@/lib/scoring/conviction";
 import { OWNERSHIP_RANK_BONUS } from "@/lib/ownership/tier";
 import type { CampaignPatternRow, RingHypothesisRow } from "@/lib/data/types";
-import { PodscanError, type PodscanDemographics } from "@/lib/enrichment/podscan";
 import type { Show, ShowDemographics, Platform } from "@/lib/data/types";
 
 // ---- Fixtures ----
@@ -48,33 +47,18 @@ function makeShow(overrides: Partial<Show> = {}): Show {
 
 const STORED_DEMO: ShowDemographics = { age_25_34: 60, male: 55, female: 45 };
 
-const API_PAYLOAD: PodscanDemographics = {
-  age_distribution: [
-    { age: "25-34", percentage: 70 },
-    { age: "35-44", percentage: 30 },
-  ],
-  gender_skew: "balanced",
-};
-
 function makeDeps(opts: {
   rows?: Array<Show & { slug: string }>;
-  fetch?: HydrateDemographicsDeps["fetchDemographics"];
   lookupThrows?: boolean;
 }) {
-  const fetchCalls: string[] = [];
   const deps: HydrateDemographicsDeps = {
     lookupBySlugs: async () => {
       if (opts.lookupThrows) throw new Error("db down");
       return opts.rows ?? [];
     },
-    fetchDemographics: async (podscanId) => {
-      fetchCalls.push(podscanId);
-      if (opts.fetch) return opts.fetch(podscanId);
-      return API_PAYLOAD;
-    },
     stampOwnership: async () => {},
   };
-  return { deps, fetchCalls };
+  return { deps };
 }
 
 // ---- hasDemographics ----
@@ -139,7 +123,7 @@ describe("hasDemographics", () => {
 describe("hydrateCandidateDemographics", () => {
   it("does not copy stored demographics onto the candidate", async () => {
     const candidate = makeShow({ name: "Recovery Lab", podscan_id: "pd_1" });
-    const { deps, fetchCalls } = makeDeps({
+    const { deps } = makeDeps({
       rows: [
         {
           ...makeShow({ name: "Recovery Lab", demographics: STORED_DEMO }),
@@ -151,8 +135,8 @@ describe("hydrateCandidateDemographics", () => {
     expect(candidate.demographics).not.toEqual(STORED_DEMO);
     expect(result.fromDb).toBe(0);
     expect(result.sponsorsFromDb).toBe(0);
-    expect(fetchCalls).toEqual(["pd_1"]);
-    expect(result.fromApi).toBe(1);
+    expect(result.fromApi).toBe(0);
+    expect(candidate.demographics).toEqual({});
   });
 
   it("copies a stored podscan_id onto a candidate that lacks one", async () => {
@@ -215,28 +199,30 @@ describe("hydrateCandidateDemographics", () => {
     expect(result.sponsorsFromDb).toBe(0);
   });
 
-  it("a stored row with {} demographics does NOT count as DB data — falls through to the API", async () => {
+  it("does not fetch demographics for a stored row with empty demographics", async () => {
     const candidate = makeShow({ name: "Recovery Lab", podscan_id: "pd_1" });
-    const { deps, fetchCalls } = makeDeps({
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const { deps } = makeDeps({
       rows: [
         { ...makeShow({ name: "Recovery Lab", demographics: {} }), slug: "recovery-lab" },
       ],
     });
     const result = await hydrateCandidateDemographics([candidate], deps);
-    expect(fetchCalls).toEqual(["pd_1"]);
-    expect(result.fromApi).toBe(1);
-    expect(candidate.demographics.age_25_34).toBe(70);
+    expect(result.fromApi).toBe(0);
+    expect(candidate.demographics).toEqual({});
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 
-  it("dedups fetches when two candidates share a podscan_id, hydrating both", async () => {
+  it("does not hydrate two candidates that share a podscan_id", async () => {
     const a = makeShow({ id: "a", name: "Show A", podscan_id: "pd_shared" });
     const b = makeShow({ id: "b", name: "Show B", podscan_id: "pd_shared" });
-    const { deps, fetchCalls } = makeDeps({});
+    const { deps } = makeDeps({});
     const result = await hydrateCandidateDemographics([a, b], deps);
-    expect(fetchCalls).toEqual(["pd_shared"]);
-    expect(result.fromApi).toBe(2);
-    expect(a.demographics.age_25_34).toBe(70);
-    expect(b.demographics.age_25_34).toBe(70);
+    expect(result.fromApi).toBe(0);
+    expect(a.demographics).toEqual({});
+    expect(b.demographics).toEqual({});
   });
 
   it("skips candidates without a podscan_id and non-podcast platforms", async () => {
@@ -247,72 +233,32 @@ describe("hydrateCandidateDemographics", () => {
       platform: "youtube",
       podscan_id: "pd_yt",
     });
-    const { deps, fetchCalls } = makeDeps({});
+    const { deps } = makeDeps({});
     const result = await hydrateCandidateDemographics([noId, yt], deps);
-    expect(fetchCalls).toHaveLength(0);
     expect(result.skipped).toBe(2);
+    expect(result.fromApi).toBe(0);
   });
 
-  it("null fetch result (no key / 404) is a skip, not an error", async () => {
+  it("leaves a podcast with a podscan_id unhydrated and records no fetch error", async () => {
     const candidate = makeShow({ podscan_id: "pd_1" });
-    const { deps } = makeDeps({ fetch: async () => null });
+    const { deps } = makeDeps({});
     const result = await hydrateCandidateDemographics([candidate], deps);
     expect(result.errors).toHaveLength(0);
+    expect(result.fromApi).toBe(0);
     expect(result.skipped).toBe(1);
     expect(candidate.demographics).toEqual({});
   });
 
-  it("a payload with no usable sections leaves the candidate unhydrated", async () => {
+  it("a throwing DB lookup notes the failure and does not fetch", async () => {
     const candidate = makeShow({ podscan_id: "pd_1" });
-    const { deps } = makeDeps({
-      fetch: async () => ({ age_distribution: null, gender_skew: null }),
-    });
-    const result = await hydrateCandidateDemographics([candidate], deps);
-    expect(result.fromApi).toBe(0);
-    expect(result.skipped).toBe(1);
-  });
-
-  it("circuit-breaks on a 429: one error note, remaining queue unfetched", async () => {
-    const candidates = Array.from({ length: 8 }, (_, i) =>
-      makeShow({ id: `s${i}`, name: `Show ${i}`, podscan_id: `pd_${i}` })
-    );
-    const { deps, fetchCalls } = makeDeps({
-      fetch: async () => {
-        throw new PodscanError("rate limited", 429);
-      },
-    });
-    const result = await hydrateCandidateDemographics(candidates, deps);
-    // At most one batch of in-flight workers issued before the break.
-    expect(fetchCalls.length).toBeLessThanOrEqual(5);
-    expect(fetchCalls.length).toBeLessThan(8);
-    expect(
-      result.errors.filter((e) => e.includes("rate limit"))
-    ).toHaveLength(1);
-  });
-
-  it("non-429 fetch failures aggregate into one error note and don't stop the queue", async () => {
-    const candidates = Array.from({ length: 3 }, (_, i) =>
-      makeShow({ id: `s${i}`, name: `Show ${i}`, podscan_id: `pd_${i}` })
-    );
-    const { deps, fetchCalls } = makeDeps({
-      fetch: async () => {
-        throw new Error("boom");
-      },
-    });
-    const result = await hydrateCandidateDemographics(candidates, deps);
-    expect(fetchCalls).toHaveLength(3); // every podcast still attempted
-    expect(result.errors).toHaveLength(1);
-    expect(result.errors[0]).toContain("3 podcast(s)");
-    expect(result.errors[0]).toContain("boom");
-  });
-
-  it("a throwing DB lookup degrades to API-only hydration with an error note", async () => {
-    const candidate = makeShow({ podscan_id: "pd_1" });
-    const { deps, fetchCalls } = makeDeps({ lookupThrows: true });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const { deps } = makeDeps({ lookupThrows: true });
     const result = await hydrateCandidateDemographics([candidate], deps);
     expect(result.errors.some((e) => e.includes("DB lookup failed"))).toBe(true);
-    expect(fetchCalls).toEqual(["pd_1"]);
-    expect(result.fromApi).toBe(1);
+    expect(result.fromApi).toBe(0);
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 
   it("does not copy geography from a same-name profile with no verified tie", async () => {
@@ -398,7 +344,7 @@ describe("hydrateCandidateDemographics", () => {
   });
 
   it("empty candidate pool is a clean no-op", async () => {
-    const { deps, fetchCalls } = makeDeps({});
+    const { deps } = makeDeps({});
     const result = await hydrateCandidateDemographics([], deps);
     expect(result).toEqual({
       fromDb: 0,
@@ -407,50 +353,5 @@ describe("hydrateCandidateDemographics", () => {
       sponsorsFromDb: 0,
       errors: [],
     });
-    expect(fetchCalls).toHaveLength(0);
-  });
-
-  it("stops pass 2 when the time budget elapses and leaves the rest unhydrated", async () => {
-    let now = 0;
-    const candidates = Array.from({ length: 4 }, (_, i) =>
-      makeShow({ id: `s${i}`, name: `Show ${i}`, podscan_id: `pd_${i}` })
-    );
-    const { deps, fetchCalls } = makeDeps({
-      fetch: async () => {
-        now = 45_000;
-        return API_PAYLOAD;
-      },
-    });
-    deps.now = () => now;
-    const result = await hydrateCandidateDemographics(candidates, deps);
-    expect(fetchCalls).toEqual(["pd_0"]);
-    expect(result.fromApi).toBe(1);
-    expect(result.errors).toEqual([
-      "Demographics hydration time budget elapsed. 3 podcast(s) left unhydrated this run.",
-    ]);
-    expect(candidates[0].demographics.age_25_34).toBe(70);
-    expect(candidates[1].demographics).toEqual({});
-    expect(candidates[2].demographics).toEqual({});
-    expect(candidates[3].demographics).toEqual({});
-  });
-
-  it("honors an injected pass 2 budget", async () => {
-    let now = 0;
-    const candidates = Array.from({ length: 3 }, (_, i) =>
-      makeShow({ id: `s${i}`, name: `Show ${i}`, podscan_id: `pd_${i}` })
-    );
-    const { deps, fetchCalls } = makeDeps({
-      fetch: async () => {
-        now = 1_000;
-        return API_PAYLOAD;
-      },
-    });
-    deps.now = () => now;
-    deps.pass2BudgetMs = 1_000;
-    const result = await hydrateCandidateDemographics(candidates, deps);
-    expect(fetchCalls).toEqual(["pd_0"]);
-    expect(result.errors).toEqual([
-      "Demographics hydration time budget elapsed. 2 podcast(s) left unhydrated this run.",
-    ]);
   });
 });

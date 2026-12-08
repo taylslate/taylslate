@@ -5,18 +5,38 @@
 // ============================================================
 
 import type { Show, ShowRateCard, ShowDemographics } from "@/lib/data/types";
-import type {
-  PodscanDemographics,
-  PodscanPodcast,
-  PodscanReach,
-} from "@/lib/enrichment/podscan";
 import {
   wikipediaTopicUrlToLabel,
   type YouTubeChannelDetails,
   type YouTubeRecentStats,
 } from "@/lib/enrichment/youtube";
 import { cadenceFromEpisodesPerWeek } from "@/lib/catalog/audience-range";
-import { rememberLiveAudience } from "@/lib/podscan/live";
+
+export interface PodcastReachInput {
+  audience_size?: number;
+  email?: string;
+}
+
+export interface PodcastInput {
+  podcast_id: string;
+  podcast_name: string;
+  podcast_description?: string;
+  podcast_image_url?: string;
+  podcast_categories?: Array<string | { category_name?: string }>;
+  publisher_name?: string;
+  rss_url?: string;
+  reach?: PodcastReachInput;
+}
+
+export interface PodscanDemographicsInput {
+  age_distribution?: Array<{ age?: string; percentage?: number } | null> | null;
+  age_gender_distribution?: Array<{
+    age?: string;
+    gender?: string;
+    percentage?: number;
+  } | null> | null;
+  gender_skew?: string | null;
+}
 
 /**
  * Decode HTML entities that Podscan returns in podcast names/descriptions.
@@ -69,7 +89,7 @@ function getDefaultYouTubeFlatRate(subscriberCount: number): number {
  * Extract audience size from Podscan's reach object.
  * reach can be: { audience_size: number, email, website, ... } or undefined
  */
-function extractAudienceSize(reach?: PodscanReach): number {
+function extractAudienceSize(reach?: PodcastReachInput): number {
   if (!reach) return 0;
   return reach.audience_size ?? 0;
 }
@@ -77,16 +97,15 @@ function extractAudienceSize(reach?: PodscanReach): number {
 /**
  * Extract contact email from Podscan's reach object.
  */
-function extractEmail(reach?: PodscanReach): string {
+function extractEmail(reach?: PodcastReachInput): string {
   return reach?.email ?? "";
 }
 
 export function podscanPodcastToShow(
-  podcast: PodscanPodcast,
+  podcast: PodcastInput,
   sponsors?: string[]
 ): Show {
   const audienceSize = extractAudienceSize(podcast.reach);
-  rememberLiveAudience(podcast.podcast_id, audienceSize);
   const now = new Date().toISOString();
 
   return {
@@ -254,12 +273,12 @@ const GENDER_SKEW_MALE_SHARE: Record<string, number> = {
  * region-level ("North America"), ShowDemographics is country-level.
  */
 export function podscanDemographicsToShowDemographics(
-  d: PodscanDemographics
+  d: PodscanDemographicsInput
 ): ShowDemographics {
   const out: ShowDemographics = {};
 
   for (const entry of d.age_distribution ?? []) {
-    if (!entry || typeof entry.percentage !== "number") continue;
+    if (!entry || typeof entry.age !== "string" || typeof entry.percentage !== "number") continue;
     const key = PODSCAN_AGE_TO_BUCKET[entry.age];
     if (!key) continue;
     out[key] = (out[key] ?? 0) + entry.percentage;

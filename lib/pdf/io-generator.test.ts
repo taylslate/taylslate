@@ -1,15 +1,6 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { derivePostDates, generateIoPdfFromDeal, type IoLineItemDraft } from "./io-generator";
 import { clearLivePodscanCache } from "@/lib/podscan/live";
-
-const { podscanGet, podscanOn } = vi.hoisted(() => ({
-  podscanGet: vi.fn(),
-  podscanOn: { on: false },
-}));
-
-vi.mock("@/lib/podscan/client", () => ({
-  getPodscanClientSafe: () => (podscanOn.on ? { get: podscanGet } : null),
-}));
 import type { IoPdfSaved } from "./io-terms";
 import { formatDateOnly } from "@/lib/format/date-only";
 import { SIGNATURE_ANCHORS } from "@/lib/docusign/anchors";
@@ -170,13 +161,8 @@ describe("generateIoPdfFromDeal", () => {
     expect(a.ioNumber).toBe(b.ioNumber);
   });
 
-  it("prices a Podscan show from the live audience when the profile stores 0", async () => {
+  it("does not invent downloads for an unclaimed Podscan id when the profile stores 0", async () => {
     clearLivePodscanCache();
-    podscanOn.on = true;
-    podscanGet.mockImplementation(async (path: string) => {
-      if (path.includes("/demographics") || path.includes("/analysis")) return null;
-      return { podcast_id: "pd_night", reach: { audience_size: 40000 } };
-    });
     const out = await generateIoPdfFromDeal({
       deal: baseDeal,
       brandProfile: baseBrand,
@@ -185,11 +171,10 @@ describe("generateIoPdfFromDeal", () => {
       brandSigningEmail: "x",
       showSigningEmail: "y",
     });
-    podscanOn.on = false;
     clearLivePodscanCache();
-    expect(out.lineItems[0].guaranteed_downloads).toBe(40000);
-    expect(out.lineItems[0].gross_rate).toBeGreaterThan(0);
-    expect(out.totalDownloads).toBeGreaterThan(0);
+    expect(out.lineItems[0].guaranteed_downloads).toBe(0);
+    expect(out.totalDownloads).toBe(0);
+    expect(out.totalGross).toBe(0);
   });
 
   it("falls back when audience size is missing", async () => {

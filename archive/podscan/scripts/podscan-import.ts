@@ -1,3 +1,4 @@
+import "../guard";
 // Local one-time Podscan catalog import. Dry run is the default.
 // --commit writes only after migration 093 is applied.
 

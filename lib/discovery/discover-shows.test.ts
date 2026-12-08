@@ -18,18 +18,7 @@ vi.mock("@/lib/enrichment/youtube", async () => {
   };
 });
 
-vi.mock("@/lib/enrichment/podscan", async () => {
-  const actual = await vi.importActual<typeof import("@/lib/enrichment/podscan")>(
-    "@/lib/enrichment/podscan"
-  );
-  return {
-    ...actual,
-    getPodscanClientSafe: vi.fn(() => null),
-  };
-});
-
 import { getYouTubeClientSafe, type YouTubeChannelDetails } from "@/lib/enrichment/youtube";
-import { getPodscanClientSafe, PodscanError } from "@/lib/enrichment/podscan";
 import { convictionWeights, scoreShowConviction, topicalRelevanceInputs } from "@/lib/scoring/conviction";
 import type { CampaignPatternRow, RingHypothesisRow } from "@/lib/data/types";
 import { createMemoryYoutubeStore, type YoutubeChannelRecord } from "@/lib/youtube-library/store";
@@ -1510,146 +1499,54 @@ describe("Podscan search failures", () => {
     ring_terms: ["endurance athletes"],
   };
 
-  it("keeps scored YouTube shows when every Podscan query returns 429", async () => {
-    const searchEpisodes = vi.fn(async () => {
-      throw new PodscanError("Podscan API error: 429 Too Many Requests", 429, 0, 23130);
+  it("keeps scored YouTube shows and does not request podscan.fm", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("podscan.fm")) throw new Error(`podscan.fm ${url}`);
+      return new Response("unexpected", { status: 500 });
     });
+    vi.stubGlobal("fetch", fetchMock);
     vi.stubEnv("PODSCAN_API_KEY", "test-key");
-    vi.mocked(getPodscanClientSafe).mockReturnValue({ searchEpisodes } as never);
+    delete process.env.PODSCAN_LIVE;
     vi.mocked(getYouTubeClientSafe).mockReturnValue(youtubeClient() as never);
-    try {
-      const result = await discoverShows(brief);
-      expect(searchEpisodes.mock.calls.length).toBeGreaterThan(0);
-      expect(result.sources.podscan).toBe(0);
-      expect(result.sources.youtube).toBe(1);
-      expect(result.discovered.filter((show) => show.platform === "podcast")).toHaveLength(0);
-      const youtube = result.discovered.find((show) => show.platform === "youtube");
-      expect(youtube?.youtube_channel_id).toBe("US1");
-      const scored = scoreShowConviction(youtube!, ring(), pattern());
-      expect(scored.composite).toBeGreaterThan(0);
-      expect(result.errors.length).toBe(searchEpisodes.mock.calls.length);
-      expect(result.errors.every((message) => message.includes("429"))).toBe(true);
-    } finally {
-      vi.mocked(getPodscanClientSafe).mockReturnValue(null);
-    }
+    const result = await discoverShows(brief);
+    expect(result.sources.podscan).toBe(0);
+    expect(result.sources.youtube).toBe(1);
+    expect(result.discovered.filter((show) => show.platform === "podcast")).toHaveLength(0);
+    const youtube = result.discovered.find((show) => show.platform === "youtube");
+    expect(youtube?.youtube_channel_id).toBe("US1");
+    const scored = scoreShowConviction(youtube!, ring(), pattern());
+    expect(scored.composite).toBeGreaterThan(0);
+    expect(fetchMock.mock.calls.map((call) => String(call[0]))).not.toEqual(
+      expect.arrayContaining([expect.stringContaining("podscan.fm")])
+    );
   });
 
-  it("keeps YouTube shows when a Podscan query times out", async () => {
-    const searchEpisodes = vi.fn(async () => {
-      throw new PodscanError("Podscan API timeout");
-    });
+  it("keeps YouTube shows when the live flag is off", async () => {
     vi.stubEnv("PODSCAN_API_KEY", "test-key");
-    vi.mocked(getPodscanClientSafe).mockReturnValue({ searchEpisodes } as never);
+    vi.stubEnv("PODSCAN_LIVE", "off");
     vi.mocked(getYouTubeClientSafe).mockReturnValue(youtubeClient() as never);
-    try {
-      const result = await discoverShows(brief);
-      expect(result.sources.podscan).toBe(0);
-      expect(result.sources.youtube).toBe(1);
-      expect(result.errors.some((message) => message.includes("timeout"))).toBe(true);
-    } finally {
-      vi.mocked(getPodscanClientSafe).mockReturnValue(null);
-    }
+    const result = await discoverShows(brief);
+    expect(result.sources.podscan).toBe(0);
+    expect(result.sources.youtube).toBe(1);
   });
 });
 
 describe("podcast discovery regression", () => {
-  const episode = {
-    episode_id: "ep_fixture",
-    episode_title: "Morning health",
-    podcast_id: "pd_fixture",
-    podcast: {
-      podcast_id: "pd_fixture",
-      podcast_name: "Health Cast",
-      podcast_description: "A health show",
-      podcast_categories: ["Health"],
-      publisher_name: "Health House",
-      reach: { audience_size: 20000, email: "host@example.com" },
-      rss_url: "https://example.com/feed.xml",
-    },
-  };
-
-  function slim(show: {
-    id: string;
-    name: string;
-    platform: string;
-    description: string;
-    categories: string[];
-    audience_interests: string[];
-    audience_size: number;
-    network?: string;
-    price_type: string;
-    podscan_id?: string;
-    rss_url?: string;
-    contact: { email: string };
-    rate_card: unknown;
-  }) {
-    return {
-      id: show.id,
-      name: show.name,
-      platform: show.platform,
-      description: show.description,
-      categories: show.categories,
-      audience_interests: show.audience_interests,
-      audience_size: show.audience_size,
-      network: show.network ?? null,
-      price_type: show.price_type,
-      podscan_id: show.podscan_id ?? null,
-      rss_url: show.rss_url ?? null,
-      contact_email: show.contact.email,
-      rate_card: show.rate_card,
-    };
-  }
-
-  it("keeps podcast results byte-identical on the fixture", async () => {
+  it("returns no podcast when the open catalog is empty, and sources.podscan stays 0", async () => {
     vi.stubEnv("PODSCAN_API_KEY", "test-key");
-    vi.mocked(getPodscanClientSafe).mockReturnValue({
-      searchEpisodes: async () => ({
-        data: [episode],
-        pagination: { total: 1, per_page: 25, current_page: 1, last_page: 1 },
-      }),
-    } as never);
-    try {
-      const result = await discoverShows({
-        target_interests: ["Health & Wellness"],
-        keywords: ["protein"],
-        platforms: ["podcast"],
-        ring_terms: ["protein gummies"],
-      });
-      expect(result.sources).toEqual({ podscan: 1, youtube: 0, open_catalog: 0 });
-      expect(result.errors).toEqual([]);
-      expect(result.discovered.map((show) => slim(show))).toMatchInlineSnapshot(`
-        [
-          {
-            "audience_interests": [
-              "Health",
-            ],
-            "audience_size": 20000,
-            "categories": [
-              "Health",
-            ],
-            "contact_email": "host@example.com",
-            "description": "A health show",
-            "id": "discovered-podscan-pd_fixture",
-            "name": "Health Cast",
-            "network": "Health House",
-            "platform": "podcast",
-            "podscan_id": "pd_fixture",
-            "price_type": "cpm",
-            "rate_card": {
-              "midroll_cpm": 22,
-              "postroll_cpm": 10,
-              "preroll_cpm": 15,
-            },
-            "rss_url": "https://example.com/feed.xml",
-          },
-        ]
-      `);
-    } finally {
-      vi.mocked(getPodscanClientSafe).mockReturnValue(null);
-    }
+    delete process.env.PODSCAN_LIVE;
+    const result = await discoverShows({
+      target_interests: ["Health & Wellness"],
+      keywords: ["protein"],
+      platforms: ["podcast"],
+      ring_terms: ["protein gummies"],
+    });
+    expect(result.sources).toEqual({ podscan: 0, youtube: 0, open_catalog: 0 });
+    expect(result.discovered).toEqual([]);
   });
 
-  it("keeps the open catalog show when the name matches a Podscan show", async () => {
+  it("keeps the open catalog show", async () => {
     vi.stubEnv("PODSCAN_API_KEY", "test-key");
     const catalogShow = openCatalogRowToShow({
       podcast_index_id: 7,
@@ -1659,18 +1556,12 @@ describe("podcast discovery regression", () => {
       apple_id: "7",
     });
     discoverFromOpenCatalog.mockResolvedValue([catalogShow]);
-    vi.mocked(getPodscanClientSafe).mockReturnValue({
-      searchEpisodes: async () => ({
-        data: [episode],
-        pagination: { total: 1, per_page: 25, current_page: 1, last_page: 1 },
-      }),
-    } as never);
     const result = await discoverShows({
       target_interests: ["Health & Wellness"],
       keywords: ["protein"],
       platforms: ["podcast"],
     });
-    expect(result.sources).toEqual({ podscan: 1, youtube: 0, open_catalog: 1 });
+    expect(result.sources).toEqual({ podscan: 0, youtube: 0, open_catalog: 1 });
     expect(result.discovered).toHaveLength(1);
     expect(result.discovered[0]?.data_sources).toEqual(["open_catalog"]);
     expect(result.discovered[0]?.audience_size).toBe(0);

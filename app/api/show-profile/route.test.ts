@@ -23,13 +23,6 @@ vi.mock("@/lib/shows/apply-geography", () => ({
   applyAudienceGeographyToShow: (...args: unknown[]) => applyAudienceGeographyToShow(...args),
 }));
 
-vi.mock("@/lib/podscan", () => ({
-  getPodscanClientSafe: (...args: unknown[]) => getPodscanClientSafe(...args),
-}));
-vi.mock("@/lib/podscan/lookup", () => ({
-  lookupShowByUrl: (...args: unknown[]) => lookupShowByUrl(...args),
-}));
-
 import { GET, PUT, sanitizeShowProfilePatch } from "./route";
 import { SHOW_PROFILE_PODSCAN_ID_LABEL } from "@/lib/shows/profile-podscan";
 import { POST as LOOKUP_POST } from "./lookup/route";
@@ -376,17 +369,8 @@ describe("POST /api/show-profile/lookup", () => {
     });
     const res = await LOOKUP_POST(lookupReq({ url: "feeds.example.com/rss" }) as never);
     const body = await res.json();
-    expect(body.found).toBe(true);
-    expect(body.podcast).toEqual({
-      podscan_id: "p1",
-      podscan_id_label: SHOW_PROFILE_PODSCAN_ID_LABEL,
-      show_name: null,
-      show_description: null,
-      show_image_url: null,
-      show_categories: [],
-      episode_count: null,
-      audience_size: null,
-    });
+    expect(body.found).toBe(false);
+    expect(body.podcast).toBeUndefined();
     expect(JSON.stringify(body)).not.toContain("12500");
     expect(JSON.stringify(body)).not.toContain("My Show");
   });
@@ -406,7 +390,7 @@ describe("POST /api/show-profile/lookup", () => {
     });
     const res = await LOOKUP_POST(lookupReq({ url: "https://feeds.example.com/rss" }) as never);
     const body = await res.json();
-    expect(body.podcast.show_description).toBeNull();
+    expect(body.podcast).toBeUndefined();
     expect(JSON.stringify(body)).not.toContain("builders");
   });
 });

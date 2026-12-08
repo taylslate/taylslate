@@ -114,13 +114,13 @@ describe("DirectShowSearch", () => {
               inPlan: true,
             },
             {
-              key: "podscan:pd_Other999",
+              key: "catalog:77",
               name: "Other Show",
               platform: "podcast",
               audienceSize: 100000,
               categories: ["Comedy"],
               imageUrl: null,
-              origin: "podscan",
+              origin: "taylslate",
               inPlan: false,
             },
           ],
@@ -136,7 +136,8 @@ describe("DirectShowSearch", () => {
       vi.advanceTimersByTime(300);
     });
     expect(screen.getByText("More results are unavailable right now.")).toBeInTheDocument();
-    expect(screen.getByText("From Podscan")).toBeInTheDocument();
+    expect(container.textContent).not.toContain("Podscan");
+    expect(container.textContent).not.toContain(" est.");
     expect(container.textContent).toContain("Audience not yet known");
     expect(container.textContent).not.toContain("100,000");
     expect(container.textContent).not.toContain("200,000");

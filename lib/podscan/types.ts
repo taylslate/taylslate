@@ -1,11 +1,7 @@
 // ============================================================
 // PODSCAN API TYPES
-// TypeScript interfaces for all Podscan REST API responses
-// used by the Taylslate scoring engine (Wave 5).
-//
-// Base URL: https://podscan.fm/api/v1
-// Auth: Bearer token via PODSCAN_API_KEY
-// Plan: Professional (5K/day, 120/min, 15 concurrent)
+// TypeScript interfaces for podcast payload shapes still read by
+// scoring helpers. These types do not call the network.
 // ============================================================
 
 // ---- Pagination ----

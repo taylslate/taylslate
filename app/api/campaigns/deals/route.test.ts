@@ -24,15 +24,6 @@ vi.mock("@/lib/supabase/admin", () => ({
 import { POST } from "./route";
 import { clearLivePodscanCache } from "@/lib/podscan/live";
 
-const { podscanGet, podscanOn } = vi.hoisted(() => ({
-  podscanGet: vi.fn(),
-  podscanOn: { on: false },
-}));
-
-vi.mock("@/lib/podscan/client", () => ({
-  getPodscanClientSafe: () => (podscanOn.on ? { get: podscanGet } : null),
-}));
-
 const HIDDEN = "33333333-3333-4333-8333-333333333333";
 
 function chain(data: unknown) {
@@ -85,7 +76,6 @@ beforeEach(() => {
   createCampaign.mockResolvedValue({ id: "camp-1" });
   addDeals.mockImplementation(async (rows: unknown[]) => rows);
   createShow.mockResolvedValue({ id: "made-1", name: "Discovered" });
-  podscanOn.on = false;
   clearLivePodscanCache();
   from.mockImplementation((table: string) => {
     if (table === "shows") return chain({ id: HIDDEN, is_discoverable: false });
@@ -157,12 +147,7 @@ describe("POST /api/campaigns/deals flight dates", () => {
     expect(row.status).toBe("planning");
   });
 
-  it("prices a Podscan show from the live audience when the recommendation stores 0", async () => {
-    podscanOn.on = true;
-    podscanGet.mockImplementation(async (path: string) => {
-      if (String(path).includes("/demographics") || String(path).includes("/analysis")) return null;
-      return { podcast_id: "pd_night", reach: { audience_size: 40000 } };
-    });
+  it("does not invent downloads for an unclaimed Podscan id when the recommendation stores 0", async () => {
     from.mockImplementation((table: string) => {
       if (table === "shows") {
         return chain({
@@ -188,9 +173,9 @@ describe("POST /api/campaigns/deals flight dates", () => {
     );
     expect(res.status).toBe(200);
     const row = addDeals.mock.calls[0][0][0];
-    expect(row.guaranteed_downloads).toBe(40000);
-    expect(row.net_per_episode).toBe(1000);
-    expect(row.total_net).toBe(3000);
+    expect(row.guaranteed_downloads).toBe(0);
+    expect(row.net_per_episode).toBe(0);
+    expect(row.total_net).toBe(0);
   });
 
   it("does not plant a contact or a discoverable show, and skips a hidden uuid", async () => {

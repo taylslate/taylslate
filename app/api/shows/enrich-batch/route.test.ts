@@ -36,15 +36,6 @@ vi.mock("@/lib/shows/can-edit-show", () => ({
   canEditShow,
 }));
 
-vi.mock("@/lib/enrichment/podscan", () => ({
-  getPodscanClientSafe: () => getPodscanClientSafe(),
-  getPodcastDetails: (...args: unknown[]) => getPodcastDetails(...args),
-}));
-
-vi.mock("@/lib/enrichment/podscan-match", () => ({
-  isVerifiedPodcastMatch: (...args: unknown[]) => isVerifiedPodcastMatch(...args),
-}));
-
 vi.mock("@/lib/enrichment/youtube", () => ({
   getYouTubeClientSafe: () => null,
 }));
@@ -123,43 +114,34 @@ describe("POST /api/shows/enrich-batch", () => {
     expect(updateShowEnrichment).not.toHaveBeenCalled();
   });
 
-  it("does not write Podscan audience, sponsors, or description", async () => {
-    getPodscanClientSafe.mockReturnValue({});
-    isVerifiedPodcastMatch.mockReturnValue(true);
-    getPodcastDetails.mockResolvedValue({
-      podcast: {
-        podcast_id: "pd_night",
-        podcast_name: "Night Desk",
-        podcast_description: "A Podscan blurb",
-        podcast_categories: ["Society"],
-        rss_url: "https://feeds.example/night.xml",
-        reach: { audience_size: 44000 },
-      },
-      sponsors: [{ name: "LMNT" }],
-      hosts: [],
+  it("does not write audience, sponsors, or description, and does not request podscan.fm", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      throw new Error(`unexpected ${String(input)}`);
     });
+    vi.stubGlobal("fetch", fetchMock);
+    vi.stubEnv("PODSCAN_API_KEY", "test-key");
+    delete process.env.PODSCAN_LIVE;
     getShowsNeedingEnrichment.mockResolvedValue([
       { id: "show-1", name: "Night Desk", platform: "podcast", rss_url: null, podscan_id: null },
     ]);
 
     const res = await POST();
     expect(res.status).toBe(200);
-    expect(updateShowEnrichment).toHaveBeenCalledTimes(1);
-    expect(updateShowEnrichment.mock.calls[0]?.[1]).toEqual({
-      rss_url: "https://feeds.example/night.xml",
-    });
-    expect(backfillShowPodscanData).toHaveBeenCalledWith("show-1", { podscan_id: "pd_night" });
+    expect(updateShowEnrichment).not.toHaveBeenCalled();
+    expect(backfillShowPodscanData).not.toHaveBeenCalled();
     const body = await res.json();
-    expect(body.enriched).toBe(1);
+    expect(body.skipped).toBe(1);
+    expect(body.details[0].source).toBe("no_podscan_key");
     expect(JSON.stringify(body)).not.toContain("LMNT");
     expect(JSON.stringify(body)).not.toContain("44000");
-  }, 15000);
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
 
   it("records a generic status when enrichment throws", async () => {
     const leak = 'duplicate key value violates unique constraint "shows_podscan_id_key"';
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    getPodscanClientSafe.mockReturnValue({});
-    getPodcastDetails.mockRejectedValue(new Error(leak));
+    matchOpenCatalogShow.mockRejectedValue(new Error(leak));
 
     try {
       const res = await POST();

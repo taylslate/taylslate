@@ -11,16 +11,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import {
-  updateShowEnrichment,
-  backfillShowPodscanData,
-} from "@/lib/data/queries";
-import {
-  getPodscanClientSafe,
-  getPodcastDetails,
-  PodscanError,
-} from "@/lib/enrichment/podscan";
-import { isVerifiedPodcastMatch } from "@/lib/enrichment/podscan-match";
+import { updateShowEnrichment } from "@/lib/data/queries";
 import { matchOpenCatalogShow } from "@/lib/catalog/read";
 import { getYouTubeClientSafe } from "@/lib/enrichment/youtube";
 import { getRephonicClientSafe } from "@/lib/enrichment/rephonic";
@@ -71,13 +62,6 @@ export async function POST(request: NextRequest, context: RouteContext) {
     }
   } catch (err) {
     console.error("[enrich] Unexpected error:", err);
-    if (err instanceof PodscanError) {
-      const status = err.status ?? 502;
-      return NextResponse.json(
-        { error: "Could not enrich this show from Podscan." },
-        { status: status >= 500 ? 502 : status }
-      );
-    }
     return NextResponse.json(
       { error: "Internal server error" },
       { status: 500 }
@@ -85,66 +69,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
   }
 }
 
-// ---- Podcast Enrichment (Podscan → Rephonic fallback) ----
+// ---- Podcast Enrichment (open catalog, then the Rephonic stub) ----
 
 async function enrichPodcast(
   show: Record<string, unknown>,
   showId: string
 ) {
-  // Try Podscan first
-  const podscan = getPodscanClientSafe();
-  if (podscan) {
-    const { podcast, sponsors } = await getPodcastDetails(
-      podscan,
-      show.name as string
-    );
-
-    if (podcast) {
-      // RSS URL is the show's feed, not a Podscan metric. Nothing else from
-      // this payload is stored. Audience, demographics, sponsors, art, and
-      // description stay on the live lookup.
-      const enrichmentData: Record<string, unknown> = {};
-      if (podcast.rss_url && !show.rss_url) {
-        enrichmentData.rss_url = podcast.rss_url;
-      }
-
-      const enrichedShow =
-        Object.keys(enrichmentData).length > 0
-          ? await updateShowEnrichment(showId, enrichmentData)
-          : null;
-
-      // Persist podscan_id only on a VERIFIED match (rss/name equality) —
-      // getPodcastDetails matches by name search with a first-result
-      // fallback, which is fine for display enrichment but not for a durable
-      // id write (a wrong podscan_id silently poisons demographics).
-      // Fill-empty-only: an existing podscan_id is never overwritten.
-      const verifiedMatch = isVerifiedPodcastMatch(
-        {
-          name: show.name as string,
-          rss_url: show.rss_url as string | null,
-        },
-        podcast
-      );
-      let podscanIdPersisted = false;
-      if (verifiedMatch && !show.podscan_id) {
-        podscanIdPersisted = await backfillShowPodscanData(showId, {
-          podscan_id: podcast.podcast_id,
-        });
-      }
-
-      return NextResponse.json({
-        message: "Show enriched successfully via Podscan",
-        show_id: showId,
-        source: "podscan",
-        podscan_id: podcast.podcast_id,
-        podscan_id_verified: verifiedMatch,
-        podscan_id_persisted: podscanIdPersisted,
-        sponsors_found: sponsors.length,
-        show: enrichedShow,
-      });
-    }
-  }
-
   const fromCatalog = await enrichFromOpenCatalog(show, showId);
   if (fromCatalog) return fromCatalog;
 
@@ -166,10 +96,7 @@ async function enrichPodcast(
     {
       error: "Could not enrich podcast — no API returned results",
       show_name: show.name,
-      apis_tried: [
-        podscan ? "podscan" : null,
-        rephonic ? "rephonic" : null,
-      ].filter(Boolean),
+      apis_tried: [rephonic ? "rephonic" : null].filter(Boolean),
     },
     { status: 404 }
   );

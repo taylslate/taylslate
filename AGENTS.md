@@ -293,7 +293,7 @@ A product that asks the user to type what it can derive is badly designed. Forms
 - **Payments:** Stripe Connect (Express accounts, SetupIntent for card-on-file, pay-as-delivers per episode)
 - **E-signature:** DocuSign (sandbox configured, production gated on Starter plan purchase)
 - **Email:** Resend (taylslate.com verified, send-domain cutover applied)
-- **Show data enrichment:** Podscan (Professional plan) — Category Leaders, Podcast Search, Discover endpoints
+- **Show data enrichment:** open_catalog (Podcast Index). The live Podscan code is archived.
 - **YouTube enrichment:** YouTube Data API v3 — channel + video stats
 - **Verification (future):** Podscribe API integration preferred, RSS/transcript scanning fallback
 
@@ -561,7 +561,7 @@ Dashboard uses light theme. Landing and public pitch pages use dark/brand-forwar
 - **LiveRead.io** — IO/invoice management, real integrations. No AI, no discovery, no campaign planning. Operations only.
 - **Gumball.fm (Headgum)** — Host-read ad marketplace. Limited to own network inventory. 10K download minimum.
 - **Podscribe** — Verification + attribution (IAB-certified). Industry standard. Integrate, don't compete.
-- **Podscan** — Primary data provider. 4.4M podcasts, real-time API, MCP server. Current enrichment source.
+- **Open catalog (Podcast Index)** — the show catalog. The live Podscan code is archived.
 - **Rephonic** — Alternative data provider. Backup option.
 - **Traditional agencies (VeritoneOne, Ad Results Media)** — 15-20% markup, manual processes, ignore small shows. Their planners' 20+ years of pattern recognition is what Wave 14 substitutes via pattern library + LLM reasoning.
 
