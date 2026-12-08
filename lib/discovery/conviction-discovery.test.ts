@@ -196,7 +196,7 @@ function makeDeps(opts: {
       opts.discover ??
       (async (): Promise<DiscoveryResult> => ({
         discovered: opts.discovered ?? [],
-        sources: { podscan: 0, youtube: 0 },
+        sources: { podscan: 0, youtube: 0, open_catalog: 0 },
         errors: [],
       })),
     loadCampaign: async () => ({ platforms: opts.platforms ?? ["podcast"] }),
@@ -606,7 +606,7 @@ describe("runConvictionDiscovery", () => {
       platforms: ["podcast", "youtube"],
       discover: async (brief) => {
         briefs.push(brief);
-        return { discovered: [], sources: { podscan: 0, youtube: 0 }, errors: [] };
+        return { discovered: [], sources: { podscan: 0, youtube: 0, open_catalog: 0 }, errors: [] };
       },
     });
 
@@ -622,7 +622,7 @@ describe("runConvictionDiscovery", () => {
       platforms: [],
       discover: async (brief) => {
         briefs.push(brief);
-        return { discovered: [], sources: { podscan: 0, youtube: 0 }, errors: [] };
+        return { discovered: [], sources: { podscan: 0, youtube: 0, open_catalog: 0 }, errors: [] };
       },
     });
 
@@ -638,7 +638,7 @@ describe("runConvictionDiscovery", () => {
       platforms: ["podcast"],
       discover: async (brief) => {
         briefs.push(brief);
-        return { discovered: [], sources: { podscan: 0, youtube: 0 }, errors: [] };
+        return { discovered: [], sources: { podscan: 0, youtube: 0, open_catalog: 0 }, errors: [] };
       },
     });
 
@@ -1006,7 +1006,7 @@ describe("runConvictionDiscovery", () => {
     const result = await runConvictionDiscovery("camp-1", h.deps);
     expect(result.scoredCount).toBeGreaterThan(0);
     // No demographics → neutral-degraded, exactly the pre-hydration behavior.
-    expect(h.recordCalls[0].audienceFitScore).toBe(50);
+    expect(h.recordCalls[0].audienceFitScore).toBeNull();
   });
 
   it("surfaces hydration soft errors and counts on the result/event", async () => {
@@ -1042,7 +1042,7 @@ describe("runConvictionDiscovery", () => {
       platforms: ["podcast", "youtube"],
       discover: async () => ({
         discovered: [youtube],
-        sources: { podscan: 0, youtube: 1 },
+        sources: { podscan: 0, youtube: 1, open_catalog: 0 },
         errors: [
           'Podscan query "recovery hardware": Podscan API error: 429 Too Many Requests',
         ],
@@ -1170,7 +1170,7 @@ describe("runConvictionDiscovery", () => {
         platforms: ["podcast", "youtube"],
         discover: async () => ({
           discovered,
-          sources: { podscan: 1, youtube: 4 },
+          sources: { podscan: 1, youtube: 4, open_catalog: 0 },
           errors: discoveryErrors,
         }),
       });
@@ -1210,7 +1210,7 @@ describe("runConvictionDiscovery", () => {
         discovered: [recoveryShow()],
         discover: async () => ({
           discovered: [recoveryShow()],
-          sources: { podscan: 0, youtube: 0 },
+          sources: { podscan: 0, youtube: 0, open_catalog: 0 },
           errors: [raw],
         }),
       });

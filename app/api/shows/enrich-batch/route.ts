@@ -20,11 +20,35 @@ import {
   getPodcastDetails,
 } from "@/lib/enrichment/podscan";
 import { isVerifiedPodcastMatch } from "@/lib/enrichment/podscan-match";
+import { matchOpenCatalogShow } from "@/lib/catalog/read";
 import { getYouTubeClientSafe } from "@/lib/enrichment/youtube";
 import { canEditShow } from "@/lib/shows/can-edit-show";
 
 const PODSCAN_DELAY_MS = 6000;
 const YOUTUBE_DELAY_MS = 1000;
+
+async function fillFromOpenCatalog(show: {
+  id: string;
+  name: string;
+  rss_url?: string | null;
+  apple_id?: string | null;
+}): Promise<boolean> {
+  const row = await matchOpenCatalogShow({
+    appleId: show.apple_id,
+    title: show.name,
+  });
+  if (!row) return false;
+  const enrichmentData: Record<string, unknown> = {};
+  if (row.feed_url && !show.rss_url) enrichmentData.rss_url = row.feed_url;
+  if (row.apple_id && !show.apple_id) enrichmentData.apple_id = row.apple_id;
+  if (Object.keys(enrichmentData).length > 0) {
+    await updateShowEnrichment(show.id, {
+      ...enrichmentData,
+      data_sources: ["open_catalog"],
+    });
+  }
+  return true;
+}
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -75,6 +99,12 @@ export async function POST() {
       try {
         if (show.platform === "podcast") {
           if (!podscan) {
+            const filled = await fillFromOpenCatalog(show);
+            if (filled) {
+              enriched++;
+              details.push({ show_id: show.id, name: show.name, status: "enriched", source: "open_catalog" });
+              continue;
+            }
             skipped++;
             details.push({ show_id: show.id, name: show.name, status: "skipped", source: "no_podscan_key" });
             continue;
@@ -83,6 +113,13 @@ export async function POST() {
           const { podcast } = await getPodcastDetails(podscan, show.name);
 
           if (!podcast) {
+            const filled = await fillFromOpenCatalog(show);
+            if (filled) {
+              enriched++;
+              details.push({ show_id: show.id, name: show.name, status: "enriched", source: "open_catalog" });
+              await delay(PODSCAN_DELAY_MS);
+              continue;
+            }
             skipped++;
             details.push({ show_id: show.id, name: show.name, status: "not_found" });
             // Still update last_api_refresh so we don't retry immediately

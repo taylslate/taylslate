@@ -16,9 +16,10 @@
 // Repair: an existing IO with a wrong line-item count (partial past insert)
 // is healed by delete+reinsert ONLY when nothing references the items —
 // payments.io_line_item_id and invoice_line_items.io_line_item_id are both
-// NO ACTION FKs, and chargeForEpisode never checks `verified`, so an
-// unverified item can still carry a payment. Blocked repairs fire the
-// io.repair_skipped tripwire and keep the existing rows.
+// NO ACTION FKs. chargeForEpisode refuses an unverified line, but a
+// payment row can still reference one (a charge from before that guard,
+// or a write outside it). Blocked repairs fire the io.repair_skipped
+// tripwire and keep the existing rows.
 
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { logEvent } from "@/lib/data/events";

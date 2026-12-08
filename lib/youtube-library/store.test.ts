@@ -102,6 +102,27 @@ describe("unique show linking", () => {
     expect(store.channels.get(CHANNEL)?.subscriber_count).toBeNull();
     expect(store.channels.get(CHANNEL)?.passed_market_filter).toBe(true);
   });
+
+  it("clears niche tags and made_for_kids when nulling a stale show-linked row", async () => {
+    const store = createMemoryYoutubeStore();
+    const saved = draftToRecord(null, draft({ authorized: true }), "show-1");
+    saved.niche_tags = ["Health & Wellness"];
+    saved.niche_tags_version = 1;
+    saved.tagged_at = "2026-10-01T00:00:00.000Z";
+    saved.made_for_kids = true;
+    saved.show_id = "show-1";
+    await store.saveChannel(saved);
+    await store.nullStaleYoutubeFields(CHANNEL);
+    const row = store.channels.get(CHANNEL);
+    expect(row?.show_id).toBe("show-1");
+    expect(row?.title).toBeNull();
+    expect(row?.topic_categories).toEqual([]);
+    expect(row?.keywords).toEqual([]);
+    expect(row?.niche_tags).toEqual([]);
+    expect(row?.niche_tags_version).toBe(0);
+    expect(row?.tagged_at).toBeNull();
+    expect(row?.made_for_kids).toBeNull();
+  });
 });
 
 describe("avg views method", () => {

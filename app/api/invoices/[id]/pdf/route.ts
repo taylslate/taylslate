@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser, getInvoiceById } from "@/lib/data/queries";
+import { maskInvoicesForViewer } from "@/lib/invoices/contact-mask";
 import { generateInvoicePdf } from "@/lib/pdf/invoice-pdf";
 
 export async function GET(
@@ -19,7 +20,8 @@ export async function GET(
       return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
     }
 
-    const pdfBuffer = generateInvoicePdf(invoice);
+    const [masked] = await maskInvoicesForViewer([invoice], user.id);
+    const pdfBuffer = generateInvoicePdf(masked);
     const filename = `${invoice.invoice_number.replace(/\s+/g, "_")}.pdf`;
 
     return new NextResponse(new Uint8Array(pdfBuffer), {
@@ -29,7 +31,7 @@ export async function GET(
       },
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json({ error: `Failed to generate PDF: ${message}` }, { status: 500 });
+    console.error("[invoices/pdf]", err instanceof Error ? err.message : "Unknown error");
+    return NextResponse.json({ error: "Failed to generate PDF." }, { status: 500 });
   }
 }

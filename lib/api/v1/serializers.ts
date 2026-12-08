@@ -32,6 +32,9 @@ export const SHOW_FIELDS = [
   "platform",
   "categories",
   "audience_size",
+  "audience_low",
+  "audience_high",
+  "audience_unmeasured",
   "description",
   "image_url",
   "network",
@@ -110,6 +113,7 @@ export const SCORE_FIELDS = [
   "show_id",
   "ring_hypothesis_id",
   "audience_fit_score",
+  "audience_fit_unmeasured",
   "topical_relevance_score",
   "purchase_power_score",
   "composite_score",
@@ -188,7 +192,11 @@ export interface SerializedShow {
   slug: string | null;
   platform: string | null;
   categories: string[];
-  audience_size: number | null;
+  /** Always null. Taylslate does not ship audience numbers. */
+  audience_size: null;
+  audience_low: null;
+  audience_high: null;
+  audience_unmeasured: true;
   description: string | null;
   image_url: string | null;
   network: string | null;
@@ -270,6 +278,8 @@ export interface SerializedScore {
   show_id: string | null;
   ring_hypothesis_id: string | null;
   audience_fit_score: number | null;
+  /** True when the stored fit is missing or the neutral placeholder. */
+  audience_fit_unmeasured: boolean;
   topical_relevance_score: number | null;
   purchase_power_score: number | null;
   composite_score: number | null;
@@ -328,7 +338,10 @@ export function serializeShow(
     slug: textOrNull(row.slug),
     platform: textOrNull(row.platform),
     categories: stringList(row.categories),
-    audience_size: numberOrNull(row.audience_size),
+    audience_size: null,
+    audience_low: null,
+    audience_high: null,
+    audience_unmeasured: true,
     description: textOrNull(row.description),
     image_url: textOrNull(row.image_url),
     network: textOrNull(row.network),
@@ -381,7 +394,7 @@ export function serializeScore(row: Record<string, unknown>): SerializedScore {
     id: requiredText(row.id),
     show_id: textOrNull(row.show_id),
     ring_hypothesis_id: textOrNull(row.ring_hypothesis_id),
-    audience_fit_score: numberOrNull(row.audience_fit_score),
+    ...audienceFitForApi(row.audience_fit_score),
     topical_relevance_score: numberOrNull(row.topical_relevance_score),
     purchase_power_score: numberOrNull(row.purchase_power_score),
     composite_score: numberOrNull(row.composite_score),
@@ -547,6 +560,24 @@ function requiredText(value: unknown): string {
 
 function firstText(primary: unknown, fallback: unknown): string | null {
   return textOrNull(primary) ?? textOrNull(fallback);
+}
+
+/** Neutral score written when audience fit had no demographic signal.
+ *  The conviction row does not store the degraded flag, so this sentinel
+ *  is the only way the score tool can avoid presenting that placeholder
+ *  as a measurement. A later measured score that lands on exactly 50 is
+ *  reported unmeasured until a flag column exists. */
+const UNMEASURED_AUDIENCE_FIT = 50;
+
+export function audienceFitForApi(value: unknown): {
+  audience_fit_score: number | null;
+  audience_fit_unmeasured: boolean;
+} {
+  const score = numberOrNull(value);
+  if (score == null || score === UNMEASURED_AUDIENCE_FIT) {
+    return { audience_fit_score: null, audience_fit_unmeasured: true };
+  }
+  return { audience_fit_score: score, audience_fit_unmeasured: false };
 }
 
 function numberOrNull(value: unknown): number | null {

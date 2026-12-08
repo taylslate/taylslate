@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser, getInvoiceById, updateInvoiceStatus } from "@/lib/data/queries";
+import { maskInvoicesForViewer } from "@/lib/invoices/contact-mask";
 import type { InvoiceStatus } from "@/lib/data/types";
 
 // GET: Fetch a single invoice with line items
@@ -20,10 +21,11 @@ export async function GET(
       return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
     }
 
-    return NextResponse.json({ invoice });
+    const [masked] = await maskInvoicesForViewer([invoice], user.id);
+    return NextResponse.json({ invoice: masked });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json({ error: `Failed to fetch invoice: ${message}` }, { status: 500 });
+    console.error("[invoices/id]", err instanceof Error ? err.message : "Unknown error");
+    return NextResponse.json({ error: "Failed to fetch invoice." }, { status: 500 });
   }
 }
 
@@ -55,12 +57,13 @@ export async function PATCH(
       return NextResponse.json({ error: "Invoice not found" }, { status: 404 });
     }
 
-    return NextResponse.json({ invoice });
+    const [masked] = await maskInvoicesForViewer([invoice], user.id);
+    return NextResponse.json({ invoice: masked });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    if (message.includes("Cannot transition")) {
-      return NextResponse.json({ error: message }, { status: 400 });
+    console.error("[invoices/id]", err instanceof Error ? err.message : "Unknown error");
+    if (err instanceof Error && /Cannot transition/.test(String(err))) {
+      return NextResponse.json({ error: "This status change is not allowed." }, { status: 400 });
     }
-    return NextResponse.json({ error: `Failed to update invoice: ${message}` }, { status: 500 });
+    return NextResponse.json({ error: "Failed to update invoice." }, { status: 500 });
   }
 }

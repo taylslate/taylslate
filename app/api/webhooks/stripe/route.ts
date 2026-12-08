@@ -33,12 +33,11 @@ export async function POST(request: NextRequest) {
       handled: result.handled,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "unknown";
     // verifyAndHandleStripeEvent throws on bad signature or missing
-    // header/secret — that's the 400 path. Handler-level errors are
+    // header/secret. That is the 400 path. Handler-level errors are
     // caught inside the verifier itself and never bubble up here, so
     // anything we catch here is a setup or signature failure.
-    console.error("[stripe webhook] rejecting:", message);
-    return NextResponse.json({ error: message }, { status: 400 });
+    console.error("[stripe webhook]", err instanceof Error ? err.message : "Unknown error");
+    return NextResponse.json({ error: "Webhook rejected" }, { status: 400 });
   }
 }

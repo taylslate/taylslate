@@ -4,6 +4,7 @@
 // Handles auth, rate limiting, retries, and GET/POST requests.
 // ============================================================
 
+import { podscanLiveEnabled } from "./enabled";
 import type { PodscanErrorDetail } from "./types";
 
 const PODSCAN_BASE_URL = "https://podscan.fm/api/v1";
@@ -280,8 +281,12 @@ export class PodscanClient {
 // ---- Singleton ----
 
 let _client: PodscanClient | null = null;
+let loggedPodscanUnavailable = false;
 
 export function getPodscanClient(): PodscanClient {
+  if (!podscanLiveEnabled()) {
+    throw new Error("PODSCAN_API_KEY is not set");
+  }
   if (!_client) {
     _client = new PodscanClient();
   }
@@ -289,8 +294,11 @@ export function getPodscanClient(): PodscanClient {
 }
 
 export function getPodscanClientSafe(): PodscanClient | null {
-  if (!process.env.PODSCAN_API_KEY) {
-    console.info("[podscan] PODSCAN_API_KEY not configured — client unavailable");
+  if (!podscanLiveEnabled()) {
+    if (!loggedPodscanUnavailable) {
+      loggedPodscanUnavailable = true;
+      console.info("[podscan] PODSCAN_API_KEY not configured, client unavailable");
+    }
     return null;
   }
   return getPodscanClient();

@@ -1,9 +1,9 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { getAuthenticatedUser } from "@/lib/data/queries";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { stripe } from "@/lib/stripe/server";
 
-export async function POST(request: NextRequest) {
+export async function POST() {
   try {
     const user = await getAuthenticatedUser();
     if (!user) {
@@ -49,10 +49,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ accountId: account.id });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return NextResponse.json(
-      { error: `Failed to create Connect account: ${message}` },
-      { status: 500 }
-    );
+    console.error("[stripe/connect/create-account]", err instanceof Error ? err.message : "Unknown error");
+    return NextResponse.json({ error: "Could not create the payout account." }, { status: 500 });
   }
 }

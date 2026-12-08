@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import IOPreview from "./IOPreview";
 
@@ -56,5 +56,38 @@ describe("IOPreview contact flags", () => {
     expect(screen.queryByText("invoices@example.test")).toBeNull();
     expect(screen.getByText("host@example.test")).toBeTruthy();
     expect(screen.getAllByText("Sent through Taylslate").length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("requires a confirmation before import when fields were defaulted", () => {
+    const onConfirm = vi.fn();
+    render(
+      <IOPreview
+        io={io}
+        onEdit={vi.fn()}
+        onConfirm={onConfirm}
+        defaultedFields={["payment_terms", "line_items[0].placement"]}
+      />
+    );
+    expect(screen.getByText("Line 1 placement")).toBeTruthy();
+    const button = screen.getByRole("button", { name: "Confirm Import" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    fireEvent.click(screen.getByLabelText("I confirm these defaults."));
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not call a manual entry a PDF", () => {
+    render(
+      <IOPreview
+        io={io}
+        onEdit={vi.fn()}
+        onConfirm={vi.fn()}
+        source="manual"
+        defaultedFields={["payment_terms"]}
+      />
+    );
+    expect(screen.getByText(/not in what you entered/)).toBeTruthy();
+    expect(screen.queryByText(/not in the PDF/)).toBeNull();
   });
 });

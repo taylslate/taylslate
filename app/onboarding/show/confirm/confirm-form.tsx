@@ -62,7 +62,7 @@ export default function ConfirmForm({ profile }: { profile: ShowProfile | null }
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Your show name"
-          className="w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2.5 text-sm text-[var(--ts-ink-on-paper)] focus:outline-none"
+          className="w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2.5 text-sm text-[var(--ts-ink-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none"
         />
       </Field>
 
@@ -72,7 +72,7 @@ export default function ConfirmForm({ profile }: { profile: ShowProfile | null }
           onChange={(e) => setDescription(e.target.value)}
           rows={3}
           placeholder="What's your show about?"
-          className="w-full resize-none rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2.5 text-sm text-[var(--ts-ink-on-paper)] focus:outline-none"
+          className="w-full resize-none rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2.5 text-sm text-[var(--ts-ink-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none"
         />
       </Field>
 
@@ -85,7 +85,7 @@ export default function ConfirmForm({ profile }: { profile: ShowProfile | null }
           value={categories}
           onChange={(e) => setCategories(e.target.value)}
           placeholder="Business, Technology"
-          className="w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2.5 text-sm text-[var(--ts-ink-on-paper)] focus:outline-none"
+          className="w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2.5 text-sm text-[var(--ts-ink-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none"
         />
       </Field>
 
@@ -97,7 +97,7 @@ export default function ConfirmForm({ profile }: { profile: ShowProfile | null }
           min={0}
           step={1}
           placeholder="0"
-          className="w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2.5 text-sm text-[var(--ts-ink-on-paper)] focus:outline-none"
+          className="w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2.5 text-sm text-[var(--ts-ink-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none"
         />
       </Field>
 

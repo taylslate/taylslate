@@ -95,13 +95,12 @@ function formatImpressions(n: number): string {
   return n.toLocaleString();
 }
 
-/** Compact "est." marker for a Podscan-derived number (audience or CPM) — mirrors
- *  the discovery EstimateTag so provenance reads the same on the plan. */
+/** Compact est. marker for an estimated audience or CPM. */
 function EstTag() {
   return (
     <span
       data-testid="plan-estimate"
-      title="Estimated from Podscan data — confirmed at outreach"
+      title="Estimated, confirmed at outreach"
       className={`border px-1 py-0.5 text-[10px] font-medium ${hairlineRule} bg-[var(--ts-paper)] ${mutedText}`}
       style={radiusStyle}
     >
@@ -681,8 +680,7 @@ export default function MediaPlanBuilder({
               return Boolean(s?.costIsEstimate || s?.audienceIsEstimate);
             }) && (
               <p className={`flex items-center gap-1.5 border-t px-4 py-3 text-xs ${hairlineRule} ${mutedText}`}>
-                <EstTag /> Audience &amp; CPM are Podscan estimates; spot prices and
-                line totals are derived from them and confirmed at outreach.
+                <EstTag /> Audience and CPM are estimates; spot prices and line totals are derived from them and confirmed at outreach.
               </p>
             )}
           </div>

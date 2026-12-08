@@ -55,10 +55,22 @@ describe("command agent tools", () => {
 
   it("wraps tool text as data and marks truncation at 16000 characters", () => {
     const short = wrapToolResultText(JSON.stringify({ name: "Visible Show" }));
-    expect(JSON.parse(short)).toEqual({ data: { name: "Visible Show" } });
-    const long = wrapToolResultText("x".repeat(RESULT_TEXT_LIMIT + 50));
+    const parsed = JSON.parse(short) as { note: string; data: { name: string } };
+    expect(parsed.data).toEqual({ name: "Visible Show" });
+    expect(parsed.note).toMatch(/untrusted data/i);
+    const items = Array.from({ length: 40 }, (_, index) => ({
+      id: `show-${index}`,
+      name: "N".repeat(400),
+    }));
+    const long = wrapToolResultText(JSON.stringify({ data: items }));
     expect(long.length).toBeLessThanOrEqual(RESULT_TEXT_LIMIT);
-    expect(long.endsWith("truncated")).toBe(true);
+    const limited = JSON.parse(long) as { data: { data: unknown[] }; truncation?: string };
+    expect(limited.truncation).toMatch(/result truncated, \d+ items omitted/);
+    expect(limited.data.data.length).toBeLessThan(items.length);
+    const prose = wrapToolResultText("word ".repeat(RESULT_TEXT_LIMIT));
+    expect(prose.length).toBeLessThanOrEqual(RESULT_TEXT_LIMIT);
+    expect(prose).toContain("result truncated, text cut short");
+    expect(prose).not.toContain("1 item omitted");
   });
 
   it("drops secret-like argument keys before storage", () => {

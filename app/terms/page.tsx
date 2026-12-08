@@ -16,9 +16,8 @@ export default function TermsPage() {
   return (
     <LegalDocument title="Terms of Service">
       <p>
-        These terms are written for [COMPANY LEGAL NAME], [ENTITY TYPE AND
-        STATE OF FORMATION]. They are not an agreed contract while the line
-        above is on this page. Effective date: [EFFECTIVE DATE].
+        These terms are written for Taylslate LLC, a California limited
+        liability company. Effective date: December 6, 2026.
       </p>
 
       <LegalSection heading="Who may use Taylslate">
@@ -33,9 +32,10 @@ export default function TermsPage() {
 
       <LegalSection heading="Accounts and sign-in">
         <p>
-          You need an account. Sign-in is a 6-digit code sent to your email.
-          [CONFIRM WITH COUNSEL] Who may open an account, including any rule
-          about age or authority to bind a company.
+          You need an account. You sign in with a 6-digit code sent to your
+          email, or with a password.
+          You must be at least 18 to open an account, and you state that you
+          have authority to bind the company you represent.
         </p>
       </LegalSection>
 
@@ -48,6 +48,19 @@ export default function TermsPage() {
         </p>
       </LegalSection>
 
+      <LegalSection heading="YouTube">
+        <p>
+          Taylslate uses YouTube API Services. If you connect a YouTube channel
+          or use a feature that shows YouTube data, you agree to be bound by
+          the YouTube Terms of Service (
+          <LegalBodyLink href="https://www.youtube.com/t/terms">
+            https://www.youtube.com/t/terms
+          </LegalBodyLink>
+          ). How Taylslate handles Google data is in the{" "}
+          <LegalBodyLink href="/privacy">Privacy Policy</LegalBodyLink>.
+        </p>
+      </LegalSection>
+
       <LegalSection heading="How we use data">
         <DataUseCopy consentLine={CONSENT_LINE} />
       </LegalSection>
@@ -55,9 +68,10 @@ export default function TermsPage() {
       <LegalSection heading="User content and uploads">
         <p>
           You may submit a campaign brief, brand or show profile details, and
-          uploaded past-campaign files (CSV, XLSX, or PDF). [CONFIRM WITH
-          COUNSEL] What license you grant Taylslate to host and process that
-          material. An uploaded file stays private to the brand that uploaded
+          uploaded past-campaign files (CSV, XLSX, or PDF). You grant
+          Taylslate a license to host and process that material so we can
+          operate the service for you. An uploaded file
+          stays private to the brand that uploaded
           it unless that brand opts in, as described under How we use data.
         </p>
       </LegalSection>
@@ -69,13 +83,17 @@ export default function TermsPage() {
           does not store the card number. Stripe does.
         </p>
         <p>
-          The brand is charged for an episode when delivery of that episode is
-          verified, not up front. The show is paid out through Stripe Connect
+          The ad deal is a contract between the brand and the show. Taylslate
+          is not a party to that contract. A brand is charged only for a read
+          that has been verified as delivered. If the ad does not run, the
+          brand does not pay. The platform fee applies only to reads that
+          ran. Plan subscriptions are billed monthly as listed on the pricing
+          page. The show is paid out through Stripe Connect
           after that charge succeeds. A show may request an early payout for a
-          fee. Taylslate&apos;s fee sits on the brand side: the brand is charged
+          fee. The platform fee sits on the brand side: the brand is charged
           the rate on the insertion order plus the platform fee, and the show
-          is paid the rate on the order. See the pricing shown in your account
-          [CONFIRM CURRENT PRICING].
+          is paid the rate on the order. See current prices and fees on the{" "}
+          <LegalBodyLink href="/#pricing">pricing page</LegalBodyLink>.
         </p>
         <p>
           If an insertion order is marked to pay outside Taylslate, that order
@@ -83,8 +101,11 @@ export default function TermsPage() {
           does not apply.
         </p>
         <p>
-          [CONFIRM WITH COUNSEL] Refunds, chargebacks, and what happens if a
-          charge fails.
+          Fees are charged as listed on the{" "}
+          <LegalBodyLink href="/#pricing">pricing page</LegalBodyLink> through
+          our payment processor. Fees are non-refundable except where the law
+          requires otherwise. A failed charge may pause paid features. A
+          chargeback may lead to suspension.
         </p>
       </LegalSection>
 
@@ -93,9 +114,8 @@ export default function TermsPage() {
           Do not use Taylslate for unlawful activity, and do not upload
           material you do not have the right to share. The insertion order
           Taylslate generates includes a morality and take-down clause between
-          the advertiser and the publisher. [CONFIRM WITH COUNSEL]
-          Taylslate&apos;s own process for suspending an account or removing
-          material.
+          the advertiser and the publisher. We may suspend an account, or
+          remove material, when these terms are broken.
         </p>
       </LegalSection>
 
@@ -106,57 +126,76 @@ export default function TermsPage() {
           signature lines are Advertiser and Publisher. An on-platform order
           says the brand is charged the rate on the order plus the platform
           fee, and the show is paid the full rate on the order. The order can
-          name an agency of record when one is set. [CONFIRM WITH COUNSEL]
-          Whether Taylslate is a party to that advertising agreement.
+          name an agency of record when one is set. Taylslate provides software
+          and is not a party to advertising agreements between brands and
+          shows, unless a written agreement says otherwise.
         </p>
       </LegalSection>
 
       <LegalSection heading="Disclaimers">
         <p>
-          [CONFIRM WITH COUNSEL] Whether Taylslate disclaims warranties, and
-          whether discovery scores, download estimates, or recommendations are
-          a promise of results. These terms do not promise a refund, an
-          uptime level, or a particular advertising result.
+          The service is provided as is and as available. To the extent the
+          law allows, Taylslate disclaims implied warranties, including
+          merchantability, fitness for a particular purpose, and
+          non-infringement. Discovery scores, download estimates, and
+          recommendations are not a promise of results. These terms do not
+          promise a refund, an uptime level, or a particular advertising
+          result.
         </p>
       </LegalSection>
 
       <LegalSection heading="Limitation of liability">
         <p>
-          [CONFIRM WITH COUNSEL] Any cap on what Taylslate would owe, including
-          whether indirect or consequential damages are excluded.
+          To the extent the law allows, Taylslate is not liable for indirect,
+          incidental, special, consequential, or punitive damages, or for
+          lost profits or lost data. Taylslate&apos;s total liability for a
+          claim is limited to the greater of the fees you paid to Taylslate
+          in the 12 months before the claim or $100.
         </p>
       </LegalSection>
 
       <LegalSection heading="Termination">
         <p>
-          [CONFIRM WITH COUNSEL] When Taylslate or a user may close an
-          account, and what happens to open deals and unpaid charges.
+          You may stop using the service at any time, and you may ask us to
+          close your account by emailing{" "}
+          <LegalBodyLink href="mailto:hello@taylslate.com">
+            hello@taylslate.com
+          </LegalBodyLink>
+          . We may suspend or close an account for breach of these terms,
+          fraud, or legal risk. Closing an account does not cancel fees
+          already due. Clauses that by their nature survive termination still
+          apply, including payment terms, disclaimers, and limits on
+          liability.
         </p>
       </LegalSection>
 
       <LegalSection heading="Changes to these terms">
         <p>
-          This page is not an agreed contract yet. [CONFIRM WITH COUNSEL] How
-          Taylslate will tell users when these terms change, and when a change
-          takes effect.
+          If we change these terms, we post the new version on this page and
+          update the effective date. The new version applies when it is
+          posted, unless the page states a later date. Continued use of
+          Taylslate after that date means you accept the updated terms.
         </p>
       </LegalSection>
 
       <LegalSection heading="Contact">
         <p>
-          [COMPANY LEGAL NAME]
+          Taylslate LLC
           <br />
-          [ENTITY TYPE AND STATE OF FORMATION]
+          a California limited liability company
           <br />
-          [MAILING ADDRESS]
+          30 E Broadway, Suite 203 #1340, Salt Lake City, UT 84111
           <br />
-          Legal contact: [LEGAL CONTACT EMAIL]
+          Legal contact:{" "}
+          <LegalBodyLink href="mailto:hello@taylslate.com">
+            hello@taylslate.com
+          </LegalBodyLink>
           <br />
-          Governing law: [GOVERNING LAW STATE]
+          Governing law: Utah
           <br />
-          Venue: [VENUE]
+          Venue: the state and federal courts located in Salt Lake County, Utah
           <br />
-          Effective date: [EFFECTIVE DATE]
+          Effective date: December 6, 2026
         </p>
         <p>
           The privacy policy is at{" "}

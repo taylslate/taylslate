@@ -123,7 +123,6 @@ describe("toPublicShow", () => {
       id: VISIBLE_ID,
       name: "Acquired",
       platform: "podcast",
-      audienceSize: 12400,
       categories: ["Business", "Technology"],
       verified: false,
     });
@@ -145,20 +144,13 @@ describe("toPublicShow", () => {
     );
   });
 
-  it("keeps a stored audience range and leaves the single count when the range is absent", () => {
-    expect(
-      toPublicShow({ ...visibleShow, audience_low: 5_000, audience_high: 25_000 })
-    ).toMatchObject({
-      audienceSize: 12400,
-      audienceLow: 5_000,
-      audienceHigh: 25_000,
-    });
-    const plain = toPublicShow(visibleShow);
-    expect(plain).not.toHaveProperty("audienceLow");
-    expect(plain).not.toHaveProperty("audienceHigh");
-    expect(toPublicShow({ ...visibleShow, audience_low: null, audience_high: -4 })).not.toHaveProperty(
-      "audienceLow"
-    );
+  it("does not copy audience size or a stored range onto the public show", () => {
+    const ranged = toPublicShow({ ...visibleShow, audience_low: 5_000, audience_high: 25_000 });
+    expect(ranged).not.toHaveProperty("audienceSize");
+    expect(ranged).not.toHaveProperty("audienceLow");
+    expect(ranged).not.toHaveProperty("audienceHigh");
+    expect(JSON.stringify(ranged)).not.toContain("12400");
+    expect(JSON.stringify(ranged)).not.toContain("5000");
   });
 });
 
@@ -214,7 +206,8 @@ describe("ShowSearchClient", () => {
       `/crm/${VISIBLE_ID}`
     );
     expect(screen.getByText("podcast")).toBeInTheDocument();
-    expect(screen.getByText(/12,400 downloads/)).toBeInTheDocument();
+    expect(screen.queryByText(/downloads/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/12,400/)).not.toBeInTheDocument();
     expect(screen.getByText(/Business, Technology/)).toBeInTheDocument();
     expect(screen.queryByText("Secret Show")).not.toBeInTheDocument();
     expect(screen.queryByText("host@show.test")).not.toBeInTheDocument();
@@ -229,7 +222,7 @@ describe("ShowSearchClient", () => {
     expect(url.searchParams.get("limit")).toBe("50");
   });
 
-  it("renders a stored audience range and keeps the download count when the range is absent", async () => {
+  it("does not print a stored audience range or a download count", async () => {
     vi.mocked(fetch).mockImplementation(() =>
       jsonResponse([
         { ...visibleShow, audience_low: 5_000, audience_high: 25_000 },
@@ -246,8 +239,10 @@ describe("ShowSearchClient", () => {
     const view = render(<ShowSearchClient />);
     await user.type(screen.getByRole("searchbox", { name: "Search shows" }), "Acquired");
 
-    expect(await screen.findByText(/5k\u201325k downloads/)).toBeInTheDocument();
-    expect(screen.getByText(/12,400 downloads/)).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: /Plain Show/ })).toBeInTheDocument();
+    expect(screen.queryByText(/downloads/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/5k/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/12,400/)).not.toBeInTheDocument();
     expect(screen.queryByText("host@show.test")).not.toBeInTheDocument();
     expectNoEmDash(view.container);
   });
@@ -319,7 +314,8 @@ describe("ShowSearchClient", () => {
     expect(creatorLink).toHaveAttribute("href", `/shows/search/youtube/${channelId}`);
     expect(screen.getByRole("heading", { name: "YouTube creators" })).toBeInTheDocument();
     expect(screen.getByText("YouTube")).toBeInTheDocument();
-    expect(screen.getByText(/22,000 recent views/)).toBeInTheDocument();
+    expect(screen.queryByText(/22,000/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/recent views/i)).not.toBeInTheDocument();
     expect(screen.getByText(/Health/)).toBeInTheDocument();
     expect(screen.getByText(/not from YouTube/)).toBeInTheDocument();
     expect(screen.queryByText("Home")).not.toBeInTheDocument();

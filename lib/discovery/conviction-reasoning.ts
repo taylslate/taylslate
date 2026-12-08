@@ -42,6 +42,7 @@ import { logEvent, type LogEventInput } from "@/lib/data/events";
 // dependency with conviction-discovery (which imports this module's function).
 import type { ScoredRingGroup, ScoredShowEntry } from "./conviction-discovery";
 import { describeShowMedium } from "./show-surfaces";
+import { UNTRUSTED_DATA_RULE, wrapUntrusted } from "@/lib/llm/untrusted";
 
 // ---- Tunables ----
 
@@ -363,12 +364,12 @@ export function buildReasoningUserContent(
   customerSummary: string,
   entries: ScoredShowEntry[]
 ): string {
-  const lines: string[] = [`RING: ${ring.label}`];
+  const lines: string[] = [UNTRUSTED_DATA_RULE, "", `RING: ${ring.label}`];
   if (ring.reasoning && ring.reasoning.trim()) {
-    lines.push(`Framing: ${ring.reasoning.trim()}`);
+    lines.push(`Framing: ${wrapUntrusted("ring", ring.reasoning.trim())}`);
   }
   if (customerSummary.trim()) {
-    lines.push(`Customer: ${customerSummary.trim()}`);
+    lines.push(`Customer: ${wrapUntrusted("customer", customerSummary.trim())}`);
   }
   lines.push("", "SHOWS:");
   for (const entry of entries) {
@@ -400,17 +401,20 @@ function formatShowForPrompt(entry: ScoredShowEntry): string {
     .filter((s) => typeof s === "string" && s.trim())
     .slice(0, SPONSORS_MAX_ITEMS);
 
+  const feed = [
+    `name: ${show.name}`,
+    description ? `description: ${description}` : "",
+    sponsors.length > 0 ? `sponsors detected: ${sponsors.join(", ")}` : "",
+    `categories: ${catStr}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
   const lines = [
     `- id: ${show.id}`,
-    `  name: ${show.name}`,
     `  medium: ${describeShowMedium(show)}`,
+    `  catalog: ${wrapUntrusted("show", feed)}`,
+    `  scores: ${topical}; ${pp}; ${audience}`,
   ];
-  // Omitted (not "(none)") when empty so the model never remarks on a gap.
-  if (description) lines.push(`  description: ${description}`);
-  if (sponsors.length > 0) {
-    lines.push(`  sponsors detected: ${sponsors.join(", ")}`);
-  }
-  lines.push(`  categories: ${catStr}`, `  scores: ${topical}; ${pp}; ${audience}`);
   const guidance = (score.guidanceLines ?? []).map((line) => line.trim()).filter(Boolean);
   if (guidance.length > 0) {
     lines.push(`  guidance: ${guidance.join(" | ")}`);

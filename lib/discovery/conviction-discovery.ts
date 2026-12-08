@@ -438,7 +438,9 @@ export async function runConvictionDiscovery(
           campaignPatternId: pattern.id,
           showId,
           ringHypothesisId: group.ring.id,
-          audienceFitScore: entry.score.audienceFit,
+          audienceFitScore: entry.score.drivers.audienceFit.degraded
+            ? null
+            : entry.score.audienceFit,
           topicalRelevanceScore: entry.score.topicalRelevance,
           purchasePowerScore: entry.score.purchasePower,
           compositeScore: entry.score.composite,

@@ -11,6 +11,9 @@ const RESULT_KEYS = [
   "name",
   "platform",
   "audienceSize",
+  "audienceLow",
+  "audienceHigh",
+  "audience_unmeasured",
   "categories",
   "imageUrl",
   "origin",
@@ -27,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   getPodscanClientSafe: vi.fn(),
   searchPodcasts: vi.fn(),
   enforceRules: vi.fn(),
+  queryOpenCatalog: vi.fn(),
 }));
 
 vi.mock("@/lib/data/queries", () => ({
@@ -53,6 +57,11 @@ vi.mock("@/lib/podscan/client", () => ({
 
 vi.mock("@/lib/podscan/search", () => ({
   searchPodcasts: (...args: unknown[]) => mocks.searchPodcasts(...args),
+}));
+
+vi.mock("@/lib/catalog/read", () => ({
+  queryOpenCatalog: (...args: unknown[]) => mocks.queryOpenCatalog(...args),
+  acceptedCatalogFeedUrl: (raw: unknown) => (typeof raw === "string" && raw.startsWith("https://") ? raw : null),
 }));
 
 vi.mock("@/lib/security/rate-limit", () => ({
@@ -104,6 +113,9 @@ function call(q?: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubEnv("PODSCAN_API_KEY", "test-key");
+  delete process.env.PODSCAN_LIVE;
+  mocks.queryOpenCatalog.mockResolvedValue({ ok: false, rows: [] });
   mocks.getAuthenticatedUser.mockResolvedValue({
     id: USER,
     email: "secret-db-text@brand.test",
@@ -243,5 +255,39 @@ describe("GET /api/campaigns/[id]/show-search", () => {
     const body = await res.json();
     expect(body).toEqual({ error: "Search failed. Try again." });
     expect(JSON.stringify(body)).not.toContain("secret-db-text");
+  });
+
+  it("returns a catalog hit without feed, apple id, or owner email", async () => {
+    mocks.queryOpenCatalog.mockResolvedValue({
+      ok: true,
+      rows: [
+        {
+          podcast_index_id: 42,
+          title: "Night Desk",
+          categories: ["Health"],
+          feed_url: "https://feeds.example/night.xml",
+          apple_id: "55",
+          owner_email: "owner@example.com",
+        },
+      ],
+    });
+    const res = await call("Night");
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.results[0]).toMatchObject({
+      key: "catalog:42",
+      name: "Night Desk",
+      origin: "taylslate",
+      audienceSize: null,
+      audienceLow: null,
+      audienceHigh: null,
+      audience_unmeasured: true,
+      inPlan: false,
+    });
+    const text = JSON.stringify(body);
+    expect(text).not.toContain("owner@example.com");
+    expect(text).not.toContain("feeds.example");
+    expect(text).not.toContain("apple_id");
+    expect(text).not.toContain("55");
   });
 });

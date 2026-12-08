@@ -50,3 +50,54 @@ export async function loadActiveAuthorizedChannelIds(channelIds: string[]): Prom
     return new Set();
   }
 }
+
+const SWEEP_ID_PAGE = 200;
+
+/**
+ * Active connections for the public-library sweep. Any failed read throws
+ * so the sweep can abort before it deletes or clears a channel.
+ * The write-path helper above stays fail-open.
+ */
+export async function loadSweepActiveChannelIds(channelIds: string[]): Promise<Set<string>> {
+  const ids = [...new Set(channelIds.map((id) => id.trim()).filter(Boolean))];
+  if (override === "all") return new Set(ids);
+  if (override) {
+    const picked = new Set<string>();
+    for (const id of ids) {
+      if (override.has(id)) picked.add(id);
+    }
+    return picked;
+  }
+  if (ids.length === 0) return new Set();
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    throw new Error("YouTube authorization lookup is not configured");
+  }
+  const active = new Set<string>();
+  for (let start = 0; start < ids.length; start += SWEEP_ID_PAGE) {
+    const page = ids.slice(start, start + SWEEP_ID_PAGE);
+    let data: unknown;
+    let error: { message?: string; details?: string | null; hint?: string | null } | null;
+    try {
+      const result = await supabaseAdmin
+        .from("youtube_oauth_connections")
+        .select("channel_id, status")
+        .in("channel_id", page);
+      data = result.data;
+      error = result.error;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "YouTube authorization lookup failed";
+      throw new Error(`YouTube authorization lookup failed: ${message}`);
+    }
+    if (error) {
+      const detail = [error.message, error.details, error.hint].filter(Boolean).join(" ");
+      throw new Error(`YouTube authorization lookup failed: ${detail || "query error"}`);
+    }
+    for (const row of (data ?? []) as { channel_id?: unknown; status?: unknown }[]) {
+      if (row.status !== "active") continue;
+      if (typeof row.channel_id === "string" && page.includes(row.channel_id)) {
+        active.add(row.channel_id);
+      }
+    }
+  }
+  return active;
+}

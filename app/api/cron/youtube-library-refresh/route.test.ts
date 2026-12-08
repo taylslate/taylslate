@@ -91,4 +91,23 @@ describe("GET /api/cron/youtube-library-refresh", () => {
     expect(error.mock.calls.flat().join(" ")).not.toContain("TESTKEY");
     error.mockRestore();
   });
+
+  it("redacts PostgREST identifiers from a sweep error", async () => {
+    process.env.CRON_SECRET = "cron-secret";
+    const channel = "UCabcdefghijklmnopqrstuv";
+    const user = "11111111-2222-4333-8444-555555555555";
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    runYoutubeLibraryRefresh.mockRejectedValue(
+      new Error(
+        `YouTube authorization lookup failed: duplicate key Key (channel_id)=(${channel}) user ${user}`
+      )
+    );
+    const res = await GET(request("Bearer cron-secret") as never);
+    expect(res.status).toBe(500);
+    const body = JSON.stringify(await res.json());
+    expect(body).not.toContain(channel);
+    expect(body).not.toContain(user);
+    expect(body).toContain("Key (channel_id)=([redacted])");
+    expect(body).toContain("[redacted]");
+  });
 });

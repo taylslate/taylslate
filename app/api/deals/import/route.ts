@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import { IO_EXTRACTION_SYSTEM_PROMPT, IO_EXTRACTION_USER_PROMPT } from "@/lib/prompts/io-extraction";
-import { validateIOData, buildPartialIO } from "@/lib/validation/io-validation";
+import { validateIOData, assessImportedIO } from "@/lib/validation/io-validation";
 import { createLLMClient } from "@/lib/llm/client";
 import { getAuthenticatedUser, getUserProfile } from "@/lib/data/queries";
 import {
@@ -12,7 +12,12 @@ import {
 import { enforceUpload } from "@/lib/security/rate-limit";
 
 export async function POST(request: NextRequest) {
-  const limited = await enforceUpload(request, null);
+  const user = await getAuthenticatedUser();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const limited = await enforceUpload(request, user.id);
   if (limited) return limited;
 
   const contentType = request.headers.get("content-type") ?? "";
@@ -110,13 +115,15 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      // Validate and normalize
+      // Validate and normalize. Defaults are filled so the preview can
+      // render, and provenance says which of those values were not in the PDF.
       const validation = validateIOData(extractedData);
-      const ioData = buildPartialIO(extractedData);
+      const imported = assessImportedIO(extractedData);
 
       return NextResponse.json({
-        io: ioData,
+        io: imported.io,
         validation,
+        provenance: imported.provenance,
         source: "pdf",
       });
     } catch (err) {
@@ -134,11 +141,12 @@ export async function POST(request: NextRequest) {
     }
 
     const validation = validateIOData(body);
-    const ioData = buildPartialIO(body);
+    const imported = assessImportedIO(body);
 
     return NextResponse.json({
-      io: ioData,
+      io: imported.io,
       validation,
+      provenance: imported.provenance,
       source: "manual",
     });
   }

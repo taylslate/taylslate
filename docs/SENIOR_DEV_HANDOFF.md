@@ -2827,6 +2827,47 @@ Route tests: the send response has no `pitch_url` and `outreach.token` is `""`; 
 - `app/api/admin/seed-outreach/route.test.ts` is outside the Owns list. Only the token-persist assertion and the `single()` queue changed.
 - This PR does not merge. Paul reviews.
 
+## LG2
+
+### What was built
+
+`/privacy` and `/terms` now say what Taylslate reads from a creator's Google account through YouTube. Copy only. No route, style, component, or code path changed. `LEGAL_DRAFT_BANNER`, `CONSENT_LINE`, and `DataUseCopy` are unchanged.
+
+`/privacy` has a section "Google and YouTube data" after "How we use it". It names YouTube API Services, links the YouTube Terms of Service and the Google Privacy Policy, states the two permissions (`youtube.force-ssl` and `yt-analytics.readonly`), what is stored, why, who sees it, the 30-day caption deletion, the 30-day authorization re-check, token deletion on disconnect, deletion of the remaining Google data within 7 days, the revoke URL, the Limited Use sentence verbatim, and the public channel data kept by the YouTube library. The service-provider line for YouTube now names Google, the Data API, and the Analytics API. Cookies gains the 10-minute Google sign-in cookie sentence. Your rights gains the disconnect sentence. [PRIVACY CONTACT EMAIL] stays.
+
+`/terms` has a section "YouTube" after "What Taylslate does". It binds a connected channel, and any feature that shows YouTube data, to the YouTube Terms of Service, and links `/privacy`. The terms page file still does not contain the word "draft".
+
+External URLs are the link text and open in the same tab.
+
+Paul's review on PR 97 labeled the store, use, and visibility paragraphs ("What we store:", "Why we use it:", "Who can see it:"), with a lowercase word after each colon. Disconnect is at www.taylslate.com/settings/youtube. If you disconnect in Taylslate, we revoke our access at Google, delete your tokens right away, and delete the remaining Google data within 7 days. Removing Taylslate at Google is a lapsed authorization: tokens are deleted when the daily check detects it, and the 30-day deletion still applies. [CONFIRM WITH COUNSEL] on YouTube API policy III.D.3. Analytics reads are limited to videos on Taylslate deals. Results from Google data are not used in pooled anonymized data or to improve Taylslate for other users.
+
+### Where
+
+- `app/privacy/page.tsx`
+- `app/privacy/page.test.tsx`
+- `app/terms/page.tsx`
+- `app/terms/page.test.tsx`
+- `docs/jobs/LG2.md`
+- `docs/jobs/LG1.md` (one cross-reference line)
+- `docs/SENIOR_DEV_HANDOFF.md`
+
+### Tests
+
+Privacy page test keeps the draft banner, consent line, placeholders, and no em dash, and adds the exact Limited Use sentence, the four https links, and "30 days" and "7 days" in the Google section. Terms page test adds the YouTube section and the YouTube Terms link, and still rejects a percentage figure. `lib/learning/pooled-deal-priors.test.ts` still passes.
+
+`npx tsc --noEmit` clean. `npx vitest run app/privacy app/terms lib/learning/pooled-deal-priors.test.ts lib/marketing`: 5 files, 22 passed. Full `npx vitest run`: 358 files, 3063 passed, 41 skipped. `npx next build` compiled and generated 142 pages. `rg` for an em dash in `app/privacy`, `app/terms`, and `docs/jobs/LG2.md` is empty.
+
+Signed-out before and after screenshots of `/privacy` and `/terms`.
+
+### Known gaps
+
+- Placeholders are still empty: [COMPANY LEGAL NAME], [MAILING ADDRESS], [PRIVACY CONTACT EMAIL], and the terms placeholders from LG1 ([ENTITY TYPE AND STATE OF FORMATION], [LEGAL CONTACT EMAIL], [GOVERNING LAW STATE], [VENUE], [EFFECTIVE DATE], [CONFIRM CURRENT PRICING]). This job does not invent them.
+- [CONFIRM WITH COUNSEL] remains on the staff-review sentence (Google human-reading rules) and on every LG1 item that was already marked.
+- `LEGAL_DRAFT_BANNER` stays. Removing it is a one-line change in `components/marketing/legal-document.tsx`, which this job does not own. A reviewer may treat a draft policy as no policy.
+- Chris must approve every new sentence before merge. Merging is publishing. Legal copy: Chris must approve the text before merge.
+- The retention periods are the AC-YT periods. This copy does not promise a shorter one. AC-YT itself is not in this PR.
+- No migration. Nothing was applied on `ldtmhafewfifdizgfrnn`. No live write, charge, or send. This PR does not merge. Paul reviews.
+
 ## CLEAN1: CSV catalog match, one API profile read, Tay nav link
 
 ### What was built
@@ -4551,6 +4592,439 @@ No test sends real mail.
 - `createInvoiceFromIO` still copies the editable IO contact columns into `bill_to_email`. Send ignores that column. `docs/EMAILS.md` still describes the old recipient.
 - The from address on the invoice detail screen is unchanged.
 
+## ERR-LEAK3: billing error text and invoice contact mask (2026-12-05)
+
+### What was built
+
+The 18 billing and payment routes that ERR-LEAK2 left still leaked `err.message` or a provider message. Each catch now logs the real message and returns a fixed sentence. Status codes are unchanged. A throw that is not an `Error` is logged as `Unknown error`.
+
+`bill_to_email` is always `Sent through Taylslate` on `GET /api/invoices`, `GET` and `PATCH /api/invoices/[id]`, `POST /api/invoices/generate`, and the invoice passed into `generateInvoicePdf`. `from_email` stays only for an admin, the publisher (`agent_id` or the caller's show profile), or an unlocked Wave 12 brand. The invoice detail page already prints `invoice.from_email`, so it shows the masked value with no JSX change.
+
+No migration. No live charge, webhook, or email. `lib/stripe`, `lib/payouts`, `lib/billing`, `lib/airchecks`, `plans.ts`, `lib/relay`, `lib/pdf`, and `lib/data/queries.ts` were not edited. `POST /api/invoices/send` was already clean and was not edited.
+
+### Where
+
+- The 18 route files listed in `docs/jobs/ERR-LEAK3.md`, plus their tests
+- `lib/invoices/contact-mask.ts` and `lib/invoices/contact-mask.test.ts`
+- `app/(dashboard)/invoices/[id]/page.test.tsx` (the page already rendered the API value)
+- `docs/screenshots/ERR-LEAK3/`
+- `docs/jobs/ERR-LEAK3.md`
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 543 files, 4326 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on the changed TypeScript files: 0 errors, 0 warnings.
+
+`npx next build` compiled successfully and generated 150 pages.
+
+No test calls Stripe, DocuSign, or Resend.
+
+### Known gaps
+
+- Address lines on the invoice (`bill_to_address`, `from_address`) are still returned and printed on the PDF.
+- `POST /api/invoices/pdf` still accepts a client-supplied invoice.
+- The party lookup is one service-role embed, `deals!deal_id`. A failed embed becomes the fixed 500, not a revealed email.
+- The card setup route still logs an 8-character prefix of the Stripe secret key. That line was already there.
+
+## OPEN-CATALOG-CUTOVER
+
+### What was built
+
+Podcast discovery, plan show search, and podcast enrichment read `public.open_catalog` with the service role. `PODSCAN_LIVE=off`, or a missing `PODSCAN_API_KEY`, stops both Podscan clients. `OPEN_CATALOG_READ=off` stops the new reads. Unknown audience stays 0 or null. `owner_email` and `recent_episodes` are not selected.
+
+Migration 104 is already applied (checked Dec 5, 2026, 0 rows before the Mac import). This lane did not write or apply a migration.
+
+### Where
+
+- `lib/podscan/enabled.ts`, `lib/catalog/flags.ts`, `lib/catalog/read.ts`, `lib/catalog/interest-categories.ts`
+- `lib/discovery/open-catalog-discovery.ts`, `lib/discovery/discover-shows.ts`, `lib/discovery/format-discovered-show.ts`, `lib/discovery/direct-search.ts`
+- `app/api/shows/[id]/enrich/route.ts`, `app/api/shows/enrich-batch/route.ts`
+- Plan and discovery copy in `direct-show-search.tsx`, `media-plan-builder.tsx`, `discovery-list.tsx`
+- `docs/jobs/OPEN-CATALOG-CUTOVER.md`, `docs/OPEN_CATALOG.md`, `docs/PODSCAN_DATA_POLICY.md`
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 535 files, 4298 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on the changed TypeScript files: 0 errors.
+
+`env -u PODSCAN_API_KEY npx next build` compiled successfully (Next.js 16.1.6, exit 0).
+
+### Known gaps
+
+- `lib/airchecks/podscan-transcript.ts` still reads `PODSCAN_API_KEY` and ignores `PODSCAN_LIVE`.
+- Privacy and onboarding still say Podscan. Other lanes own those trees.
+- The Podcast Index credit string is not on a screen yet.
+- Migration 106 is live in production. The file is in the repo. This lane did not apply it.
+- No live database write, no Vercel env change, no deploy.
+
+## SOCIAL1
+
+### What was built
+
+Creators can store a handle and an https profile link on each sellable surface, including a new Facebook post type. Brands see those two fields only after both sides have signed, using the same visibility rule as the contact email. The show owner and an admin see them earlier. On a signed IO, the show side can save an https proof link on a social line. The brand sees that link. The link does not mark the line delivered and does not charge or pay out.
+
+Migration 105 is already applied to prod (Dec 5, 2026, Chris's OK). This PR only adds the file. Merge needs no DB step. The app selects `handle` and `profile_url`. Those columns exist.
+
+### Where
+
+- `lib/shows/surfaces.ts`, `lib/shows/social-links.ts`, `lib/shows/surface-visibility.ts`
+- `lib/data/show-surfaces.ts` and the two proof fields on `IOLineItem`
+- `components/shows/SurfaceEditor.tsx`, `components/shows/SurfaceAddons.tsx`, `components/io/DeliveryProof.tsx`
+- `app/api/deals/[id]/delivery-proof/route.ts`
+- `docs/jobs/SOCIAL1.md`
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 556 files, 4421 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on the changed TypeScript files: 0 errors.
+
+`npx next build` compiled and generated 150 pages.
+
+### Known gaps
+
+- Settings writes the saved rows back into the editor, so a new surface keeps its id on the next save. Onboarding still has no id for a surface added in that session until reload.
+- `plan/page.test.tsx` and `media-plan-builder.test.tsx` were updated so the suite still typechecks. They were not on the Owns list.
+
+## AIRCHECK-PODSCAN1
+
+### What was built
+
+Admin and manual airchecks honor `podscanLiveEnabled()`. When `PODSCAN_LIVE=off`, or the key is missing or blank, `lookupPodscanTranscript` returns an empty hit and does not fetch. `transcribeIoLine` does not store provider `podscan` for a skipped or failed lookup. Saved errors use `No episode audio URL or transcription provider configured.` instead of a sentence that names the vendor or `AIRCHECK_TRANSCRIPTION_PROVIDER`.
+
+When the episode audio URL is known, the manual path uses `selectTranscriptProvider`: Deepgram (`deepgram-nova-3`) when `DEEPGRAM_API_KEY` is set, otherwise Whisper (`openai-whisper`) before the existing shutdown date, otherwise the generic transcription endpoint. The cron cost cap is not applied on this path. A line that is already transcribed still returns with no network. This module still does not mark the line delivered and does not charge.
+
+No migration. No UI change.
+
+### Where
+
+- `lib/airchecks/podscan-transcript.ts`
+- `lib/airchecks/transcribe.ts`
+- `lib/airchecks/transcribe.test.ts`
+- `lib/airchecks/podscan-transcript.test.ts`
+- `docs/jobs/AIRCHECK-PODSCAN1.md`
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 550 files, 4380 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on the four changed TypeScript files: 0 errors, 0 warnings.
+
+`npx next build` compiled successfully and generated 150 pages.
+
+`env -u PODSCAN_API_KEY npx next build` compiled successfully (Next.js 16.1.6, exit 0).
+
+Flag-off tests fail the run if a `podscan.fm` fetch is issued.
+
+### Known gaps
+
+- A live lookup still runs when the key is set and `PODSCAN_LIVE` is not `off`. It still sends `exclude_transcript=true` and still returns `transcript: null`.
+- Deepgram or Whisper failure text can still name that provider. A saved error that contains `podscan` or `PODSCAN_API_KEY` is replaced with `Transcription failed.`
+- The manual path does not apply the cron cost cap or time budget.
+
+## OPEN-CATALOG-RSS-MEM
+
+### What was built
+
+`npm run open-catalog:import -- --rss` no longer calls `runOpenCatalog` or `fetchFeed`. The RSS phase reads each feed on the socket, stops at 5 MB compressed or 5 MB decoded, and does not concatenate the body. Concurrency stays 4. The per-feed timeout stays 10 seconds. Finished feeds are appended to `rss.jsonl` as they complete. A rerun skips those ids and prints `RSS skipped: N`. `--fresh` still clears the checkpoint first.
+
+New summary lines: `RSS recorded: N` (every 1000), `RSS skipped: N`, and `Dropped feed too large: N`, plus the existing `RSS fetched`, `RSS failed`, and `RSS owner stored` lines.
+
+`Kept` is still the filter kept count. `--confirm` must match that number. Dry run prints the filter counts and does not read the checkpoint. `--commit` streams the checkpoint through a temporary sqlite index and deletes that file afterward.
+
+No migration. No live database write. `lib/catalog` was not edited. No new dependency.
+
+### Where
+
+- `scripts/open-catalog/import.ts`
+- `scripts/open-catalog/rss-phase.ts`, `apple-phase.ts`, `commit-phase.ts`, `dump-log.ts`
+- `scripts/open-catalog/rss-phase.test.ts`
+- `docs/jobs/OPEN-CATALOG-RSS-MEM.md`
+
+### How to run
+
+Do not pass `--fresh` unless the checkpoint should be ignored. The crashed Mac run left no checkpoint.
+
+```
+npm run open-catalog:import -- --rss
+npm run open-catalog:import
+npm run open-catalog:import -- --commit --confirm=<Kept>
+```
+
+`Kept` is the dry-run `Kept: N` line. Add `--dump` when `.open-catalog/podcastindex_feeds.db` is not already there.
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 558 files, 4448 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on `scripts/open-catalog/*.ts`: 0 errors, 0 warnings.
+
+Local mock under `node --max-old-space-size=512`: 2000 feeds finished, peak RSS 50.7 MB. A 3000-feed run stopped with SIGINT at 259 checkpointed feeds (peak RSS 50.6 MB). The rerun printed `RSS skipped: 259`. No heap out of memory. No test calls the public network.
+
+### Known gaps
+
+- `lib/catalog/rss.ts` and `lib/catalog/run.ts` still have the old reader. Direct callers of `runOpenCatalog` are unchanged.
+- Description text that starts after 8000 characters of markup inside one element is cut short.
+- `dump.kept()` still materializes the kept-show list once. That list already fit before the crash. The feed phase does not keep bodies on top of it.
+
+## SURFACES-ONBOARD-IDS
+
+### What was built
+
+Continue on the show onboarding surfaces step writes the rows from `PUT /api/show-surfaces` back into the draft. A surface added in that session keeps the server id, so a second Continue updates the row in place. This closes the onboarding id gap SOCIAL1 recorded.
+
+A second Continue while that PUT is in flight does not start another request. A 200 whose `surfaces` value is missing or not an array does not throw and does not clear the drafts. The shell, the step copy, and the editor are unchanged.
+
+No migration. The show-surfaces route was not edited.
+
+### Where
+
+- `app/onboarding/show/surfaces/surfaces-form.tsx`
+- `app/onboarding/show/surfaces/surfaces-form.test.tsx`
+- `docs/jobs/SURFACES-ONBOARD-IDS.md`
+- `docs/jobs/SOCIAL1.md` (the onboarding id note only)
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 558 files, 4439 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on the surfaces form and its test: 0 errors.
+
+`npx next build` compiled successfully and generated 150 pages.
+
+### Known gaps
+
+- The surfaces step copy, layout, and classes are unchanged. Before and after screenshots match.
+- The settings form still does not guard a missing `surfaces` array. This lane did not edit it.
+
+## STYLE-EMAIL1
+
+### What was built
+
+Every Taylslate email that uses `lib/email/layout.ts` now uses Ink and Gold hexes: ink `#141c2b`, muted `#46526a`, hairline `#ddd8ce`, navy buttons `#1b2a4a` with cream text `#fbf7ee` and an 8px radius, a navy top bar, gold links `#8c6e1f`, and a white field. Headings and the wordmark use Georgia in place of Fraunces. Body copy stays on the system sans stack.
+
+Copy, subjects, links, from, reply-to, and variables are unchanged. `lib/email/templates/outreach.ts` was not edited, so the reply-to override is the same. Auth template safety checks still require a white field and reject the paper hex. The apply script was not run. Hosted Supabase auth templates are unchanged until Chris says to push them.
+
+No migration. No email was sent.
+
+### Where
+
+- `lib/email/layout.ts`
+- `lib/email/layout.test.ts`, `lib/email/preview.test.ts`
+- `lib/email/templates/auth.test.ts`, `login-otp.test.ts`, `outreach.test.ts`
+- `docs/screenshots/STYLE-EMAIL1/`
+- `docs/jobs/STYLE-EMAIL1.md`
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 559 files, 4453 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on the six changed TypeScript files: 0 errors.
+
+`npx next build` compiled successfully and generated 150 pages.
+
+### Known gaps
+
+- Checked-in `docs/email-previews/*.html` still show the old ink button. That directory was outside this lane.
+- `docs/EMAILS.md`, `README.md`, and `STATUS.md` still describe a thin ink header.
+- Invoice and IO table headers stay on ink, not navy.
+- Auth HTML is in the repo only. It is not on the hosted Supabase project.
+
+## OPEN-CATALOG-RSS-304
+
+### What was built
+
+An HTTP 304 from one feed no longer kills `npm run open-catalog:import -- --rss`. `responseFromIncoming` does not pass 304, or any other status the Fetch `Response` constructor rejects, into `new Response` with a body. 304 is checkpointed as not ok and counted in `RSS failed`. Status 0, 101, 103, and anything outside 200-599 take that same failed path. The next feed still runs.
+
+Throws that used to escape the per-feed try/catch (response callback, bad headers, bad redirect targets, redirect loops, stream and inflate errors, abort and socket handlers) are caught. The feed counts as `RSS failed` and the pool continues. Timeouts, 5xx, and 429 stay retries and are not checkpointed.
+
+While the RSS phase is running, `uncaughtException` and `unhandledRejection` are a last resort. Tied to the feed in flight: log `RSS feed error`, checkpoint that feed as not ok, keep going. Otherwise: log `RSS fatal`, fsync `rss.jsonl`, exit non-zero. The log lines are fixed text.
+
+If `appendRss` throws, the run takes that fatal path and does not exit 0. 500 retries in a row, with no recorded feed between them, do the same. A 5xx or 429 stays a retry and is not checkpointed.
+
+No migration. No live database write. No new dependency. `--fresh` is unchanged and must not be used on the founder's rerun.
+
+### Where
+
+- `scripts/open-catalog/rss-phase.ts`
+- `scripts/open-catalog/rss-phase.test.ts`
+- `docs/jobs/OPEN-CATALOG-RSS-304.md`
+
+### How to run
+
+Do not pass `--fresh`. The checkpoint at 152,179 feeds is kept. The 304 feed is recorded as failed, then the import continues.
+
+```
+npm run open-catalog:import -- --rss
+```
+
+Add `--dump` only when `.open-catalog/podcastindex_feeds.db` is not already there. Dry run and `--commit --confirm=<Kept>` are unchanged. `Kept` is still the filter kept count.
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 559 files, 4468 passed, 41 skipped. This count is after merging `c6c830a`.
+
+`npx eslint --max-warnings 0` on `scripts/open-catalog/rss-phase.ts` and `scripts/open-catalog/rss-phase.test.ts`: 0 errors, 0 warnings.
+
+Local mock under `node --max-old-space-size=128`: 80 feeds, two real HTTP 304 responses and one status 0, exit 0. `RSS failed: 3`. The feeds after each 304 were checkpointed ok. Peak RSS (VmHWM) 113204 kB. No public network calls. No heap out of memory.
+
+### Known gaps
+
+- `lib/catalog/rss.ts` `fetchFeed` still uses the old reader. The npm script does not call it.
+- A 304 is stored as not ok, so a later run does not fetch it again.
+- A process fault that cannot be tied to one feed still exits non-zero after the checkpoint is flushed.
+- A checkpoint write error and a streak of 500 retries also exit non-zero. A 5xx or 429 is still fetched again on the next run.
+
+## STYLE-ONBOARD1
+
+### What was built
+
+Brand and show onboarding, including the role picker, use the signed-in Ink and Gold shell. The layout is `brand-app` on the canvas, with Fraunces and Figtree, a white header, and a Fraunces wordmark. `onboarding-flow` stays so the focus rings keep working. Each step sits on a white card. Primary actions and selected choices are navy. Unselected choices are white with a hairline. Progress marks are gold. Fields are white with a hairline and a navy focus border.
+
+Copy is unchanged. One existing apostrophe in the geography empty state is escaped so the changed file lints. The sentence still reads the same. No migration.
+
+### Where
+
+- `app/onboarding/layout.tsx`, `page.tsx`, `ink-gold.test.tsx`
+- `app/onboarding/brand/**` and `app/onboarding/show/**` except `app/onboarding/show/surfaces/**`
+- `docs/jobs/STYLE-ONBOARD1.md`
+- `docs/screenshots/STYLE-ONBOARD1/`
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 560 files, 4454 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on the changed TypeScript files: 0 errors.
+
+`npx next build` compiled successfully and generated 150 pages.
+
+### Known gaps
+
+- Existing em dashes in onboarding copy were left for the copy pass, including `app/onboarding/show/welcome/welcome-form.tsx`.
+- `app/onboarding/show/surfaces/**` was not edited. That step uses the shared show shell, so it gets the card, the navy continue button, and the gold progress mark.
+- No migration. Do not merge. Skeen reviews.
+
+## RELAY-SOCIAL1
+
+### What was built
+
+While a thread is locked, `stripContactDetails` replaces social profile links and bare `@handle` mentions with `[contact removed]`. Plain text, HTML, and the subject already go through this function, so the same pass covers all three. An unlocked thread is unchanged.
+
+The host list is `SOCIAL_PROFILE_HOSTS`, including `instagr.am`, `fb.me`, `threads.com`, `bsky.app`, and `onlyfans.com`. A link matches with or without a scheme, and with up to three labels in front (`www`, `m`, `mobile`, `vm`, `web`). `youtube.com` counts only for `/@handle`, `/c/`, `/channel/`, and `/user/`, including `m.youtube.com`. A `substack.com` newsletter subdomain counts, including with no extra path. `linkedin.com` counts for any path, including a country subdomain. A profile also matches after `:`, `,`, `|`, `[`, `{`, `;`, or `=`, so `see:instagram.com/xy` is removed. A bare handle is an `@` plus at least two characters from letters, digits, `_`, and `.`, and it is left alone when it is part of an email. `@ 3pm`, `@3pm`, `@10am`, `@10:30pm`, `@noon`, and `@midnight` stay. `@100k` and `@2x` stay.
+
+No migration. No other relay file was edited.
+
+### Where
+
+- `lib/relay/strip-contacts.ts`
+- `lib/relay/strip-contacts.test.ts`
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 560 files, 4629 passed, 41 skipped.
+
+`npx eslint --max-warnings 0` on `lib/relay/strip-contacts.ts` and `lib/relay/strip-contacts.test.ts`: 0 errors, 0 warnings.
+
+### Known gaps
+
+- `youtube.com/watch` stays, including `m.youtube.com/watch`. `youtu.be/<id>` is removed.
+- A fourth subdomain label stays. A host glued onto letters stays, such as `notinstagram.com`.
+- `www.substack.com` stays. A dotted handle after a word, such as `is @tayl.slate`, is removed by the existing email pass as one token.
+- The subject is still stripped when the thread is unlocked, because `cleanSubject` always calls this function locked. That is the same rule already used for an email in the subject.
+
+## LG2-FILL
+
+### What was built
+
+Filled the locked company details on `/privacy` and `/terms`, then replaced the leftover counsel questions with finished clauses. The pages name Taylslate LLC, a California limited liability company, at 30 E Broadway, Suite 203 #1340, Salt Lake City, UT 84111. Privacy and legal contact are hello@taylslate.com, each a mailto link. Governing law is Utah. Venue is the state and federal courts located in Salt Lake County, Utah. Both pages say effective date December 3, 2026.
+
+The counsel markers are gone. `LEGAL_DRAFT_BANNER` is gone. `CONSENT_LINE` and `DataUseCopy` are unchanged. `/privacy` and `/terms` are indexable and use `tone="ink-gold"`. Current `main` was merged into this branch with a merge commit.
+
+### Where
+
+- `app/privacy/page.tsx`
+- `app/privacy/page.test.tsx`
+- `app/terms/page.tsx`
+- `app/terms/page.test.tsx`
+- `lib/learning/pooled-deal-priors.test.ts` (the terms-page color guard treated suite `#1340` as a hex color)
+- `docs/SENIOR_DEV_HANDOFF.md`
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx eslint --max-warnings 0` on the changed TypeScript files: 0 errors, 0 warnings.
+
+`npx vitest run --maxWorkers=4`: 560 files, 4631 passed, 41 skipped.
+
+`npx next build` compiled and generated 150 pages. `/privacy` and `/terms` are static.
+
+`app/privacy/page.tsx` and `app/terms/page.tsx` no longer contain counsel markers, the word draft, or an open question.
+
+Signed-out screenshots of both Contact sections. No cookies. Both pages returned 200 and stayed on `/privacy` and `/terms`.
+
+### Known gaps
+
+- The leftover counsel questions are now finished clauses. No `CONFIRM` markers, no draft wording, and no open questions remain on `/privacy` or `/terms`.
+- Venue stays the state and federal courts located in Salt Lake County, Utah.
+- Payments links to `/#pricing`. There is no `/pricing` route, and the pages do not print prices.
+- `LEGAL_DRAFT_BANNER` is gone. `LegalDocument` is used only by `/privacy` and `/terms`, with `tone="ink-gold"`. Auth and signup are untouched.
+- `/privacy` and `/terms` are indexable. Their descriptions no longer say draft.
+- This PR does not merge. Skeen reviews. Chris merges. Merging is publishing.
+- Run 4: live discovery can store public YouTube channel rows while `YOUTUBE_BULK_DISCOVERY` is off, so the 30-day library sweep in the refresh cron runs in that case too. Sign-in copy includes a password. Deepgram and OpenAI Whisper are named as transcription processors.
+
+## PAY-LOCK2: migration 107 applied (2026-12-05)
+
+Migration `107_lock_io_line_verified.sql` was applied to production on 2026-12-05. Postcheck: `authenticated` column UPDATE on `io_line_items` is 22 columns and does not include `verified`. Trigger `io_line_items_lock_verified` is present and enabled.
+
+Do not re-apply migration 085 after 107. 085's grant list still names `verified` and would put that column UPDATE back on `authenticated`.
+
+`deliverAndChargeLine` remains the service-role writer that sets `verified` and charges. The IO route and the legacy IO form do not write it.
+
+## AI-HONEST1
+
+Tay stays able to look things up and propose. It no longer presents a placeholder, a guess, or a source outage as a fact. When it lacks data, the copy says so.
+
+No migration. No live database change. A measured audience-fit score of exactly 50 cannot be told apart from the old neutral placeholder, because `conviction_scores` does not store a degraded flag. The score tool treats 50 and null as unmeasured. A real score other than 50 still comes through. Internal ranking still uses the neutral 50 inside the composite. New discovery runs persist null for a degraded audience fit.
+
+Left for later: fuzzy matching for transcript brand detection in `lib/airchecks/match.ts`, and live model evals.
+
+### Where
+
+- Audience: `lib/scoring/conviction.ts` (internal 50 stays), `lib/discovery/conviction-discovery.ts` (persist null when degraded), `lib/api/v1/serializers.ts` and `lib/shows/public-fields.ts` (audience_size, audience_low, and audience_high are always null, with audience_unmeasured true), `lib/prompts/command-agent.md`
+- Discovery outage: `app/(dashboard)/campaigns/[id]/conviction-discovery-view.tsx`
+- Thin pages and price: `lib/brief/page-text.ts`, `app/api/campaigns/[id]/derive-product/route.ts`, `lib/prompts/derive-product.md`
+- Analogs: `lib/discovery/cited-analogs.ts`, `app/api/campaigns/[id]/interpret/route.ts`, `lib/prompts/interpret-brief.md`
+- IO PDF: `lib/prompts/io-extraction.ts`, `lib/validation/io-validation.ts`, `components/io/IOPreview.tsx`, `app/api/deals/import/route.ts`
+- Auth: `app/api/deals/import/route.ts` (PDF path), `app/api/campaigns/outreach/generate/route.ts` (still used by the campaign detail page; not removed)
+- Pitches: `lib/prompts/outreach-pitch.ts`, `app/api/outreach/draft/route.ts`, `components/outreach/ComposerModal.tsx`
+- Tay memory and truncation: `lib/command-agent/run.ts`, `lib/command-agent/tool-summary.ts`, `lib/command-agent/tools.ts`
+- Untrusted catalog text: `lib/llm/untrusted.ts`, plus the prompt and builder sites listed in the PR
+
+Review follow-up: refine and add-ring filter cited brands against the pattern library before save. Tay's replayed tool summary is wrapped as untrusted data. Import auth runs before the body is read. Outreach generation has a per-user hourly limit. Manual IO preview does not say the defaults were missing from a PDF. A later pass also leaves guaranteed downloads blank on a new deal, hides YouTube subscriber, video, and view counts, and nulls the public audience range.
+
 ## STYLE-AUTH1
 
 ### What shipped
@@ -4583,4 +5057,3 @@ Login, brand sign-up, show sign-up, forgot password, reset password, and `/auth/
 - Field classes are duplicated in `show-email-code.tsx`. A shared module would be a new file.
 - `/login/show` has no UI of its own.
 - The Turnstile wrapper has no palette classes and was not edited.
-

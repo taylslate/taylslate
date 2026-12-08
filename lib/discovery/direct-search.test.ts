@@ -34,6 +34,8 @@ const mocks = vi.hoisted(() => ({
   getPodscanClientSafe: vi.fn(),
   searchPodcasts: vi.fn(),
   from: vi.fn(),
+  queryOpenCatalog: vi.fn(),
+  getOpenCatalogRow: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -66,12 +68,19 @@ vi.mock("@/lib/podscan/search", () => ({
   searchPodcasts: (...args: unknown[]) => mocks.searchPodcasts(...args),
 }));
 
+vi.mock("@/lib/catalog/read", () => ({
+  queryOpenCatalog: (...args: unknown[]) => mocks.queryOpenCatalog(...args),
+  getOpenCatalogRow: (...args: unknown[]) => mocks.getOpenCatalogRow(...args),
+  acceptedCatalogFeedUrl: (raw: unknown) => (typeof raw === "string" && raw.startsWith("https://") ? raw : null),
+}));
+
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({ from: (...args: unknown[]) => mocks.from(...args) }),
 }));
 
 import {
   PLAN_SHOW_CAP,
+  addShowFromSearch,
   appendShowToPlan,
   sanitizeDirectSearch,
   searchShowsByName,
@@ -139,12 +148,14 @@ let planRow: {
 let updateResult: { data: unknown; error: { message?: string; code?: string } | null };
 let lastUpdate: { payload: Record<string, unknown>; filters: Filter[] } | null;
 let updateCount: number;
+let showLookup: Record<string, unknown> | null;
 
 function installPlan() {
   planRow = { scored_shows: [], selected_show_ids: [], updated_at: OLD };
   updateResult = { data: [{ id: CAMP }], error: null };
   lastUpdate = null;
   updateCount = 0;
+  showLookup = null;
   mocks.from.mockImplementation((table: string) => {
     const state = { op: "select", payload: null as unknown, filters: [] as Filter[] };
     const api = {
@@ -172,6 +183,14 @@ function installPlan() {
 }
 
 function finish(table: string, state: { op: string; payload: unknown; filters: Filter[] }) {
+  if (table === "shows") {
+    if (!showLookup) return { data: null, error: null };
+    const apple = state.filters.find((filter) => filter.col === "apple_id")?.val;
+    const rss = state.filters.find((filter) => filter.col === "rss_url")?.val;
+    if (apple != null && showLookup.apple_id === apple) return { data: showLookup, error: null };
+    if (rss != null && showLookup.rss_url === rss) return { data: showLookup, error: null };
+    return { data: null, error: null };
+  }
   if (table !== "campaigns" || state.op !== "update") {
     return { data: planRow, error: null };
   }
@@ -182,10 +201,14 @@ function finish(table: string, state: { op: string; payload: unknown; filters: F
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubEnv("PODSCAN_API_KEY", "test-key");
+  delete process.env.PODSCAN_LIVE;
   mocks.getPodscanClientSafe.mockReturnValue({ get: vi.fn() });
   mocks.searchPodcasts.mockResolvedValue({ podcasts: [] });
   mocks.getShowsFiltered.mockResolvedValue([]);
   mocks.fullShowIdsForCaller.mockResolvedValue(new Set());
+  mocks.queryOpenCatalog.mockResolvedValue({ ok: false, rows: [] });
+  mocks.getOpenCatalogRow.mockResolvedValue(null);
   installPlan();
 });
 
@@ -193,6 +216,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe("sanitizeDirectSearch", () => {
@@ -291,8 +315,10 @@ describe("searchShowsByName", () => {
 
     mocks.fullShowIdsForCaller.mockResolvedValue(new Set());
     const pub = await searchShowsByName(USER, "Acquired");
-    expect(pub.results[0].audienceLow).toBe(5_000);
-    expect(pub.results[0].audienceHigh).toBe(25_000);
+    expect(pub.results[0].audienceLow).toBeUndefined();
+    expect(pub.results[0].audienceHigh).toBeUndefined();
+    expect(JSON.stringify(pub)).not.toContain("5000");
+    expect(JSON.stringify(pub)).not.toContain("25000");
     expect(JSON.stringify(pub)).not.toContain("secret-db-text");
 
     mocks.getShowsFiltered.mockResolvedValue([makeShow({ audience_low: null, audience_high: -1 })]);
@@ -336,6 +362,52 @@ describe("searchShowsByName", () => {
     expect(found.podscanAvailable).toBe(false);
     expect(found.results).toHaveLength(1);
     expect(mocks.searchPodcasts).not.toHaveBeenCalled();
+  });
+
+  it("returns an open catalog title hit and hides it when the show is already listed", async () => {
+    mocks.queryOpenCatalog.mockResolvedValue({
+      ok: true,
+      rows: [
+        {
+          podcast_index_id: 42,
+          title: "Night Desk",
+          author: "Ada",
+          categories: ["A", "B", "C", "D", "E", "F"],
+          feed_url: "https://feeds.example/night.xml",
+          apple_id: "55",
+          owner_email: "owner@example.com",
+        },
+        {
+          podcast_index_id: 43,
+          title: "Acquired",
+          categories: ["Business"],
+          feed_url: "https://feeds.example/acquired.xml",
+          apple_id: "9",
+        },
+      ],
+    });
+    mocks.getShowsFiltered.mockResolvedValue([
+      makeShow({ rss_url: "https://feeds.example/acquired.xml", apple_id: "9" }),
+    ]);
+    const found = await searchShowsByName(USER, "Night");
+    expect(found.podscanAvailable).toBe(true);
+    expect(found.results.map((row) => row.key)).toEqual([`show:${SHOW_ID}`, "catalog:42"]);
+    expect(found.results[1]).toMatchObject({
+      origin: "taylslate",
+      platform: "podcast",
+      audienceSize: 0,
+      imageUrl: null,
+      categories: ["A", "B", "C", "D", "E"],
+    });
+    expect(JSON.stringify(found)).not.toContain("owner@example.com");
+    expect(JSON.stringify(found)).not.toContain("feeds.example");
+    expect(JSON.stringify(found)).not.toContain("apple_id");
+    expect(mocks.queryOpenCatalog).toHaveBeenCalledWith({
+      terms: ["Night"],
+      categories: [],
+      limit: 10,
+      match: "title",
+    });
   });
 
   it("throws a fixed error when the catalog throws", async () => {
@@ -491,5 +563,82 @@ describe("appendShowToPlan", () => {
     const result = await appendShowToPlan({ id: CAMP, user_id: USER }, record);
     expect(result.ok).toBe(false);
     expect(JSON.stringify(result)).not.toContain("secret-db-text");
+  });
+});
+
+describe("addShowFromSearch open catalog", () => {
+  const savedId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+
+  it("adds one plan record and a second call is already in the plan", async () => {
+    mocks.getOpenCatalogRow.mockResolvedValue({
+      podcast_index_id: 42,
+      title: "Night Desk",
+      author: "Ada",
+      categories: ["Health"],
+      feed_url: "https://feeds.example/night.xml",
+      apple_id: "55",
+      audience_low: null,
+      audience_high: null,
+      owner_email: "owner@example.com",
+    });
+    mocks.createShow.mockResolvedValue(
+      makeShow({
+        id: savedId,
+        name: "Night Desk",
+        audience_size: 0,
+        min_buy: undefined,
+        is_claimed: false,
+        is_verified: false,
+        podscan_id: undefined,
+        data_sources: ["open_catalog"],
+      })
+    );
+    const first = await addShowFromSearch({ id: CAMP, user_id: USER }, "catalog:42");
+    expect(first).toEqual({ ok: true, showId: savedId, alreadyInPlan: false });
+    const payload = mocks.createShow.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(payload.data_sources).toEqual(["open_catalog"]);
+    expect(payload.podscan_id).toBeUndefined();
+    expect(JSON.stringify(payload)).not.toContain("owner@example.com");
+    const scored = lastUpdate?.payload.scored_shows as Array<{
+      audienceSize: number;
+      audienceIsEstimate: boolean;
+    }>;
+    expect(scored[0]?.audienceSize).toBe(0);
+    expect(scored[0]?.audienceIsEstimate).toBe(true);
+
+    planRow.selected_show_ids = [savedId];
+    showLookup = {
+      id: savedId,
+      name: "Night Desk",
+      platform: "podcast",
+      apple_id: "55",
+      rss_url: "https://feeds.example/night.xml",
+      is_discoverable: true,
+      audience_size: 0,
+      categories: ["Health"],
+      rate_card: { midroll_cpm: 18 },
+      price_type: "cpm",
+      ad_formats: ["host_read"],
+      episode_cadence: "weekly",
+      data_sources: ["open_catalog"],
+    };
+    const second = await addShowFromSearch({ id: CAMP, user_id: USER }, "catalog:42");
+    expect(second).toEqual({ ok: true, showId: savedId, alreadyInPlan: true });
+    expect(mocks.createShow).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects a malformed catalog key and a Podscan key when the flag is off", async () => {
+    expect(await addShowFromSearch({ id: CAMP, user_id: USER }, "catalog:01")).toEqual({
+      ok: false,
+      status: 400,
+      error: "That show key is not valid.",
+    });
+    vi.stubEnv("PODSCAN_LIVE", "off");
+    expect(await addShowFromSearch({ id: CAMP, user_id: USER }, "podscan:pd_Other999")).toEqual({
+      ok: false,
+      status: 404,
+      error: "Show not found.",
+    });
+    expect(mocks.getPodscanClientSafe).not.toHaveBeenCalled();
   });
 });

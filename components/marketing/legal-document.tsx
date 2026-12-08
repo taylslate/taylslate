@@ -1,9 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { appBodyFont, appDisplayFont } from "@/lib/brand/app-fonts";
 import { MarketingChrome } from "@/components/marketing/marketing-chrome";
-
-export const LEGAL_DRAFT_BANNER =
-  "Draft for review. Not yet legal advice or an agreed contract.";
 
 const bodyLinkClass = "underline text-[var(--ts-ink-on-paper)]";
 
@@ -15,12 +13,12 @@ export function LegalDocument({
   children: ReactNode;
 }) {
   return (
-    <MarketingChrome>
+    <MarketingChrome
+      tone="ink-gold"
+      className={`${appDisplayFont.variable} ${appBodyFont.variable}`}
+    >
       <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-16">
-        <p className="text-sm leading-relaxed text-[var(--ts-ink-muted-on-paper)]">
-          {LEGAL_DRAFT_BANNER}
-        </p>
-        <h1 className="mt-6 text-2xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
         <div className="mt-6 space-y-8 text-sm leading-relaxed text-[var(--ts-ink-on-paper)]">
           {children}
         </div>
