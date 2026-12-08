@@ -5238,3 +5238,7 @@ Follow-ups: a package IO edit flow beyond the price lock, a PDF of the statement
 - `app/(dashboard)/statements/page.tsx`, `app/api/statements/route.ts`, `app/api/statements/opt-out/route.ts`
 - `lib/email/templates/monthly-statement.ts`, `app/api/cron/monthly-statements/route.ts`
 - `docs/jobs/ADTYPES1.md`
+
+## ADTYPES1 review
+
+A DocuSign failure after `persistIoForDeal` used to leave the deal-numbered IO `sent` with no envelope, and the next press returned 409. If that IO has no verified lines and no payments, the route sets it back to draft before the sent check and again when envelope creation throws, so the retry can persist and send. After the package IO is persisted, any other draft on the same deal is deleted, including one a page load recreated in between. A legacy draft whose dates or payment terms differ from the rebuilt package is not deleted. The route returns 409 and tells the brand to send by email or clear the edits. A deal read that fails for a reason other than a missing `ad_type` column still fails closed.

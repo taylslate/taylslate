@@ -6,7 +6,7 @@ vi.mock("@/lib/supabase/admin", () => ({
   supabaseAdmin: { from: (...args: unknown[]) => from(...args) },
 }));
 
-import { isAdType, isAdTypeEnabled, setDealAdType } from "./ad-type";
+import { isAdType, isAdTypeEnabled, isMissingAdTypeColumn, setDealAdType } from "./ad-type";
 
 function chain(result: { data: unknown; error: unknown }) {
   const builder: Record<string, unknown> = {};
@@ -25,6 +25,15 @@ describe("ad type helpers", () => {
     expect(isAdTypeEnabled("impression")).toBe(false);
     expect(isAdTypeEnabled("package")).toBe(true);
     expect(isAdType("nope")).toBe(false);
+  });
+
+  it("recognizes a missing ad_type column and ignores other database errors", () => {
+    expect(isMissingAdTypeColumn(null)).toBe(false);
+    expect(isMissingAdTypeColumn({ code: "42703", message: "column deals.ad_type does not exist" })).toBe(true);
+    expect(isMissingAdTypeColumn({ code: "42703", message: "column deals.brand_id does not exist" })).toBe(false);
+    expect(isMissingAdTypeColumn({ code: "PGRST204", message: "Could not find the 'ad_type' column of 'deals' in the schema cache" })).toBe(true);
+    expect(isMissingAdTypeColumn({ code: "PGRST204", message: "Could not find the 'notes' column" })).toBe(false);
+    expect(isMissingAdTypeColumn({ code: "42501", message: "permission denied for table deals" })).toBe(false);
   });
 });
 

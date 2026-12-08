@@ -221,6 +221,16 @@ describe("chargeForEpisode", () => {
     expect(stripe.paymentIntents.create).toHaveBeenCalledTimes(1);
   });
 
+  it("fails closed when the deal read fails for a reason other than a missing column", async () => {
+    supabaseTables.deals = {
+      row: null,
+      error: { code: "42501", message: "permission denied for table deals" },
+    };
+    await expect(chargeForEpisode({ dealId: "deal_1", ioLineItemId: "li_1" })).rejects.toThrow(/not found/);
+    expect(stripe.paymentIntents.create).not.toHaveBeenCalled();
+    expect(supabaseAdmin._builders.payments_insert?._inserted?.() ?? null).toBeNull();
+  });
+
   it("throws before Stripe or a payments write when the ad type is not enabled", async () => {
     supabaseTables.deals.row = {
       id: "deal_1",

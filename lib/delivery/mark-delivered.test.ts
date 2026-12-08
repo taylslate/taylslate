@@ -163,6 +163,34 @@ describe("deliverAndChargeLine price record hook", () => {
     expect(chargeForEpisode).toHaveBeenCalledTimes(1);
   });
 
+  it("does not deliver when the deal read fails for a reason other than a missing column", async () => {
+    from.mockImplementation((table: string) => {
+      if (table === "io_line_items") {
+        return chain({
+          id: "line-1",
+          io_id: "io-1",
+          verified: false,
+          actual_post_date: null,
+          actual_downloads: null,
+        });
+      }
+      if (table === "insertion_orders") return chain({ id: "io-1", deal_id: "deal-1" });
+      if (table === "deals") {
+        const builder = chain(null);
+        builder.single = vi.fn(async () => ({
+          data: null,
+          error: { code: "42501", message: "permission denied for table deals" },
+        }));
+        return builder;
+      }
+      return chain({ id: "io-1", deal_id: "deal-1" });
+    });
+    const result = await deliverAndChargeLine({ ioLineItemId: "line-1" });
+    expect(result).toMatchObject({ ok: false, status: 404 });
+    expect(chargeForEpisode).not.toHaveBeenCalled();
+    expect(logEvent).not.toHaveBeenCalled();
+  });
+
   it("does not verify or log when the ad type is not enabled", async () => {
     from.mockImplementation((table: string) => {
       if (table === "io_line_items") {

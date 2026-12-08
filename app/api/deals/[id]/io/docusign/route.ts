@@ -14,8 +14,10 @@ import {
   getBrandSigningUrl,
   verifyEnvelopeTabsPlaced,
 } from "@/lib/docusign/envelope";
+import { dealIoNumber } from "@/lib/io/io-number";
 import { persistIoForDeal } from "@/lib/io/persist-io";
 import { generateIoPdfFromDeal } from "@/lib/pdf/io-generator";
+import { packagePaymentClause } from "@/lib/pdf/io-terms";
 import { enforceLegacyIoDocusign } from "@/lib/security/rate-limit";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import type {
@@ -32,6 +34,8 @@ export const runtime = "nodejs";
 
 const NOT_FOUND = "Not found";
 const DRAFT_BLOCKED = "A draft IO for this deal cannot be replaced.";
+const EDIT_BLOCKED =
+  "This draft has dates or terms that differ from the package. Send the IO by email, or clear those edits first.";
 const NOT_AVAILABLE = "This ad type is not available.";
 const NOT_PACKAGE = "DocuSign from this page is only for a package buy.";
 const ALREADY_SENT = "This IO was already sent.";
@@ -165,41 +169,119 @@ async function verifiedOwner(showId: string): Promise<{ userId: string; email: s
   return { userId: proof.user_id, email, name };
 }
 
-async function deleteReplaceableDrafts(dealId: string): Promise<NextResponse | null> {
-  const { data: orders, error } = await supabaseAdmin
-    .from("insertion_orders")
-    .select("id,sent_at,status")
-    .eq("deal_id", dealId);
-  if (error) return NextResponse.json({ error: DRAFT_BLOCKED }, { status: 409 });
+interface DraftOrder {
+  id: string;
+  io_number?: string | null;
+  sent_at?: string | null;
+  status?: string | null;
+  payment_terms?: string | null;
+}
 
-  const drafts = (orders ?? []).filter(
-    (row) => row.sent_at == null && (row.status == null || row.status === "draft")
-  );
+interface DraftLine {
+  id?: string | null;
+  verified?: boolean | null;
+  post_date?: string | null;
+}
+
+function isDraftOrder(row: DraftOrder): boolean {
+  return row.sent_at == null && (row.status == null || row.status === "draft");
+}
+
+async function loadDealOrders(dealId: string): Promise<DraftOrder[] | null> {
+  const { data, error } = await supabaseAdmin
+    .from("insertion_orders")
+    .select("id,io_number,sent_at,status,payment_terms")
+    .eq("deal_id", dealId);
+  if (error) return null;
+  return (data ?? []) as DraftOrder[];
+}
+
+async function linesForIo(ioId: string): Promise<DraftLine[] | null> {
+  const { data, error } = await supabaseAdmin
+    .from("io_line_items")
+    .select("id,verified,post_date")
+    .eq("io_id", ioId);
+  if (error) return null;
+  return (data ?? []) as DraftLine[];
+}
+
+async function ioHasPayment(lineIds: string[]): Promise<"yes" | "no" | "error"> {
+  if (lineIds.length === 0) return "no";
+  const { data, error } = await supabaseAdmin
+    .from("payments")
+    .select("id")
+    .in("io_line_item_id", lineIds)
+    .limit(1);
+  if (error) return "error";
+  return (data ?? []).length > 0 ? "yes" : "no";
+}
+
+async function ioIsReplaceable(ioId: string): Promise<"yes" | "no" | "error"> {
+  const lines = await linesForIo(ioId);
+  if (!lines) return "error";
+  if (lines.some((line) => line.verified === true)) return "no";
+  const ids = lines.map((line) => line.id).filter((id): id is string => typeof id === "string" && id.length > 0);
+  const paid = await ioHasPayment(ids);
+  if (paid === "error") return "error";
+  if (paid === "yes") return "no";
+  return "yes";
+}
+
+/** A failed envelope leaves the deal-numbered IO sent and with no envelope. Put it back to draft so a retry can continue. */
+async function releaseUnenvelopedPackageIo(dealId: string): Promise<boolean> {
+  const orders = await loadDealOrders(dealId);
+  if (!orders) return false;
+  const mine = orders.find((row) => row.io_number === dealIoNumber(dealId));
+  if (!mine) return true;
+  if (isDraftOrder(mine)) return true;
+  const safe = await ioIsReplaceable(mine.id);
+  if (safe !== "yes") return false;
+  const { error } = await supabaseAdmin
+    .from("insertion_orders")
+    .update({ status: "draft", sent_at: null })
+    .eq("id", mine.id)
+    .eq("deal_id", dealId);
+  return !error;
+}
+
+async function draftEditBlock(
+  dealId: string,
+  postDates: string[],
+  clause: string
+): Promise<NextResponse | null> {
+  const orders = await loadDealOrders(dealId);
+  if (!orders) return NextResponse.json({ error: DRAFT_BLOCKED }, { status: 409 });
+  const rebuilt = postDates.map((date) => date.slice(0, 10)).filter(Boolean).sort();
+  const packageNumber = dealIoNumber(dealId);
+  for (const draft of orders.filter(isDraftOrder)) {
+    if (draft.io_number === packageNumber) continue;
+    const terms = (draft.payment_terms ?? "").trim();
+    if (terms && terms !== clause.trim()) {
+      return NextResponse.json({ error: EDIT_BLOCKED }, { status: 409 });
+    }
+    const lines = await linesForIo(draft.id);
+    if (!lines) return NextResponse.json({ error: DRAFT_BLOCKED }, { status: 409 });
+    const dates = lines
+      .map((line) => (line.post_date ?? "").slice(0, 10))
+      .filter(Boolean)
+      .sort();
+    if (dates.length > 0 && (dates.length !== rebuilt.length || dates.some((date, index) => date !== rebuilt[index]))) {
+      return NextResponse.json({ error: EDIT_BLOCKED }, { status: 409 });
+    }
+  }
+  return null;
+}
+
+async function deleteReplaceableDrafts(dealId: string): Promise<NextResponse | null> {
+  const orders = await loadDealOrders(dealId);
+  if (!orders) return NextResponse.json({ error: DRAFT_BLOCKED }, { status: 409 });
+
+  const drafts = orders.filter(isDraftOrder);
   for (const draft of drafts) {
-    const { data: lines, error: lineError } = await supabaseAdmin
-      .from("io_line_items")
-      .select("id,verified")
-      .eq("io_id", draft.id);
-    if (lineError) return NextResponse.json({ error: DRAFT_BLOCKED }, { status: 409 });
-    const rows = lines ?? [];
-    if (rows.some((line) => line.verified === true)) {
-      return NextResponse.json({ error: DRAFT_BLOCKED }, { status: 409 });
-    }
-    const lineIds = rows
-      .map((line) => line.id)
-      .filter((id): id is string => typeof id === "string" && id.length > 0);
-    if (lineIds.length > 0) {
-      const { data: payments, error: payError } = await supabaseAdmin
-        .from("payments")
-        .select("id")
-        .in("io_line_item_id", lineIds)
-        .limit(1);
-      if (payError || (payments ?? []).length > 0) {
-        return NextResponse.json({ error: DRAFT_BLOCKED }, { status: 409 });
-      }
-      const { error: lineDelete } = await supabaseAdmin.from("io_line_items").delete().eq("io_id", draft.id);
-      if (lineDelete) return NextResponse.json({ error: DRAFT_BLOCKED }, { status: 409 });
-    }
+    const safe = await ioIsReplaceable(draft.id);
+    if (safe !== "yes") return NextResponse.json({ error: DRAFT_BLOCKED }, { status: 409 });
+    const { error: lineDelete } = await supabaseAdmin.from("io_line_items").delete().eq("io_id", draft.id);
+    if (lineDelete) return NextResponse.json({ error: DRAFT_BLOCKED }, { status: 409 });
     const { error: ioDelete } = await supabaseAdmin.from("insertion_orders").delete().eq("id", draft.id);
     if (ioDelete) return NextResponse.json({ error: DRAFT_BLOCKED }, { status: 409 });
   }
@@ -250,6 +332,11 @@ export async function POST(
   }
   if (adType !== "package" || deal.outreach_id) {
     return NextResponse.json({ error: NOT_PACKAGE }, { status: 409 });
+  }
+
+  if (!deal.docusign_envelope_id) {
+    const released = await releaseUnenvelopedPackageIo(deal.id);
+    if (!released) return NextResponse.json({ error: ALREADY_SENT }, { status: 409 });
   }
 
   const sent = await ioAlreadySent(deal.id);
@@ -322,9 +409,6 @@ export async function POST(
     updated_at: "",
   };
 
-  const draftBlock = await deleteReplaceableDrafts(deal.id);
-  if (draftBlock) return draftBlock;
-
   let rendered;
   try {
     rendered = await generateIoPdfFromDeal({
@@ -338,6 +422,16 @@ export async function POST(
   } catch {
     return NextResponse.json({ error: "Could not record the insertion order." }, { status: 500 });
   }
+
+  const edited = await draftEditBlock(
+    deal.id,
+    rendered.postDates,
+    packagePaymentClause(packageDeal.totalCents, packageDeal.reads)
+  );
+  if (edited) return edited;
+
+  const draftBlock = await deleteReplaceableDrafts(deal.id);
+  if (draftBlock) return draftBlock;
 
   try {
     await persistIoForDeal({
@@ -355,6 +449,12 @@ export async function POST(
     });
   } catch {
     return NextResponse.json({ error: "Could not record the insertion order." }, { status: 500 });
+  }
+
+  const raced = await deleteReplaceableDrafts(deal.id);
+  if (raced) {
+    await releaseUnenvelopedPackageIo(deal.id);
+    return raced;
   }
 
   let envelopeId: string;
@@ -379,6 +479,7 @@ export async function POST(
       payload: { envelope_id: envelopeId, io_number: rendered.ioNumber },
     });
   } catch {
+    await releaseUnenvelopedPackageIo(deal.id);
     return NextResponse.json({ error: "Could not reach DocuSign." }, { status: 502 });
   }
 

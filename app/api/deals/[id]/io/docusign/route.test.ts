@@ -91,6 +91,7 @@ function table(row: unknown) {
 function rowsOf(rows: Array<Record<string, unknown>>, removed: string[]) {
   const filters: Array<(row: Record<string, unknown>) => boolean> = [];
   let deleting = false;
+  let patch: Record<string, unknown> | null = null;
   const builder = {
     select: () => builder,
     eq: (column: string, value: unknown) => {
@@ -102,6 +103,10 @@ function rowsOf(rows: Array<Record<string, unknown>>, removed: string[]) {
       return builder;
     },
     limit: () => builder,
+    update: (next: Record<string, unknown>) => {
+      patch = next;
+      return builder;
+    },
     delete: () => {
       deleting = true;
       return builder;
@@ -109,9 +114,15 @@ function rowsOf(rows: Array<Record<string, unknown>>, removed: string[]) {
     maybeSingle: async () => ({ data: null, error: null }),
     then: (resolve: (value: { data: unknown; error: null }) => unknown) => {
       const matched = rows.filter((row) => filters.every((keep) => keep(row)));
+      if (patch) {
+        for (const row of matched) Object.assign(row, patch);
+        return Promise.resolve({ data: matched, error: null }).then(resolve);
+      }
       if (deleting) {
         for (const row of matched) {
           if (typeof row.id === "string") removed.push(row.id);
+          const index = rows.indexOf(row);
+          if (index >= 0) rows.splice(index, 1);
         }
       }
       return Promise.resolve({ data: deleting ? null : matched, error: null }).then(resolve);
@@ -225,10 +236,17 @@ describe("POST /api/deals/[id]/io/docusign", () => {
     expect(NO_VERIFIED_OWNER.length).toBeGreaterThan(10);
   });
 
-  it("deletes an unsent draft with no verified lines before creating the envelope", async () => {
+  it("deletes an unsent draft and leaves payments and another deal's IO", async () => {
     const removed: string[] = [];
-    const draft = { id: "io-draft", deal_id: DEAL, sent_at: null, status: "draft" };
-    const lines = [{ id: "line-draft", io_id: "io-draft", verified: false }];
+    const orders = [
+      { id: "io-draft", deal_id: DEAL, sent_at: null, status: "draft", io_number: "IO-2026-0004" },
+      { id: "io-other-deal", deal_id: "deal-other", sent_at: null, status: "draft", io_number: "IO-2026-0099" },
+    ];
+    const lines = [
+      { id: "line-draft", io_id: "io-draft", verified: false, post_date: null },
+      { id: "line-other", io_id: "io-other-deal", verified: false },
+    ];
+    const payments = [{ id: "pay-kept", io_line_item_id: "line-other", deal_id: "deal-other" }];
     from.mockImplementation((name: string) => {
       if (name === "deals") return table(dealRow());
       if (name === "shows") {
@@ -242,16 +260,117 @@ describe("POST /api/deals/[id]/io/docusign", () => {
       }
       if (name === "show_ownership_proofs") return table({ user_id: "owner-1", status: "verified" });
       if (name === "profiles") return table({ full_name: "Brand", is_managed: false });
-      if (name === "insertion_orders") return rowsOf([draft], removed);
+      if (name === "insertion_orders") return rowsOf(orders, removed);
       if (name === "io_line_items") return rowsOf(lines, removed);
-      if (name === "payments") return rowsOf([], removed);
+      if (name === "payments") return rowsOf(payments, removed);
       return table(null);
     });
     const res = await POST(post() as never, { params: Promise.resolve({ id: DEAL }) });
     expect(res.status).toBe(200);
     expect(removed).toContain("line-draft");
     expect(removed).toContain("io-draft");
+    expect(removed).not.toContain("io-other-deal");
+    expect(removed).not.toContain("line-other");
+    expect(removed).not.toContain("pay-kept");
+    expect(payments.map((row) => row.id)).toEqual(["pay-kept"]);
+    expect(orders.map((row) => row.id)).toEqual(["io-other-deal"]);
     expect(persistIoForDeal).toHaveBeenCalled();
+  });
+
+  it("returns 409 when the draft dates differ from the package", async () => {
+    const removed: string[] = [];
+    const orders = [
+      {
+        id: "io-draft",
+        deal_id: DEAL,
+        sent_at: null,
+        status: "draft",
+        io_number: "IO-2026-0004",
+        payment_terms: "Net 15",
+      },
+    ];
+    const lines = [{ id: "line-draft", io_id: "io-draft", verified: false, post_date: "2026-06-01" }];
+    from.mockImplementation((name: string) => {
+      if (name === "deals") return table(dealRow());
+      if (name === "shows") {
+        return table({
+          id: "show-1",
+          name: "Harbor",
+          platform: "podcast",
+          episode_cadence: "weekly",
+          ownership_status: "verified",
+        });
+      }
+      if (name === "show_ownership_proofs") return table({ user_id: "owner-1", status: "verified" });
+      if (name === "profiles") return table({ full_name: "Brand", is_managed: false });
+      if (name === "insertion_orders") return rowsOf(orders, removed);
+      if (name === "io_line_items") return rowsOf(lines, removed);
+      if (name === "payments") return rowsOf([], removed);
+      return table(null);
+    });
+    generateIoPdfFromDeal.mockResolvedValueOnce({
+      pdfBuffer: Buffer.from("pdf"),
+      ioNumber: "IO-DEAL-1",
+      totalGross: 3000,
+      totalNet: 3000,
+      totalDownloads: 0,
+      postDates: ["2026-05-01", "2026-05-08", "2026-05-15"],
+      lineItems: [],
+    });
+    const res = await POST(post() as never, { params: Promise.resolve({ id: DEAL }) });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      error: "This draft has dates or terms that differ from the package. Send the IO by email, or clear those edits first.",
+    });
+    expect(removed).toEqual([]);
+    expect(persistIoForDeal).not.toHaveBeenCalled();
+    expect(createEnvelope).not.toHaveBeenCalled();
+  });
+
+  it("rolls a sent IO back after DocuSign fails and the retry creates the envelope", async () => {
+    const removed: string[] = [];
+    const orders: Array<Record<string, unknown>> = [];
+    from.mockImplementation((name: string) => {
+      if (name === "deals") return table(dealRow());
+      if (name === "shows") {
+        return table({
+          id: "show-1",
+          name: "Harbor",
+          platform: "podcast",
+          episode_cadence: "weekly",
+          ownership_status: "verified",
+        });
+      }
+      if (name === "show_ownership_proofs") return table({ user_id: "owner-1", status: "verified" });
+      if (name === "profiles") return table({ full_name: "Brand", is_managed: false });
+      if (name === "insertion_orders") return rowsOf(orders, removed);
+      if (name === "io_line_items") return rowsOf([], removed);
+      if (name === "payments") return rowsOf([{ id: "pay-other", io_line_item_id: "line-elsewhere" }], removed);
+      return table(null);
+    });
+    persistIoForDeal.mockImplementation(async () => {
+      orders.push({
+        id: "io-deal",
+        deal_id: DEAL,
+        io_number: "IO-DEAL-1",
+        sent_at: "2026-05-02T00:00:00.000Z",
+        status: "sent",
+        payment_terms: "Pay-as-delivers via Taylslate",
+      });
+      return { created: true };
+    });
+    createEnvelope.mockRejectedValueOnce(new Error("docusign down"));
+    const failed = await POST(post() as never, { params: Promise.resolve({ id: DEAL }) });
+    expect(failed.status).toBe(502);
+    expect(orders[0]).toMatchObject({ status: "draft", sent_at: null });
+    expect(updateWave12Deal).not.toHaveBeenCalled();
+
+    createEnvelope.mockResolvedValueOnce({ envelopeId: "env-retry" });
+    const retried = await POST(post() as never, { params: Promise.resolve({ id: DEAL }) });
+    expect(retried.status).toBe(200);
+    expect(await retried.json()).toMatchObject({ envelope_id: "env-retry" });
+    expect(updateWave12Deal).toHaveBeenCalledWith(DEAL, expect.objectContaining({ docusign_envelope_id: "env-retry", status: "io_sent" }));
+    expect(removed).not.toContain("pay-other");
   });
 
   it("returns 409 and does not persist when the draft has a verified line", async () => {
