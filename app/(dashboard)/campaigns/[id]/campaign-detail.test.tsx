@@ -2,6 +2,7 @@
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import "@testing-library/jest-dom/vitest";
 import type { Campaign } from "@/lib/data/types";
 import CampaignDetail from "./campaign-detail";
 
@@ -72,5 +73,18 @@ describe("legacy campaign draft cards", () => {
     expect(screen.getAllByText("Sent through Taylslate")).toHaveLength(2);
     expect(screen.getByText("Harbor")).toBeTruthy();
     expect(screen.getByText("Channel")).toBeTruthy();
+  });
+
+  it("hides audience figures and keeps the prices", () => {
+    render(<CampaignDetail campaign={campaign} />);
+    expect(screen.queryByText(/Downloads:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Avg Views:/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Est. Impressions")).not.toBeInTheDocument();
+    expect(screen.queryByText(/10K/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/20K/)).not.toBeInTheDocument();
+    expect(screen.getAllByText("$25").length).toBeGreaterThan(0);
+    expect(screen.getByText("$250")).toBeInTheDocument();
+    expect(screen.getByText("$3,000")).toBeInTheDocument();
+    expect(screen.getByText("$2,000/video")).toBeInTheDocument();
   });
 });

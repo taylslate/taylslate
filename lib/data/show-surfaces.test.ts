@@ -20,6 +20,7 @@ const db = {
   deals: [] as Row[],
   show_surfaces: [] as Row[],
   show_ownership_proofs: [] as Row[],
+  agent_show_relationships: [] as Row[],
 };
 
 const filtersSeen: Array<{ table: string; filters: Filter[] }> = [];
@@ -54,6 +55,7 @@ function rowsFor(table: string): Row[] {
   if (table === "deals") return db.deals;
   if (table === "show_surfaces") return db.show_surfaces;
   if (table === "show_ownership_proofs") return db.show_ownership_proofs;
+  if (table === "agent_show_relationships") return db.agent_show_relationships;
   return [];
 }
 
@@ -175,9 +177,11 @@ vi.mock("@/lib/supabase/admin", () => ({
   },
 }));
 
+import { findAudienceLeaks } from "@/lib/shows/audience-visibility";
 import {
   fetchSurfaceAttachment,
   listPublishedSurfacesForShows,
+  listPublishedSurfacesForViewer,
   replaceOwnerSurfaces,
 } from "./show-surfaces";
 
@@ -229,6 +233,7 @@ beforeEach(() => {
   db.deals = [];
   db.show_surfaces = [];
   db.show_ownership_proofs = [];
+  db.agent_show_relationships = [];
   filtersSeen.length = 0;
   selectsSeen.length = 0;
   contactVisibleShowIds.mockReset();
@@ -470,8 +475,7 @@ function secondArg(args: string): boolean {
   return false;
 }
 
-function awaitCalls(source: string): string[] {
-  const needle = "await listPublishedSurfacesForShows(";
+function awaitCalls(source: string, needle = "await listPublishedSurfacesForShows("): string[] {
   const calls: string[] = [];
   let from = 0;
   while (from < source.length) {
@@ -498,16 +502,42 @@ function walkTs(dir: string, out: string[]) {
   }
 }
 
+describe("listPublishedSurfacesForViewer audience", () => {
+  it("nulls audience_size for a brand and keeps it for the owner", async () => {
+    db.shows = [{ id: "show-1", podscan_id: null }];
+    db.show_surfaces = [storedSurface({ audience_size: 4000 })];
+    const brand = await listPublishedSurfacesForViewer(["show-1"], "brand-user");
+    expect(brand["show-1"]?.[0]?.audience_size).toBeNull();
+    expect(brand["show-1"]?.[0]?.price).toBe(20);
+    expect(findAudienceLeaks(brand)).toEqual([]);
+
+    db.agent_show_relationships = [
+      { show_id: "show-1", agent_id: "user-1", status: "approved" },
+    ];
+    const owner = await listPublishedSurfacesForViewer(["show-1"], "user-1");
+    expect(owner["show-1"]?.[0]?.audience_size).toBe(4000);
+  });
+});
+
 describe("published surface call sites", () => {
   it("passes a viewer id at every call and does not select social columns elsewhere", () => {
     const root = process.cwd();
     const files: string[] = [];
     walkTs(root, files);
-    const calls = files
-      .filter((file) => !file.endsWith(".test.ts") && !file.endsWith(".test.tsx"))
-      .flatMap((file) => awaitCalls(readFileSync(file, "utf8")).map((args) => ({ file, args })));
-    expect(calls).toHaveLength(3);
+    const sources = files.filter((file) => !file.endsWith(".test.ts") && !file.endsWith(".test.tsx"));
+    const calls = sources.flatMap((file) =>
+      awaitCalls(readFileSync(file, "utf8")).map((args) => ({ file, args }))
+    );
+    expect(calls).toHaveLength(1);
     expect(calls.every((call) => secondArg(call.args))).toBe(true);
+    const viewerCalls = sources.flatMap((file) =>
+      awaitCalls(readFileSync(file, "utf8"), "await listPublishedSurfacesForViewer(").map((args) => ({
+        file,
+        args,
+      }))
+    );
+    expect(viewerCalls).toHaveLength(3);
+    expect(viewerCalls.every((call) => secondArg(call.args))).toBe(true);
 
     const allowed = new Set([
       "lib/data/show-surfaces.ts",

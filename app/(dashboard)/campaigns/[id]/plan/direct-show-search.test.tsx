@@ -137,7 +137,9 @@ describe("DirectShowSearch", () => {
     });
     expect(screen.getByText("More results are unavailable right now.")).toBeInTheDocument();
     expect(screen.getByText("From Podscan")).toBeInTheDocument();
-    expect(container.textContent).toContain("100,000 est.");
+    expect(container.textContent).toContain("Audience not yet known");
+    expect(container.textContent).not.toContain("100,000");
+    expect(container.textContent).not.toContain("200,000");
     expect(container.textContent).toContain("Business, Tech");
     expect(container.querySelector("img")?.getAttribute("src")).toBe(
       "https://img.example/acquired.jpg"

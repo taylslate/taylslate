@@ -167,11 +167,24 @@ describe("computeMarketSignals", () => {
   });
 
   it("shows a recorded CPM and the spend at the stored audience", () => {
-    const signal = byId(
+    const brand = byId(
       computeMarketSignals({ recordedCpms: [28, 22], audienceSize: 40_000 }),
       "pricing"
     );
-    expect(signal.value).toBe("$22–$28 CPM · $880–$1,120 per spot at 40,000 downloads");
+    expect(brand.value).toBe("$22\u2013$28 CPM \u00b7 $880\u2013$1,120 per spot");
+    expect(brand.value.toLowerCase()).not.toContain("downloads");
+
+    const owner = byId(
+      computeMarketSignals({
+        recordedCpms: [28, 22],
+        audienceSize: 40_000,
+        audienceViewer: "owner",
+      }),
+      "pricing"
+    );
+    expect(owner.value).toBe(
+      "$22\u2013$28 CPM \u00b7 $880\u2013$1,120 per spot at 40,000 downloads"
+    );
   });
 
   it("shows a flat rate beside a CPM without blending them", () => {

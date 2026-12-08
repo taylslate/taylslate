@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { findAudienceLeaks } from "@/lib/shows/audience-visibility";
 import { NextRequest, NextResponse } from "next/server";
 import type { Show } from "@/lib/data/types";
 
@@ -285,6 +286,7 @@ describe("GET /api/campaigns/[id]/show-search", () => {
       inPlan: false,
     });
     const text = JSON.stringify(body);
+    expect(findAudienceLeaks(body)).toEqual([]);
     expect(text).not.toContain("owner@example.com");
     expect(text).not.toContain("feeds.example");
     expect(text).not.toContain("apple_id");

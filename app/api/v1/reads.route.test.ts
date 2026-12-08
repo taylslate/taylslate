@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { findAudienceLeaks } from "@/lib/shows/audience-visibility";
 import { NextRequest } from "next/server";
 import type { MemoryAdmin } from "@/lib/api/memory-admin";
 import type { DomainAdmin } from "./test-admin";
@@ -7,7 +8,10 @@ const bridge = vi.hoisted(() => ({
   keys: null as MemoryAdmin | null,
   data: null as DomainAdmin | null,
   authUsers: [] as { id: string; email: string }[],
-  recordEvent: vi.fn(async (_input: unknown) => undefined),
+  recordEvent: vi.fn(async (input: unknown) => {
+    void input;
+    return undefined;
+  }),
 }));
 
 vi.mock("@supabase/ssr", () => ({
@@ -453,6 +457,7 @@ describe("brand isolation", () => {
     expect(ownedShow.verified).toBe(false);
     expect(Object.keys(ownedShow).sort()).toEqual([...SHOW_FIELDS].sort());
     const body = JSON.stringify(rows);
+    expect(findAudienceLeaks(rows)).toEqual([]);
     expect(body).not.toContain("secret@example.com");
     expect(body).not.toContain("owned@example.com");
     expect(ownedShow.contact?.email ?? null).toBeNull();

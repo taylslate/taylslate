@@ -30,7 +30,12 @@ import { isBrandSide } from "@/lib/nav/items";
 import { getPodscanClientSafe } from "@/lib/podscan/client";
 import { searchPodcasts } from "@/lib/podscan/search";
 import type { PodscanPodcast } from "@/lib/podscan/types";
-import { fullShowIdsForCaller, projectShowsForViewer } from "@/lib/shows/public-fields";
+import { audienceForViewer, type AudienceViewer } from "@/lib/shows/audience-visibility";
+import {
+  audienceOwnerIdsForCaller,
+  fullShowIdsForCaller,
+  projectShowsForViewer,
+} from "@/lib/shows/public-fields";
 import { attachVisibleShowContacts, contactVisibleShowIds } from "@/lib/relay/contact-visibility";
 import { stripCampaignContactKeys } from "@/lib/relay/campaign-contacts";
 import { SHOW_READ_COLUMNS } from "@/lib/shows/read-columns";
@@ -60,8 +65,8 @@ export interface DirectSearchHit {
   key: string;
   name: string;
   platform: "podcast" | "youtube";
-  audienceSize: number;
-  /** Set only when the catalog row already has a positive stored range. */
+  audienceSize: number | null;
+  /** Set only when the viewer may see a positive stored range. */
   audienceLow?: number;
   audienceHigh?: number;
   categories: string[];
@@ -179,14 +184,13 @@ export async function searchShowsByName(
       .map((show) => show.podscan_id)
       .filter((id): id is string => typeof id === "string" && id.length > 0)
   );
-  const fullIds = await fullShowIdsForCaller(
-    userId,
-    catalog.map((show) => ({
-      id: show.id,
-      contact: show.contact,
-      data_sources: show.data_sources,
-    }))
-  );
+  const accessRows = catalog.map((show) => ({
+    id: show.id,
+    contact: show.contact,
+    data_sources: show.data_sources,
+  }));
+  const fullIds = await fullShowIdsForCaller(userId, accessRows);
+  const ownerIds = await audienceOwnerIdsForCaller(userId, accessRows);
   let contactIds = new Set<string>();
   try {
     contactIds = await contactVisibleShowIds(userId, [...fullIds]);
@@ -194,10 +198,11 @@ export async function searchShowsByName(
     contactIds = new Set();
   }
   const withContacts = await attachVisibleShowContacts(catalog, contactIds);
-  const projected = projectShowsForViewer(withContacts, fullIds, contactIds);
+  const projected = projectShowsForViewer(withContacts, fullIds, contactIds, ownerIds);
   const results: DirectSearchHit[] = [];
   for (const row of projected) {
-    const hit = catalogHit(row);
+    const id = row && typeof row === "object" && "id" in row && typeof row.id === "string" ? row.id : "";
+    const hit = catalogHit(row, ownerIds.has(id) ? "owner" : "brand");
     if (hit) results.push(hit);
   }
   if (openCatalog.ok) {
@@ -540,22 +545,33 @@ function toDiscoveryPodcast(podcast: PodscanPodcast): DiscoveryPodcast {
   };
 }
 
-function catalogHit(row: unknown): DirectSearchHit | null {
+function catalogHit(row: unknown, viewer: AudienceViewer): DirectSearchHit | null {
   if (!row || typeof row !== "object") return null;
   const show = row as Record<string, unknown>;
   const id = typeof show.id === "string" ? show.id.toLowerCase() : "";
   const name = nonEmpty(show.name);
   if (!UUID.test(id) || !name) return null;
-  return {
+  const range = audienceRangeProps(show);
+  const visible = audienceForViewer(
+    {
+      audienceSize: finiteNumber(show.audience_size ?? show.audienceSize),
+      audienceLow: range.audienceLow,
+      audienceHigh: range.audienceHigh,
+    },
+    viewer
+  );
+  const hit: DirectSearchHit = {
     key: `show:${id}`,
     name,
     platform: show.platform === "youtube" ? "youtube" : "podcast",
-    audienceSize: finiteNumber(show.audience_size),
+    audienceSize: typeof visible.audienceSize === "number" ? visible.audienceSize : null,
     categories: stringList(show.categories).slice(0, 5),
     imageUrl: nonEmpty(show.image_url) ?? null,
     origin: "taylslate",
-    ...audienceRangeProps(show),
   };
+  if (typeof visible.audienceLow === "number") hit.audienceLow = visible.audienceLow;
+  if (typeof visible.audienceHigh === "number") hit.audienceHigh = visible.audienceHigh;
+  return hit;
 }
 
 function openCatalogHit(row: OpenCatalogRow): DirectSearchHit | null {
@@ -563,11 +579,12 @@ function openCatalogHit(row: OpenCatalogRow): DirectSearchHit | null {
   if (!CATALOG_KEY.test(`catalog:${id}`)) return null;
   const name = nonEmpty(decodeHtml(row.title));
   if (!name) return null;
+  const visible = audienceForViewer({ audienceSize: 0 }, "brand");
   return {
     key: `catalog:${id}`,
     name,
     platform: "podcast",
-    audienceSize: 0,
+    audienceSize: typeof visible.audienceSize === "number" ? visible.audienceSize : null,
     categories: stringList(row.categories).slice(0, 5),
     imageUrl: null,
     origin: "taylslate",
@@ -591,11 +608,15 @@ function podscanHit(podcast: PodscanPodcast): DirectSearchHit | null {
   if (!PODSCAN_ID.test(podcast.podcast_id ?? "")) return null;
   const name = nonEmpty(decodeHtml(podcast.podcast_name ?? ""));
   if (!name) return null;
+  const visible = audienceForViewer(
+    { audienceSize: finiteNumber(podcast.reach?.audience_size) },
+    "brand"
+  );
   return {
     key: `podscan:${podcast.podcast_id}`,
     name,
     platform: "podcast",
-    audienceSize: finiteNumber(podcast.reach?.audience_size),
+    audienceSize: typeof visible.audienceSize === "number" ? visible.audienceSize : null,
     categories: podscanCategories(podcast).slice(0, 5),
     imageUrl: nonEmpty(podcast.podcast_image_url) ?? null,
     origin: "podscan",

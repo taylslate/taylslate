@@ -2,6 +2,8 @@
 // object field by field. Payment, payout, fee, envelope, and note columns
 // are not copied. Net amounts and other party ids are left out.
 
+import { audienceForViewer } from "@/lib/shows/audience-visibility";
+
 export const DEMOGRAPHIC_FIELDS = [
   "age_18_24",
   "age_25_34",
@@ -332,15 +334,23 @@ export function serializeShow(
     typeof verifiedOrOptions === "object" &&
     verifiedOrOptions !== null &&
     verifiedOrOptions.contactVisible === true;
+  const hiddenAudience = audienceForViewer(
+    {
+      audience_size: row.audience_size,
+      audience_low: row.audience_low,
+      audience_high: row.audience_high,
+    },
+    "brand"
+  );
   const body: SerializedShow = {
     id: requiredText(row.id),
     name: requiredText(row.name),
     slug: textOrNull(row.slug),
     platform: textOrNull(row.platform),
     categories: stringList(row.categories),
-    audience_size: null,
-    audience_low: null,
-    audience_high: null,
+    audience_size: hiddenAudience.audience_size as null,
+    audience_low: hiddenAudience.audience_low as null,
+    audience_high: hiddenAudience.audience_high as null,
     audience_unmeasured: true,
     description: textOrNull(row.description),
     image_url: textOrNull(row.image_url),

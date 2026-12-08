@@ -8,6 +8,8 @@ import { syncShowClaim } from "@/lib/ownership/persist";
 import type { ShowProfile } from "@/lib/data/types";
 import { showEditGrantIds } from "@/lib/ownership/edit-rights";
 import type { ShowGeoIdentity } from "@/lib/shows/apply-geography";
+import { redactGroupedSurfaceAudience } from "@/lib/shows/audience-visibility";
+import { audienceOwnerIdsForCaller } from "@/lib/shows/public-fields";
 import { redactSurfaceSocials } from "@/lib/shows/surface-visibility";
 import {
   chooseSurfaceShowId,
@@ -184,6 +186,26 @@ export async function listPublishedSurfacesForShows(
     console.error("[listPublishedSurfacesForShows]", err);
     return {};
   }
+}
+
+/**
+ * Same published surfaces, with audience_size nulled unless this viewer
+ * owns the catalog show. Pricing and IO callers keep listPublishedSurfacesForShows.
+ */
+export async function listPublishedSurfacesForViewer(
+  showIds: string[],
+  viewerUserId?: string | null
+): Promise<Record<string, SellableSurface[]>> {
+  const grouped = await listPublishedSurfacesForShows(showIds, viewerUserId);
+  const viewer = typeof viewerUserId === "string" ? viewerUserId.trim() : "";
+  let ownerIds = new Set<string>();
+  if (viewer) {
+    ownerIds = await audienceOwnerIdsForCaller(
+      viewer,
+      showIds.map((id) => ({ id }))
+    );
+  }
+  return redactGroupedSurfaceAudience(grouped, ownerIds);
 }
 
 /**

@@ -5,6 +5,7 @@ import type { Show } from "@/lib/data/types";
 import { canEditShow, isShowsAdmin, showWritePatch } from "@/lib/shows/can-edit-show";
 import {
   attachOwnershipStatus,
+  audienceOwnerIdsForCaller,
   fullShowIdsForCaller,
   hasOwnershipStatus,
   ownershipVisibleIds,
@@ -43,9 +44,10 @@ export async function GET(
       }
     }
     const fullIds = await fullShowIdsForCaller(user.id, [show]);
+    const ownerIds = await audienceOwnerIdsForCaller(user.id, [show]);
     const contactIds = await contactVisibleShowIds(user.id, [show.id]);
     const [withContact] = await attachVisibleShowContacts([show], contactIds);
-    const [projected] = projectShowsForViewer([withContact], fullIds, contactIds);
+    const [projected] = projectShowsForViewer([withContact], fullIds, contactIds, ownerIds);
     if (!hasOwnershipStatus(projected)) {
       return NextResponse.json({ show: projected });
     }

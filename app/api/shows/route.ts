@@ -10,6 +10,7 @@ import {
 import { isShowsAdmin } from "@/lib/shows/can-edit-show";
 import {
   attachOwnershipStatus,
+  audienceOwnerIdsForCaller,
   fullShowIdsForCaller,
   hasOwnershipStatus,
   ownershipVisibleIds,
@@ -91,9 +92,10 @@ export async function GET(request: NextRequest) {
         : await getAllShows()
     );
     const fullIds = await fullShowIdsForCaller(user.id, loaded);
+    const ownerIds = await audienceOwnerIdsForCaller(user.id, loaded);
     const contactIds = await contactVisibleShowIds(user.id, [...fullIds]);
     const shows = await attachVisibleShowContacts(loaded, contactIds);
-    const projected = projectShowsForViewer(shows, fullIds, contactIds);
+    const projected = projectShowsForViewer(shows, fullIds, contactIds, ownerIds);
     if (!projected.some((show) => hasOwnershipStatus(show))) {
       return NextResponse.json(await withVerified(projected));
     }

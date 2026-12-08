@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { findAudienceLeaks } from "@/lib/shows/audience-visibility";
 import { OWN_SIGNAL_DISCLOSURE } from "@/lib/youtube/policy";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -7,9 +8,7 @@ const CREATOR_KEYS = [
   "title",
   "thumbnailUrl",
   "country",
-  "subscriberCount",
   "videoCount",
-  "averageViews",
   "averageViewsLabel",
   "nicheTags",
   "ownSignalDisclosure",
@@ -134,14 +133,15 @@ describe("GET /api/library/creators", () => {
       title: "Sauna Lab",
       thumbnailUrl: "https://i.ytimg.com/vi/lab/hqdefault.jpg",
       country: "US",
-      subscriberCount: 12000,
       videoCount: 40,
-      averageViews: 22000,
       averageViewsLabel: "recent",
       nicheTags: ["Health"],
       ownSignalDisclosure: OWN_SIGNAL_DISCLOSURE,
       youtubeUrl: `https://www.youtube.com/channel/${CHANNEL}`,
     });
+    expect(JSON.stringify(body)).not.toContain("12000");
+    expect(JSON.stringify(body)).not.toContain("22000");
+    expect(findAudienceLeaks(body)).toEqual([]);
     expect(JSON.stringify(body)).not.toContain("hidden@creator.test");
     expect(JSON.stringify(body)).not.toContain("\"description\"");
     expect(JSON.stringify(body)).not.toContain("This stays off the search response.");

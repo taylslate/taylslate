@@ -5115,3 +5115,13 @@ The hardcoded vitest counts in `docs/jobs/STYLE-AUTH1.md:47` and in the STYLE-AU
 Grep after the change found navigations the inventory did not name. They were left alone because this lane's file list does not include them. Constant destinations: settings billing, shows, campaigns, dashboard, and CRM `redirect("/login")` or `redirect("/dashboard")` calls, plus `components/marketing/audience-toggle.tsx` (`/` or `/for-shows` only). `app/api/youtube/connect/route.ts` redirects to Google's authorize URL on purpose. `app/(dashboard)/campaigns/generated/page.tsx` does `router.replace` to `/campaigns/` plus an id read from localStorage. An id of dot segments could normalize to a protocol-relative path. Not changed here.
 
 No migration. No env change. `PODSCAN_LIVE` was not touched. `scripts/apply-auth-email-templates.ts` was not run.
+
+## NOAUD1
+
+Brand-facing audience numbers now go through `lib/shows/audience-visibility.ts`. With `BRAND_AUDIENCE_RANGE_ENABLED` false, a brand gets null size and range fields and `audience_unmeasured: true`. A show owner, an approved roster agent, and an internal admin still see the stored numbers. A brand with a deal on the show does not.
+
+The later switch is `brandMayViewRange`. It returns true only when the flag is on and the show is both `claimed` and `ownerEntered`. That path keeps the low and high bounds and still nulls the exact size. No caller passes those flags yet. No column exists. Turn it on later by setting the flag and passing the two booleans from the claim record. Do not send `audience_size` to a brand.
+
+`deals/new` flat-rate summary already shows Rate per episode and Total net when the flat rate is typed and Guaranteed Downloads is empty. The page was not changed. The form still requires Guaranteed Downloads (min 100) and `lib/deals/create-input.ts` still rejects a value below 1. `deals.guaranteed_downloads` is NOT NULL. Leaving that gate is a decision for Chris.
+
+Media plan, discovery list, and legacy campaign detail still compute spot price, line total, blended CPM, and per-episode dollars from audience props. Those screens hide the counts. The numbers remain in the client props for that math.

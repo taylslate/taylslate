@@ -20,7 +20,7 @@ import {
   recordCampaignCreate,
   recordOutreachDraft,
 } from "@/lib/api/v1/writes";
-import { fullShowIdsForCaller, projectShows } from "@/lib/shows/public-fields";
+import { audienceOwnerIdsForCaller, fullShowIdsForCaller, projectShows } from "@/lib/shows/public-fields";
 import {
   UnknownToolError,
   isMcpToolName,
@@ -370,13 +370,15 @@ async function listShowsTool(ctx: ToolContext, args: ValidatedArgs): Promise<unk
   const pageArgs = asList(args);
   const page = await listShows(ctx.brandId, pageRequest(pageArgs.cursor, pageArgs.limit));
   const fullIds = await fullShowIdsForCaller(ctx.brandId, page.data);
-  return { data: projectShows(page.data, fullIds), next_cursor: page.nextCursor };
+  const ownerIds = await audienceOwnerIdsForCaller(ctx.brandId, page.data);
+  return { data: projectShows(page.data, fullIds, ownerIds), next_cursor: page.nextCursor };
 }
 
 async function getShowTool(ctx: ToolContext, args: ValidatedArgs): Promise<unknown> {
   const show = await getShow(ctx.brandId, asId(args));
   const fullIds = await fullShowIdsForCaller(ctx.brandId, [show]);
-  const [projected] = projectShows([show], fullIds);
+  const ownerIds = await audienceOwnerIdsForCaller(ctx.brandId, [show]);
+  const [projected] = projectShows([show], fullIds, ownerIds);
   return { data: projected };
 }
 

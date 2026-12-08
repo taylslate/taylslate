@@ -13,7 +13,9 @@
 // brand_profile_id, or when an approved roster link does. A deal
 // show_profile_id is not a full-row grant. show_profiles.podscan_id is
 // not read. GET /api/shows still returns an agent's roster before this
-// helper runs.
+// helper runs. Audience numbers stay on that full row only for an edit
+// grant, an approved roster link, or an internal admin. A deal brand
+// gets the full row with audience fields nulled.
 //
 // ownership_status uses the same edit grant. A brand deal does not.
 
@@ -21,6 +23,8 @@ import type { Show } from "@/lib/data/types";
 import { ownershipStatusFromRow } from "@/lib/data/show-transform";
 import { showEditGrantIds } from "@/lib/ownership/edit-rights";
 import { redactShowContact } from "@/lib/relay/contact-visibility";
+import { isShowsAdmin } from "@/lib/shows/can-edit-show";
+import { audienceForViewer } from "@/lib/shows/audience-visibility";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export const PUBLIC_SHOW_FIELDS = [
@@ -59,13 +63,21 @@ export function toPublicShowFields(row: unknown): PublicShowFields {
   const categories = Array.isArray(show.categories)
     ? show.categories.filter((category): category is string => typeof category === "string")
     : [];
+  const hidden = audienceForViewer(
+    {
+      audience_size: show.audience_size,
+      audience_low: show.audience_low,
+      audience_high: show.audience_high,
+    },
+    "brand"
+  );
   const out: PublicShowFields = {
     id: typeof show.id === "string" ? show.id : "",
     name: typeof show.name === "string" ? show.name : "",
     platform,
-    audience_size: null,
-    audience_low: null,
-    audience_high: null,
+    audience_size: hidden.audience_size as null,
+    audience_low: hidden.audience_low as null,
+    audience_high: hidden.audience_high as null,
     audience_unmeasured: true,
     categories,
   };
@@ -78,22 +90,29 @@ export function toPublicShowFields(row: unknown): PublicShowFields {
 
 export function projectShows<T extends { id: string }>(
   shows: T[],
-  fullIds: ReadonlySet<string>
+  fullIds: ReadonlySet<string>,
+  ownerIds?: ReadonlySet<string>
 ): Array<T | PublicShowFields> {
-  return shows.map((show) =>
-    fullIds.has(show.id) ? show : toPublicShowFields(show)
-  );
+  const owners = ownerIds ?? new Set<string>();
+  return shows.map((show) => {
+    if (!fullIds.has(show.id)) return toPublicShowFields(show);
+    if (owners.has(show.id)) return show;
+    return audienceForViewer(show, "brand");
+  });
 }
 
 export function projectShowsForViewer<T extends { id: string; contact?: { email?: string | null } | null }>(
   shows: T[],
   fullIds: ReadonlySet<string>,
-  contactVisible: ReadonlySet<string>
+  contactVisible: ReadonlySet<string>,
+  ownerIds?: ReadonlySet<string>
 ): Array<T | PublicShowFields> {
+  const owners = ownerIds ?? new Set<string>();
   return shows.map((show) => {
     if (!fullIds.has(show.id)) return toPublicShowFields(show);
-    if (contactVisible.has(show.id)) return show;
-    return redactShowContact(show);
+    const full = contactVisible.has(show.id) ? show : redactShowContact(show);
+    if (owners.has(show.id)) return full;
+    return audienceForViewer(full, "brand");
   });
 }
 
@@ -168,6 +187,31 @@ export async function ownershipVisibleIds(
     userId,
     shows.map((show) => show.id)
   );
+}
+
+/**
+ * Show ids whose audience numbers this caller may see. An edit grant,
+ * an approved roster link, or an internal admin. A deal tie is not an
+ * owner. Fail closed: a read error yields none.
+ */
+export async function audienceOwnerIdsForCaller(
+  userId: string,
+  shows: Array<{ id: string }>
+): Promise<Set<string>> {
+  const ids = new Set<string>();
+  if (!userId || shows.length === 0) return ids;
+  try {
+    if (await isShowsAdmin(userId)) {
+      for (const show of shows) ids.add(show.id);
+      return ids;
+    }
+    const showIds = shows.map((show) => show.id);
+    for (const showId of await showEditGrantIds(userId, showIds)) ids.add(showId);
+    for (const showId of await rosterShowIds(userId, showIds)) ids.add(showId);
+  } catch {
+    console.warn("[audienceOwnerIdsForCaller]", "unknown");
+  }
+  return ids;
 }
 
 /**

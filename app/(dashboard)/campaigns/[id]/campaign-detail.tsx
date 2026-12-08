@@ -4,12 +4,14 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Campaign, OutreachDraft } from "@/lib/data";
+import { audienceDisplay, audienceTotalDisplay } from "@/lib/shows/audience-visibility";
 
 function ShowAvatar({ name, imageUrl }: { name: string; imageUrl?: string }) {
   const [imgError, setImgError] = useState(false);
 
   if (imageUrl && !imgError) {
     return (
+      // eslint-disable-next-line @next/next/no-img-element -- show art is a remote URL
       <img
         src={imageUrl}
         alt={name}
@@ -303,11 +305,13 @@ export default function CampaignDetail({ campaign }: { campaign: Campaign }) {
           <div className="text-xl font-bold text-[var(--ts-ink-on-paper)]">${totalAllocated.toLocaleString()}</div>
           <div className="text-xs text-[var(--ts-ink-muted-on-paper)] mt-0.5">of ${campaign.budget_total.toLocaleString()}</div>
         </div>
+        {audienceTotalDisplay(totalImpressions, "brand").hidden ? null : (
         <div className="p-4 bg-[var(--ts-paper)] rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)]">
           <div className="text-xs text-[var(--ts-ink-muted-on-paper)] font-medium uppercase tracking-wider mb-1">Est. Impressions</div>
           <div className="text-xl font-bold text-[var(--ts-ink-on-paper)]">{(totalImpressions / 1000).toFixed(0)}K</div>
           <div className="text-xs text-[var(--ts-ink-muted-on-paper)] mt-0.5">total reach</div>
         </div>
+        )}
         <div className="p-4 bg-[var(--ts-paper)] rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)]">
           <div className="text-xs text-[var(--ts-ink-muted-on-paper)] font-medium uppercase tracking-wider mb-1">Shows Selected</div>
           <div className="text-xl font-bold text-[var(--ts-ink-on-paper)]">{totalShowCount}</div>
@@ -351,7 +355,7 @@ export default function CampaignDetail({ campaign }: { campaign: Campaign }) {
                 <div className="flex-1 h-px bg-[var(--ts-hairline-on-paper)]" />
               </div>
               <div className="space-y-3">
-                {recommendations.map((show, index) => {
+                {recommendations.map((show) => {
                   const isSelected = selectedShows.includes(show.show_id);
                   return (
                     <div key={show.show_id} className={`p-5 bg-[var(--ts-paper)] rounded-[var(--ts-radius)] border transition-all ${
@@ -387,7 +391,9 @@ export default function CampaignDetail({ campaign }: { campaign: Campaign }) {
                             ))}
                           </div>
                           <div className="flex items-center gap-6 text-sm">
+                            {audienceDisplay(show, "brand").hidden ? null : (
                             <div><span className="text-[var(--ts-ink-muted-on-paper)]">Downloads: </span><span className="font-medium text-[var(--ts-ink-on-paper)]">{(show.audience_size / 1000).toFixed(0)}K/ep</span></div>
+                            )}
                             <div><span className="text-[var(--ts-ink-muted-on-paper)]">CPM: </span><span className="font-medium text-[var(--ts-ink-on-paper)]">${show.estimated_cpm}</span></div>
                             <div><span className="text-[var(--ts-ink-muted-on-paper)]">Per Episode: </span><span className="font-medium text-[var(--ts-ink-on-paper)]">${Math.round((show.audience_size / 1000) * show.estimated_cpm).toLocaleString()}</span></div>
                             <div><span className="text-[var(--ts-ink-muted-on-paper)]">Episodes: </span><span className="font-medium text-[var(--ts-ink-on-paper)]">{show.num_episodes}x {show.placement}</span></div>
@@ -428,7 +434,7 @@ export default function CampaignDetail({ campaign }: { campaign: Campaign }) {
                 <div className="flex-1 h-px bg-[var(--ts-hairline-on-paper)]" />
               </div>
               <div className="space-y-3">
-                {youtubeRecs.map((show, index) => {
+                {youtubeRecs.map((show) => {
                   const isSelected = selectedShows.includes(show.show_id);
                   return (
                     <div key={show.show_id} className={`p-5 bg-[var(--ts-paper)] rounded-[var(--ts-radius)] border transition-all ${
@@ -464,7 +470,9 @@ export default function CampaignDetail({ campaign }: { campaign: Campaign }) {
                             ))}
                           </div>
                           <div className="flex items-center gap-6 text-sm">
+                            {audienceDisplay(show, "brand").hidden ? null : (
                             <div><span className="text-[var(--ts-ink-muted-on-paper)]">Avg Views: </span><span className="font-medium text-[var(--ts-ink-on-paper)]">{(show.audience_size / 1000).toFixed(0)}K/video</span></div>
+                            )}
                             <div><span className="text-[var(--ts-ink-muted-on-paper)]">Fee: </span><span className="font-medium text-[var(--ts-ink-on-paper)]">${show.flat_fee_per_video.toLocaleString()}/video</span></div>
                             <div><span className="text-[var(--ts-ink-muted-on-paper)]">Videos: </span><span className="font-medium text-[var(--ts-ink-on-paper)]">{show.num_videos}x integration</span></div>
                             <div><span className="text-[var(--ts-ink-muted-on-paper)]">Allocation: </span><span className="font-semibold text-[var(--ts-ink-on-paper)]">${show.allocated_budget.toLocaleString()}</span></div>
@@ -526,7 +534,9 @@ export default function CampaignDetail({ campaign }: { campaign: Campaign }) {
                   ))}
                 </div>
                 <div className="flex items-center gap-4 text-xs text-[var(--ts-ink-muted-on-paper)] mb-3">
+                  {audienceDisplay(show, "brand").hidden ? null : (
                   <span>{(show.audience_size / 1000).toFixed(0)}K {show.platform === "youtube" ? "views" : "downloads"}</span>
+                  )}
                   {show.platform === "youtube" && show.flat_fee && <span>${show.flat_fee.toLocaleString()}/video</span>}
                   {show.platform === "podcast" && show.estimated_cpm && <span>${show.estimated_cpm} CPM</span>}
                   {show.network && <span>{show.network}</span>}

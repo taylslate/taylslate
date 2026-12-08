@@ -56,6 +56,7 @@ vi.mock("@/lib/shows/can-edit-show", () => ({
   },
 }));
 
+import { findAudienceLeaks } from "@/lib/shows/audience-visibility";
 import { GET, PATCH } from "./route";
 
 function call() {
@@ -192,7 +193,14 @@ describe("GET /api/shows/[id]", () => {
     getShowById.mockResolvedValueOnce(show);
     admin({ deals: [{ show_id: SHOW, brand_id: "brand-1" }] });
     const brand = await getShow();
-    expect((await brand.json()).show).not.toHaveProperty("ownership_status");
+    const brandShow = (await brand.json()).show;
+    expect(brandShow).not.toHaveProperty("ownership_status");
+    expect(brandShow.audience_size).toBeNull();
+    expect(brandShow.audience_low).toBeNull();
+    expect(brandShow.audience_high).toBeNull();
+    expect(brandShow.audience_unmeasured).toBe(true);
+    expect(brandShow.rate_card).toEqual(show.rate_card);
+    expect(findAudienceLeaks(brandShow)).toEqual([]);
 
     getUser.mockResolvedValueOnce({ data: { user: { id: "show-user" } } });
     getShowById.mockResolvedValueOnce(show);
@@ -232,7 +240,10 @@ describe("GET /api/shows/[id]", () => {
     grantIds.mockResolvedValue(new Set());
     const brandBody = await (await getShow()).json();
     expect(brandBody.show.rate_card).toEqual(show.rate_card);
+    expect(brandBody.show.audience_size).toBeNull();
+    expect(brandBody.show.audience_unmeasured).toBe(true);
     expect(brandBody.show).not.toHaveProperty("ownership_status");
+    expect(findAudienceLeaks(brandBody)).toEqual([]);
   });
 
   it("returns the full row for a verified rep", async () => {
@@ -242,7 +253,9 @@ describe("GET /api/shows/[id]", () => {
     admin({ roster: [{ show_id: SHOW, status: "approved" }] });
     const res = await getShow();
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ show });
+    const body = await res.json();
+    expect(body).toEqual({ show });
+    expect(body.show.audience_size).toBe(12000);
   });
 
   it("returns 404 for a hidden show when the caller is not the creator or an admin", async () => {
@@ -287,7 +300,7 @@ describe("GET /api/shows/[id]", () => {
     });
     expect(JSON.stringify(body)).not.toContain("hidden@show.test");
     expect(JSON.stringify(body)).not.toContain("midroll_cpm");
-    expect(isShowsAdmin).toHaveBeenCalledTimes(1);
+    expect(isShowsAdmin).toHaveBeenCalledTimes(2);
   });
 
   it("returns a hidden show to an admin who did not create it as public fields", async () => {

@@ -3,7 +3,7 @@
 import { useState, useMemo, useCallback, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { formatAudienceRange } from "@/lib/catalog/format-audience-range";
+import { audienceDisplay, audienceTotalDisplay } from "@/lib/shows/audience-visibility";
 import type { Campaign, ScoredShowRecord } from "@/lib/data/types";
 import { isBriefV2 } from "@/lib/data/types";
 import SurfaceAddons from "@/components/shows/SurfaceAddons";
@@ -76,6 +76,7 @@ export default function DiscoveryList({ campaign, surfacesByShowId = {} }: Disco
   const [selectedIds, setSelectedIds] = useState<Set<string>>(initialSelections);
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [sortBy, setSortBy] = useState<SortOption>("best_match");
+  const hideAudienceSort = audienceDisplay({ audienceSize: 1 }, "brand").hidden;
   const [isSaving, setIsSaving] = useState(false);
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -263,7 +264,7 @@ export default function DiscoveryList({ campaign, surfacesByShowId = {} }: Disco
           className="rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-3 py-1.5 text-xs text-[var(--ts-ink-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none"
         >
           <option value="best_match">Best match</option>
-          <option value="audience_size">Audience size</option>
+          {hideAudienceSort ? null : <option value="audience_size">Audience size</option>}
           <option value="lowest_cpm">Lowest CPM</option>
           <option value="ad_engagement">Ad engagement</option>
         </select>
@@ -313,7 +314,11 @@ export default function DiscoveryList({ campaign, surfacesByShowId = {} }: Disco
           <div className="w-px h-8 bg-[var(--ts-hairline-on-paper)]" />
           <div>
             <div className="text-xs text-[var(--ts-ink-muted-on-paper)]">Est. Impressions</div>
-            <div className="text-lg font-bold text-[var(--ts-ink-on-paper)]">{formatNumber(planSummary.totalImpressions)}</div>
+            <div className="text-lg font-bold text-[var(--ts-ink-on-paper)]">
+              {audienceTotalDisplay(planSummary.totalImpressions, "brand").hidden
+                ? "Unmeasured"
+                : formatNumber(planSummary.totalImpressions)}
+            </div>
           </div>
           <div className="w-px h-8 bg-[var(--ts-hairline-on-paper)]" />
           <div>
@@ -353,7 +358,7 @@ function ShowRow({
   surfaces: SellableSurface[];
 }) {
   const safety = show.brandSafety ? riskBadge(show.brandSafety.maxRiskLevel) : null;
-  const audienceRange = formatAudienceRange(show.audienceLow, show.audienceHigh);
+  const audienceLabel = audienceDisplay(show, "brand");
 
   return (
     <div
@@ -414,7 +419,7 @@ function ShowRow({
       </div>
 
       {/* Audience estimate, confirmed at outreach */}
-      <div className={`text-center flex-shrink-0 ${audienceRange ? "min-w-24 px-1" : "w-20"}`}>
+      <div className={`text-center flex-shrink-0 ${audienceLabel.hidden ? "w-24" : audienceLabel.text ? "min-w-24 px-1" : "w-20"}`}>
         <div
           className="text-xs text-[var(--ts-ink-muted-on-paper)]"
           title="Estimated, confirmed at outreach"
@@ -422,7 +427,7 @@ function ShowRow({
           Audience · est.
         </div>
         <div className="text-sm font-medium text-[var(--ts-ink-on-paper)]">
-          {audienceRange ?? formatNumber(show.audienceSize)}
+          {audienceLabel.hidden ? "Unmeasured" : (audienceLabel.text ?? formatNumber(show.audienceSize))}
         </div>
       </div>
 
