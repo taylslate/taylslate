@@ -68,7 +68,7 @@ Load-bearing standing rules swept from every wave. Reintroducing any of these si
 - **`LLM_MAX_RETRIES` stays 0** — do not wrap Claude API calls in retry loops; the setting is deliberate.
 - **Turbopack + Stripe/DocuSign SDKs (UMD) need THREE things together** (`lib/stripe/server.ts`, `lib/docusign/client.ts`, `next.config.ts`); removing any one breaks prod. (1) Load via `createRequire(import.meta.url)` inside a `new Function("require", …)` body — NOT `(0,eval)("require")`, which threw `require is not defined` at runtime because Turbopack emits these as ESM server modules with no global `require`. (2) The `new Function` keeps the specifier opaque so the bundler can't trace the AMD/UMD wrapper (`TP1200` build failure). (3) BUT that opacity also hides the packages from Next's file tracer, so `serverExternalPackages` alone does NOT pack them → runtime `Cannot find module 'docusign-esign'`. `next.config.ts` force-includes each SDK's **full transitive closure** (computed from `node_modules` at build time) via `outputFileTracingIncludes["/api/**"]`. Verify after changes by grepping the route's `.next/server/**/route.js.nft.json` for `node_modules/docusign-esign/`. Do NOT revert to eval-require or drop the tracing includes.
 - **Brand safety is metadata — shown but never used to exclude shows** from discovery.
-- **Two Podscan clients — one is dead code.** `lib/enrichment/podscan.ts` is the LIVE path (discovery via `/episodes/search` + the admin enrich routes). `lib/podscan/` feeds ONLY the **Wave 5 scorer** (`lib/scoring/index.ts` + `scoring/dimensions/audience-fit.ts`) — orphaned, nothing imports it; live discovery is `runConvictionDiscovery`. Add new Podscan fetches to `lib/enrichment/podscan.ts`; don't wire into or resurrect the Wave 5 scorer (its demographics/audience-fit neutral fallback never executes).
+- **The catalog is `open_catalog` (Podcast Index).** The live Podscan code is archived under `archive/podscan/`. Do not wire a Podscan client back into discovery, enrich, or the Wave 5 scorer.
 
 ## Supabase Conventions (REQUIRED)
 
@@ -95,7 +95,7 @@ Grants go before the RLS/policy block. Migrations 001–019 are grandfathered; c
 - **Payments:** Stripe Connect (Express, SetupIntent card-on-file, pay-as-delivers per episode)
 - **E-signature:** DocuSign (sandbox configured; production gated on Starter plan)
 - **Email:** Resend (taylslate.com verified)
-- **Show data:** Podscan (Category Leaders, Podcast Search, Discover) · **YouTube:** YouTube Data API v3 · **Verification (future):** Podscribe preferred, RSS/transcript fallback
+- **Show data:** open_catalog (Podcast Index). The live Podscan code is archived. · **YouTube:** YouTube Data API v3 · **Verification (future):** Podscribe preferred, RSS/transcript fallback
 
 ## Data Schema
 

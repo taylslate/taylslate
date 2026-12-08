@@ -1,17 +1,16 @@
 import { describe, it, expect } from "vitest";
 
-import { clearLivePodscanCache, peekLiveAudience } from "@/lib/podscan/live";
 import { persistPayloadForShow } from "./podscan-persist";
 import {
   openCatalogRowToShow,
   podscanPodcastToShow,
   podscanDemographicsToShowDemographics,
   youtubeChannelToShow,
+  type PodcastInput,
 } from "./format-discovered-show";
 import type { YouTubeChannelDetails } from "@/lib/enrichment/youtube";
-import type { PodscanDemographics, PodscanPodcast } from "@/lib/enrichment/podscan";
 
-function makePodcast(overrides: Partial<PodscanPodcast> = {}): PodscanPodcast {
+function makePodcast(overrides: Partial<PodcastInput> = {}): PodcastInput {
   return {
     podcast_id: "pd_abc123",
     podcast_name: "Recovery Lab",
@@ -31,7 +30,6 @@ describe("podscanPodcastToShow", () => {
 
 describe("openCatalogRowToShow", () => {
   it("builds an owned podcast with unknown audience and no owner email", () => {
-    clearLivePodscanCache();
     const show = openCatalogRowToShow({
       podcast_index_id: 42,
       title: "Health &amp; Cast",
@@ -61,7 +59,6 @@ describe("openCatalogRowToShow", () => {
     expect(show.is_verified).toBe(false);
     expect(show.episode_cadence).toBe("daily");
     expect(show.rate_card).toEqual({ midroll_cpm: 18, preroll_cpm: 12, postroll_cpm: 8 });
-    expect(peekLiveAudience("pd_42")).toBeNull();
     const payload = persistPayloadForShow(show);
     const raw = JSON.stringify(payload);
     expect(raw).not.toContain("owner_email");
@@ -165,7 +162,7 @@ describe("podscanDemographicsToShowDemographics", () => {
         gender_skew: null,
       })
     ).toEqual({});
-    expect(podscanDemographicsToShowDemographics({} as PodscanDemographics)).toEqual({});
+    expect(podscanDemographicsToShowDemographics({})).toEqual({});
   });
 
   it("skips malformed entries (missing percentage / unknown bucket) without throwing", () => {

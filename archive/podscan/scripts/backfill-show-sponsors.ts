@@ -1,4 +1,5 @@
 #!/usr/bin/env npx tsx
+import "../guard";
 // ============================================================
 // Backfill shows.current_sponsors from Podscan sponsor history
 //

@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { podscanLiveEnabled } from "@/lib/podscan/enabled";
 import { matchRssItem, parseRssItems } from "./rss";
 
 interface Row {
@@ -158,17 +157,12 @@ function mockNetwork(
 ) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = requestUrl(input);
-    if (url.includes("podscan.fm") && !podscanLiveEnabled()) {
-      throw new Error("podscan.fm fetch is not allowed when the live lookup is off");
+    if (url.includes("podscan.fm")) {
+      throw new Error("podscan.fm fetch is not allowed");
     }
     const handled = extra?.(url, init);
     if (handled) return handled;
-    if (url.includes("podscan.fm")) {
-      return new Response(JSON.stringify(podscanBody), {
-        status: 200,
-        headers: { "content-type": "application/json" },
-      });
-    }
+    void podscanBody;
     if (url.includes("feeds.example.com")) {
       return new Response(RSS, {
         status: 200,
@@ -233,14 +227,7 @@ describe("transcribeIoLine", () => {
     expect(row.audio_url).toBe("https://cdn.example.com/ep42.mp3");
     expect(JSON.stringify(row)).not.toContain("Host read the mid-roll");
     expect(tables.airchecks).toHaveLength(1);
-    const podscanCall = fetchMock.mock.calls
-      .map((call) => requestUrl(call[0]))
-      .find((url) => url.includes("podscan.fm"));
-    expect(podscanCall).toContain("enclosure_url=");
-    expect(podscanCall).toContain("exclude_transcript=true");
-    expect(decodeURIComponent(podscanCall ?? "")).toContain(
-      "https://cdn.example.com/ep42.mp3"
-    );
+    expect(podscanUrls(fetchMock)).toEqual([]);
   });
 
   it("stores status failed and does not throw when no transcript is available", async () => {
@@ -513,7 +500,7 @@ describe("transcribeIoLine", () => {
     expect(row.provider).toBeNull();
     expect(row.error).toBe(NO_TRANSCRIPTION);
     expect(JSON.stringify(row)).not.toMatch(/Podscan|podscan\.fm|PODSCAN_API_KEY|raw-provider-body/);
-    expect(podscanUrls(fetchMock).length).toBeGreaterThan(0);
+    expect(podscanUrls(fetchMock)).toEqual([]);
   });
 
   it("throws when the IO line does not exist and writes no row", async () => {

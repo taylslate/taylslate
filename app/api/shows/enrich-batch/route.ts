@@ -13,18 +13,11 @@ import { createClient } from "@/lib/supabase/server";
 import {
   getShowsNeedingEnrichment,
   updateShowEnrichment,
-  backfillShowPodscanData,
 } from "@/lib/data/queries";
-import {
-  getPodscanClientSafe,
-  getPodcastDetails,
-} from "@/lib/enrichment/podscan";
-import { isVerifiedPodcastMatch } from "@/lib/enrichment/podscan-match";
 import { matchOpenCatalogShow } from "@/lib/catalog/read";
 import { getYouTubeClientSafe } from "@/lib/enrichment/youtube";
 import { canEditShow } from "@/lib/shows/can-edit-show";
 
-const PODSCAN_DELAY_MS = 6000;
 const YOUTUBE_DELAY_MS = 1000;
 
 async function fillFromOpenCatalog(show: {
@@ -77,7 +70,6 @@ export async function POST() {
       });
     }
 
-    const podscan = getPodscanClientSafe();
     const youtube = getYouTubeClientSafe();
 
     let enriched = 0;
@@ -98,55 +90,15 @@ export async function POST() {
       }
       try {
         if (show.platform === "podcast") {
-          if (!podscan) {
-            const filled = await fillFromOpenCatalog(show);
-            if (filled) {
-              enriched++;
-              details.push({ show_id: show.id, name: show.name, status: "enriched", source: "open_catalog" });
-              continue;
-            }
-            skipped++;
-            details.push({ show_id: show.id, name: show.name, status: "skipped", source: "no_podscan_key" });
+          const filled = await fillFromOpenCatalog(show);
+          if (filled) {
+            enriched++;
+            details.push({ show_id: show.id, name: show.name, status: "enriched", source: "open_catalog" });
             continue;
           }
-
-          const { podcast } = await getPodcastDetails(podscan, show.name);
-
-          if (!podcast) {
-            const filled = await fillFromOpenCatalog(show);
-            if (filled) {
-              enriched++;
-              details.push({ show_id: show.id, name: show.name, status: "enriched", source: "open_catalog" });
-              await delay(PODSCAN_DELAY_MS);
-              continue;
-            }
-            skipped++;
-            details.push({ show_id: show.id, name: show.name, status: "not_found" });
-            // Still update last_api_refresh so we don't retry immediately
-            await updateShowEnrichment(show.id, { data_sources: [] });
-            await delay(PODSCAN_DELAY_MS);
-            continue;
-          }
-
-          const enrichmentData: Record<string, unknown> = {};
-          if (podcast.rss_url && !show.rss_url) enrichmentData.rss_url = podcast.rss_url;
-          if (Object.keys(enrichmentData).length > 0) {
-            await updateShowEnrichment(show.id, enrichmentData);
-          }
-          if (
-            podcast.podcast_id &&
-            !show.podscan_id &&
-            isVerifiedPodcastMatch(
-              { name: show.name, rss_url: show.rss_url ?? null },
-              podcast
-            )
-          ) {
-            await backfillShowPodscanData(show.id, { podscan_id: podcast.podcast_id });
-          }
-          enriched++;
-          details.push({ show_id: show.id, name: show.name, status: "enriched", source: "podscan" });
-
-          await delay(PODSCAN_DELAY_MS);
+          skipped++;
+          details.push({ show_id: show.id, name: show.name, status: "skipped", source: "no_podscan_key" });
+          continue;
         } else if (show.platform === "youtube") {
           if (!youtube) {
             skipped++;

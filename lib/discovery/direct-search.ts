@@ -1,7 +1,6 @@
 // Direct show search for the media plan.
-// Catalog rows come from getShowsFiltered. Podscan name search is added
-// beside them. The plan write touches scored_shows, selected_show_ids,
-// and updated_at only.
+// Catalog rows come from getShowsFiltered and the open catalog.
+// The plan write touches scored_shows, selected_show_ids, and updated_at only.
 
 import { audienceRangeProps } from "@/lib/catalog/format-audience-range";
 import { openCatalogReadEnabled } from "@/lib/catalog/flags";
@@ -21,15 +20,10 @@ import {
 } from "@/lib/data/queries";
 import { transformShow } from "@/lib/data/show-transform";
 import { normalizeShowName } from "@/lib/discovery/discover-shows";
-import { openCatalogRowToShow, podscanPodcastToShow } from "@/lib/discovery/format-discovered-show";
+import { openCatalogRowToShow } from "@/lib/discovery/format-discovered-show";
 import { persistPayloadForShow } from "@/lib/discovery/podscan-persist";
-import { podscanLiveEnabled } from "@/lib/podscan/enabled";
 import { isPodscanPayloadShow } from "@/lib/podscan/live";
-import type { PodscanPodcast as DiscoveryPodcast } from "@/lib/enrichment/podscan";
 import { isBrandSide } from "@/lib/nav/items";
-import { getPodscanClientSafe } from "@/lib/podscan/client";
-import { searchPodcasts } from "@/lib/podscan/search";
-import type { PodscanPodcast } from "@/lib/podscan/types";
 import { audienceForViewer, type AudienceViewer } from "@/lib/shows/audience-visibility";
 import {
   audienceOwnerIdsForCaller,
@@ -55,7 +49,6 @@ export const BAD_KEY = "That show key is not valid.";
 
 const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const PODSCAN_ID = /^pd_[A-Za-z0-9]{1,40}$/;
 const SHOW_KEY =
   /^show:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 const PODSCAN_KEY = /^podscan:(pd_[A-Za-z0-9]{1,40})$/;
@@ -71,7 +64,7 @@ export interface DirectSearchHit {
   audienceHigh?: number;
   categories: string[];
   imageUrl: string | null;
-  origin: "taylslate" | "podscan";
+  origin: "taylslate";
 }
 
 export interface DirectSearchResponse {
@@ -169,21 +162,9 @@ export async function searchShowsByName(
       throw new Error(SEARCH_FAILED);
     }
   );
-  const podscanPromise = podscanLiveEnabled()
-    ? loadPodscanByName(text)
-    : Promise.resolve({ available: false, podcasts: [] as PodscanPodcast[] });
   const openCatalogPromise = loadOpenCatalogByTitle(text);
-  const [catalog, podscan, openCatalog] = await Promise.all([
-    catalogPromise,
-    podscanPromise,
-    openCatalogPromise,
-  ]);
+  const [catalog, openCatalog] = await Promise.all([catalogPromise, openCatalogPromise]);
 
-  const catalogIds = new Set(
-    catalog
-      .map((show) => show.podscan_id)
-      .filter((id): id is string => typeof id === "string" && id.length > 0)
-  );
   const accessRows = catalog.map((show) => ({
     id: show.id,
     contact: show.contact,
@@ -224,14 +205,7 @@ export async function searchShowsByName(
       if (name) takenNames.add(name);
     }
   }
-  if (podscan.available) {
-    for (const podcast of podscan.podcasts) {
-      if (catalogIds.has(podcast.podcast_id)) continue;
-      const hit = podscanHit(podcast);
-      if (hit) results.push(hit);
-    }
-  }
-  return { results, podscanAvailable: openCatalog.ok || podscan.available };
+  return { results, podscanAvailable: openCatalog.ok };
 }
 
 export function toSearchedScoredShowRecord(show: Show): ScoredShowRecord {
@@ -357,26 +331,8 @@ export async function addShowFromSearch(
       return addOpenCatalogShow(campaign, key.id);
     }
 
-    if (!podscanLiveEnabled()) {
-      return { ok: false, status: 404, error: SHOW_NOT_FOUND };
-    }
-
-    const existing = await findDiscoverableShow({ podscanId: key.id });
-    if (existing) {
-      return appendShowToPlan(campaign, toSearchedScoredShowRecord(existing));
-    }
-
-    const room = await planHasRoom(campaign);
-    if (!room.ok) return room;
-
-    const podcast = await fetchPodscanPodcast(key.id);
-    if (!podcast) return { ok: false, status: 404, error: SHOW_NOT_FOUND };
-    const saved = await persistPodscanShow(podcast);
-    if (!saved) return { ok: false, status: 500, error: SEARCH_FAILED };
-    if (saved.is_discoverable === false) {
-      return { ok: false, status: 404, error: SHOW_NOT_FOUND };
-    }
-    return appendShowToPlan(campaign, toSearchedScoredShowRecord(saved));
+    // A podscan: key still parses. There is no live fetch, so it is not found.
+    return { ok: false, status: 404, error: SHOW_NOT_FOUND };
   } catch {
     return { ok: false, status: 500, error: SEARCH_FAILED };
   }
@@ -476,75 +432,6 @@ async function findDiscoverableShow(filter: {
   return show;
 }
 
-async function persistPodscanShow(podcast: PodscanPodcast): Promise<Show | null> {
-  const draft = podscanPodcastToShow(toDiscoveryPodcast(podcast));
-  draft.data_sources = ["direct_search"];
-  const saved = await createShow(persistPayloadForShow(draft));
-  return saved;
-}
-
-async function fetchPodscanPodcast(podcastId: string): Promise<PodscanPodcast | null> {
-  const client = getPodscanClientSafe();
-  if (!client) return null;
-  try {
-    const body = await client.get<unknown>(`/podcasts/${podcastId}`);
-    const direct = podcastFromBody(body, podcastId);
-    if (direct) return direct;
-  } catch (err) {
-    if (!podscanEndpointMissing(err)) return null;
-  }
-  try {
-    const found = await searchPodcasts(client, {
-      query: podcastId,
-      searchFields: "name",
-      perPage: DIRECT_SEARCH_LIMIT,
-    });
-    return (found.podcasts ?? []).find((row) => row.podcast_id === podcastId) ?? null;
-  } catch {
-    return null;
-  }
-}
-
-async function loadPodscanByName(query: string): Promise<{
-  available: boolean;
-  podcasts: PodscanPodcast[];
-}> {
-  const client = getPodscanClientSafe();
-  if (!client) return { available: false, podcasts: [] };
-  try {
-    const found = await searchPodcasts(client, {
-      query,
-      searchFields: "name",
-      perPage: DIRECT_SEARCH_LIMIT,
-    });
-    return { available: true, podcasts: found.podcasts ?? [] };
-  } catch {
-    console.warn("[direct-search] podscan");
-    return { available: false, podcasts: [] };
-  }
-}
-
-// format-discovered-show types the enrichment client. Search uses lib/podscan.
-// Keep the fields podscanPodcastToShow reads, and drop nulls it does not accept.
-function toDiscoveryPodcast(podcast: PodscanPodcast): DiscoveryPodcast {
-  return {
-    podcast_id: podcast.podcast_id,
-    podcast_name: podcast.podcast_name,
-    podcast_description: podcast.podcast_description,
-    podcast_image_url: podcast.podcast_image_url ?? undefined,
-    podcast_categories: (podcast.podcast_categories ?? []).map((category) =>
-      typeof category === "string" ? category : category.category_name
-    ),
-    publisher_name: podcast.publisher_name,
-    rss_url: podcast.rss_url,
-    reach: {
-      audience_size: podcast.reach?.audience_size ?? undefined,
-      email: podcast.reach?.email ?? undefined,
-      website: podcast.reach?.website ?? undefined,
-    },
-  };
-}
-
 function catalogHit(row: unknown, viewer: AudienceViewer): DirectSearchHit | null {
   if (!row || typeof row !== "object") return null;
   const show = row as Record<string, unknown>;
@@ -602,67 +489,6 @@ function openCatalogTaken(
   if (feed && (feeds.has(feed) || (row.feed_url != null && feeds.has(row.feed_url)))) return true;
   const name = normalizeShowName(row.title);
   return Boolean(name && names.has(name));
-}
-
-function podscanHit(podcast: PodscanPodcast): DirectSearchHit | null {
-  if (!PODSCAN_ID.test(podcast.podcast_id ?? "")) return null;
-  const name = nonEmpty(decodeHtml(podcast.podcast_name ?? ""));
-  if (!name) return null;
-  const visible = audienceForViewer(
-    { audienceSize: finiteNumber(podcast.reach?.audience_size) },
-    "brand"
-  );
-  return {
-    key: `podscan:${podcast.podcast_id}`,
-    name,
-    platform: "podcast",
-    audienceSize: typeof visible.audienceSize === "number" ? visible.audienceSize : null,
-    categories: podscanCategories(podcast).slice(0, 5),
-    imageUrl: nonEmpty(podcast.podcast_image_url) ?? null,
-    origin: "podscan",
-  };
-}
-
-function podscanCategories(podcast: PodscanPodcast): string[] {
-  const out: string[] = [];
-  for (const category of podcast.podcast_categories ?? []) {
-    if (typeof category === "string") {
-      const name = category.trim();
-      if (name) out.push(name);
-      continue;
-    }
-    if (category && typeof category === "object" && "category_name" in category) {
-      const name = nonEmpty(category.category_name);
-      if (name) out.push(name);
-    }
-  }
-  return out;
-}
-
-function podcastFromBody(body: unknown, id: string): PodscanPodcast | null {
-  const record = asPodcast(body) ?? asPodcast(nestedPodcast(body));
-  if (!record || record.podcast_id !== id) return null;
-  return record;
-}
-
-function nestedPodcast(body: unknown): unknown {
-  if (!body || typeof body !== "object") return null;
-  return (body as { podcast?: unknown }).podcast ?? null;
-}
-
-function asPodcast(value: unknown): PodscanPodcast | null {
-  if (!value || typeof value !== "object") return null;
-  const record = value as { podcast_id?: unknown; podcast_name?: unknown };
-  if (typeof record.podcast_id !== "string" || typeof record.podcast_name !== "string") {
-    return null;
-  }
-  return value as PodscanPodcast;
-}
-
-function podscanEndpointMissing(err: unknown): boolean {
-  if (!err || typeof err !== "object" || !("status" in err)) return true;
-  const status = Number((err as { status: unknown }).status);
-  return status !== 404;
 }
 
 // Same bands as getDefaultPodcastRateCard in format-discovered-show.ts.

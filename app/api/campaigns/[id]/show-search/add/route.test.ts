@@ -30,14 +30,6 @@ vi.mock("@/lib/data/queries", () => ({
   createShow: (...args: unknown[]) => mocks.createShow(...args),
 }));
 
-vi.mock("@/lib/podscan/client", () => ({
-  getPodscanClientSafe: () => mocks.getPodscanClientSafe(),
-}));
-
-vi.mock("@/lib/podscan/search", () => ({
-  searchPodcasts: (...args: unknown[]) => mocks.searchPodcasts(...args),
-}));
-
 vi.mock("@/lib/catalog/read", () => ({
   getOpenCatalogRow: (...args: unknown[]) => mocks.getOpenCatalogRow(...args),
   acceptedCatalogFeedUrl: (raw: unknown) => (typeof raw === "string" && raw.startsWith("https://") ? raw : null),
@@ -428,64 +420,39 @@ describe("POST /api/campaigns/[id]/show-search/add", () => {
     });
   });
 
-  it("uses a catalog row for a Podscan id and does not insert", async () => {
+  it("returns 404 for a podscan key and does not insert", async () => {
     showsById = null;
     showsByPodscan = dbShow();
     const res = await read(await post({ key: `podscan:${PODSCAN}` }));
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({ ok: true, showId: SHOW_ID, alreadyInPlan: false });
-    expect(showReads[0]).toEqual([
-      { col: "is_discoverable", val: true },
-      { col: "podscan_id", val: PODSCAN },
-    ]);
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: "Show not found." });
     expect(mocks.podscanGet).not.toHaveBeenCalled();
     expect(mocks.searchPodcasts).not.toHaveBeenCalled();
     expect(mocks.createShow).not.toHaveBeenCalled();
-    expect(updateCount).toBe(1);
+    expect(updateCount).toBe(0);
   });
 
   it("saves a new Podscan show once and prices the saved uuid", async () => {
     showsById = null;
     showsByPodscan = null;
     const res = await read(await post({ key: `podscan:${PODSCAN}` }));
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({ ok: true, showId: NEW_ID, alreadyInPlan: false });
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: "Show not found." });
     expect(res.text).not.toContain("host@podscan.test");
-    expect(mocks.podscanGet).toHaveBeenCalledWith(`/podcasts/${PODSCAN}`);
+    expect(mocks.podscanGet).not.toHaveBeenCalled();
     expect(mocks.searchPodcasts).not.toHaveBeenCalled();
-    expect(mocks.createShow).toHaveBeenCalledTimes(1);
-    const saved = mocks.createShow.mock.calls[0][0] as Record<string, unknown>;
-    expect(saved.is_claimed).toBe(false);
-    expect(saved.is_verified).toBe(false);
-    expect(saved.data_sources).toEqual(["direct_search"]);
-    expect(saved).not.toHaveProperty("actor");
-    expect(saved).not.toHaveProperty("id");
-    expect(saved).not.toHaveProperty("contact");
-    expect(saved).not.toHaveProperty("audience_size");
-    expect(saved).not.toHaveProperty("description");
-    expect(saved).not.toHaveProperty("current_sponsors");
-    expect(saved.podscan_id).toBe(PODSCAN);
-    const scored = lastUpdate?.payload.scored_shows as Array<Record<string, unknown>>;
-    expect(scored[0].podcastId).toBe(NEW_ID);
-    expect(scored[0].source).toBe("search");
-    expect(scored[0].estimatedCpm).toBe(28);
-    expect(scored[0].costIsEstimate).toBe(true);
-    expect(scored[0].audienceIsEstimate).toBe(true);
-    expect(scored[0]).not.toHaveProperty("contactEmail");
-    expect(scored[0].description).toBe("");
-    expect(scored[0].audienceSize).toBe(0);
-    expect(JSON.stringify(lastUpdate?.payload)).not.toContain("discovered-podscan");
-    expect(JSON.stringify(lastUpdate?.payload)).not.toContain("secret-db-text");
-    expect(JSON.stringify(lastUpdate?.payload)).not.toContain("host@podscan.test");
+    expect(mocks.createShow).not.toHaveBeenCalled();
+    expect(updateCount).toBe(0);
   });
 
-  it("accepts a podcast wrapped in a podcast field", async () => {
+  it("returns 404 for a podscan key even when a podcast body is available", async () => {
     showsByPodscan = null;
     mocks.podscanGet.mockResolvedValue({ podcast: podcastBody() });
     const res = await read(await post({ key: `podscan:${PODSCAN}` }));
-    expect(res.status).toBe(200);
-    expect(res.body.showId).toBe(NEW_ID);
-    expect(mocks.createShow).toHaveBeenCalledTimes(1);
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: "Show not found." });
+    expect(mocks.createShow).not.toHaveBeenCalled();
+    expect(mocks.podscanGet).not.toHaveBeenCalled();
   });
 
   it("does not fall back when the podcast get is a 404", async () => {
@@ -506,14 +473,10 @@ describe("POST /api/campaigns/[id]/show-search/add", () => {
       podcasts: [podcastBody(), podcastBody({ podcast_id: "pd_Other999", podcast_name: "Other" })],
     });
     const res = await read(await post({ key: `podscan:${PODSCAN}` }));
-    expect(res.status).toBe(200);
-    expect(mocks.searchPodcasts).toHaveBeenCalledWith(expect.anything(), {
-      query: PODSCAN,
-      searchFields: "name",
-      perPage: 10,
-    });
-    expect(mocks.createShow).toHaveBeenCalledTimes(1);
-    expect((mocks.createShow.mock.calls[0][0] as { podscan_id: string }).podscan_id).toBe(PODSCAN);
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: "Show not found." });
+    expect(mocks.searchPodcasts).not.toHaveBeenCalled();
+    expect(mocks.createShow).not.toHaveBeenCalled();
   });
 
   it("falls back when the podcast get throws a non-404 status", async () => {
@@ -521,9 +484,10 @@ describe("POST /api/campaigns/[id]/show-search/add", () => {
     mocks.podscanGet.mockRejectedValue(Object.assign(new Error("secret-db-text"), { status: 403 }));
     mocks.searchPodcasts.mockResolvedValue({ podcasts: [podcastBody()] });
     const res = await read(await post({ key: `podscan:${PODSCAN}` }));
-    expect(res.status).toBe(200);
-    expect(mocks.searchPodcasts).toHaveBeenCalled();
-    expect(mocks.createShow).toHaveBeenCalledTimes(1);
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: "Show not found." });
+    expect(mocks.searchPodcasts).not.toHaveBeenCalled();
+    expect(mocks.createShow).not.toHaveBeenCalled();
   });
 
   it("returns 404 when the Podscan client is missing", async () => {
@@ -545,17 +509,12 @@ describe("POST /api/campaigns/[id]/show-search/add", () => {
     expect(updateCount).toBe(0);
   });
 
-  it("returns a fixed error when createShow returns null or throws", async () => {
+  it("returns 404 for a podscan key without calling createShow", async () => {
     showsByPodscan = null;
-    mocks.createShow.mockResolvedValueOnce(null);
     const missing = await read(await post({ key: `podscan:${PODSCAN}` }));
-    expect(missing.status).toBe(500);
-    expect(missing.body).toEqual({ error: "Search failed. Try again." });
-
-    mocks.createShow.mockRejectedValueOnce(new Error("secret-db-text"));
-    const thrown = await read(await post({ key: `podscan:${PODSCAN}` }));
-    expect(thrown.status).toBe(500);
-    expect(thrown.body).toEqual({ error: "Search failed. Try again." });
+    expect(missing.status).toBe(404);
+    expect(missing.body).toEqual({ error: "Show not found." });
+    expect(mocks.createShow).not.toHaveBeenCalled();
     expect(updateCount).toBe(0);
   });
 
@@ -569,8 +528,8 @@ describe("POST /api/campaigns/[id]/show-search/add", () => {
       updated_at: OLD,
     };
     const res = await read(await post({ key: `podscan:${PODSCAN}` }));
-    expect(res.status).toBe(409);
-    expect(res.body).toEqual({ error: "The plan is full." });
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: "Show not found." });
     expect(mocks.podscanGet).not.toHaveBeenCalled();
     expect(mocks.createShow).not.toHaveBeenCalled();
     expect(updateCount).toBe(0);

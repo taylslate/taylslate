@@ -1,4 +1,5 @@
 #!/usr/bin/env npx tsx
+import "../guard";
 // ============================================================
 // Backfill shows.podscan_id + shows.demographics (audience-fit live)
 //

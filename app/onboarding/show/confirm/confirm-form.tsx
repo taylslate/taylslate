@@ -107,7 +107,7 @@ export default function ConfirmForm({ profile }: { profile: ShowProfile | null }
             Estimated audience size
           </div>
           <div className="text-sm text-[var(--ts-ink-on-paper)]">
-            {profile.audience_size.toLocaleString()} avg. downloads per episode (Podscan estimate)
+            {profile.audience_size.toLocaleString()} avg. downloads per episode
           </div>
           <div className="mt-1 text-xs text-[var(--ts-ink-muted-on-paper)]">
             You&apos;ll confirm this yourself in a couple of steps.

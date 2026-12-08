@@ -52,14 +52,6 @@ vi.mock("@/lib/shows/public-fields", async () => {
   };
 });
 
-vi.mock("@/lib/podscan/client", () => ({
-  getPodscanClientSafe: () => mocks.getPodscanClientSafe(),
-}));
-
-vi.mock("@/lib/podscan/search", () => ({
-  searchPodcasts: (...args: unknown[]) => mocks.searchPodcasts(...args),
-}));
-
 vi.mock("@/lib/catalog/read", () => ({
   queryOpenCatalog: (...args: unknown[]) => mocks.queryOpenCatalog(...args),
   acceptedCatalogFeedUrl: (raw: unknown) => (typeof raw === "string" && raw.startsWith("https://") ? raw : null),
@@ -238,7 +230,7 @@ describe("GET /api/campaigns/[id]/show-search", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     const body = await res.json();
-    expect(body.podscanAvailable).toBe(true);
+    expect(body.podscanAvailable).toBe(false);
     expect(Object.keys(body.results[0])).toEqual(RESULT_KEYS);
     expect(body.results[0].inPlan).toBe(true);
     expect(body.results[0].key).toBe(`show:${SHOW_ID}`);

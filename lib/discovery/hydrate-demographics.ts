@@ -1,26 +1,16 @@
 // ============================================================
-// PRE-SCORING DEMOGRAPHICS HYDRATION (audience-fit live)
+// PRE-SCORING DEMOGRAPHICS HYDRATION
 //
-// Conviction scoring runs on IN-MEMORY candidates built from fresh Podscan
-// search responses, BEFORE persistence — demographics sitting on shows rows
-// never reach the scorer on their own. This step fills candidate.demographics
-// in place, right before scoring:
+// Conviction scoring runs on in-memory candidates before persistence.
+// This step fills nothing from a live fetch:
 //
 //   1. One batched slug lookup copies podscan_id onto a candidate that
 //      lacks one, and stamps ownership. Stored demographics and sponsor
-//      lists are Podscan copies and are not read back onto the candidate.
-//   2. Podscan fetch (GET /podcasts/{id}/demographics, Premium+) for podcast
-//      candidates that have a podscan_id and still-empty demographics.
-//      That payload stays on the in-memory candidate for this request.
+//      lists are not read back onto the candidate.
 //
-// Fail-soft like tierPortfolio: collects its own error notes, never throws.
-// Any candidate left unhydrated scores audience fit exactly as today
-// (NEUTRAL_DEGRADED_SCORE, degraded) — partial hydration is fine because the
-// scorer evaluates each show's demographics in isolation.
-//
-// Pass 2 has a wall-clock budget (default 45s, injectable on deps). When it
-// elapses, workers stop taking new podcast ids and the rest stay unhydrated.
-// fromApi and fromDb counts are still reported on the result.
+// There is no demographics fetch. Unhydrated candidates score audience fit
+// neutral degraded. fromApi stays 0. Fail-soft: errors are collected, never
+// thrown.
 // ============================================================
 
 import type { Show, ShowDemographics } from "@/lib/data/types";
@@ -35,13 +25,6 @@ import {
   hasAudienceGeography,
   mergeGeographyIntoDemographics,
 } from "@/lib/shows/media-kit-geo";
-import {
-  getPodscanClientSafe,
-  PodscanError,
-  type PodscanDemographics,
-} from "@/lib/enrichment/podscan";
-import { PodscanApiError } from "@/lib/podscan/client";
-import { podscanDemographicsToShowDemographics } from "./format-discovered-show";
 import { stampRankingOwnership, type RankingOwnershipStored } from "@/lib/ownership/persist";
 
 // ---- Injected dependencies (default to the real implementations) ----
@@ -49,19 +32,6 @@ import { stampRankingOwnership, type RankingOwnershipStored } from "@/lib/owners
 export interface HydrateDemographicsDeps {
   /** Batched stored-show lookup keyed on the createShow slug identity. */
   lookupBySlugs: (slugs: string[]) => Promise<Array<Show & { slug: string }>>;
-  /**
-   * One demographics fetch. Null means "no data" (no API key configured, or
-   * Podscan 404 = podcast has no demographics) — a skip, not an error.
-   */
-  fetchDemographics: (podscanId: string) => Promise<PodscanDemographics | null>;
-  /**
-   * Wall-clock budget for the Podscan demographics pass. Default 45s.
-   * When it elapses, workers stop taking new ids. In-flight fetches finish.
-   * The rest of the queue stays unhydrated.
-   */
-  pass2BudgetMs?: number;
-  /** Clock for the pass 2 budget. Tests inject one. Default is Date.now. */
-  now?: () => number;
   /**
    * Media-kit country shares from show_profiles that showEditGrantIds
    * allows. A deal profile id alone is not a tie. Omitted means skip.
@@ -82,11 +52,6 @@ export interface HydrateDemographicsDeps {
 
 const defaultDeps: HydrateDemographicsDeps = {
   lookupBySlugs: getShowsBySlugs,
-  fetchDemographics: async (podscanId) => {
-    const client = getPodscanClientSafe();
-    if (!client) return null;
-    return client.getPodcastDemographics(podscanId);
-  },
   lookupGeography: getVerifiedAudienceGeography,
   stampOwnership: stampRankingOwnership,
 };
@@ -109,13 +74,6 @@ export interface HydrateDemographicsResult {
 export function hasDemographics(d: ShowDemographics | undefined | null): boolean {
   return !!d && Object.keys(d).length > 0;
 }
-
-// Half the Podscan Premium concurrent-request cap (10). Leaves headroom for
-// anything else talking to Podscan while a discovery run is in flight.
-const FETCH_CONCURRENCY = 5;
-
-/** Stop pass 2 after this long so a slow Podscan cannot hold discovery. */
-export const DEMOGRAPHICS_PASS2_BUDGET_MS = 45_000;
 
 /** Catalog `shows.id`. Discovery ids (`discovered-podscan-…`) are not ties. */
 const CATALOG_SHOW_ID =
@@ -180,79 +138,6 @@ export async function hydrateCandidateDemographics(
     }))
   );
 
-  // ---- Pass 2: Podscan fetch, deduped by podscan_id ----
-  // (slug dedup can land the same podcast in the pool twice)
-  const byPodscanId = new Map<string, Show[]>();
-  for (const c of candidates) {
-    if (c.platform !== "podcast") continue;
-    if (!c.podscan_id || hasDemographics(c.demographics)) continue;
-    const list = byPodscanId.get(c.podscan_id) ?? [];
-    list.push(c);
-    byPodscanId.set(c.podscan_id, list);
-  }
-
-  const queue = [...byPodscanId.entries()];
-  let rateLimited = false;
-  let budgetNoted = false;
-  let failCount = 0;
-  let firstFailure = "";
-  const budgetMs = resolvePass2BudgetMs(deps.pass2BudgetMs);
-  const now = deps.now ?? Date.now;
-  const startedAt = now();
-
-  const budgetElapsed = (): boolean => now() - startedAt >= budgetMs;
-
-  const worker = async (): Promise<void> => {
-    while (queue.length > 0 && !rateLimited) {
-      if (budgetElapsed()) {
-        // Stop taking new ids. In-flight fetches still finish. One note.
-        if (!budgetNoted) {
-          budgetNoted = true;
-          result.errors.push(
-            `Demographics hydration time budget elapsed. ${queue.length} podcast(s) left unhydrated this run.`
-          );
-        }
-        return;
-      }
-      const [podscanId, shows] = queue.shift()!;
-      try {
-        const payload = await deps.fetchDemographics(podscanId);
-        if (!payload) continue; // no key configured, or 404 (no data). Skip.
-        const demo = podscanDemographicsToShowDemographics(payload);
-        if (!hasDemographics(demo)) continue; // payload had no usable sections
-        for (const s of shows) {
-          s.demographics = demo;
-          result.fromApi++;
-        }
-      } catch (err) {
-        if (isPodscanRateLimit(err)) {
-          // A 429 here means the client gave up: a Retry-After over 10s
-          // throws immediately, and a short retry that still fails throws
-          // too. Stop the rest of this run. Only the first worker writes
-          // the note (concurrent in-flight 429s would duplicate it).
-          if (!rateLimited) {
-            rateLimited = true;
-            result.errors.push(
-              `Podscan rate limit during demographics hydration — ${queue.length + 1} podcast(s) left unhydrated this run.`
-            );
-          }
-          return;
-        }
-        failCount++;
-        if (!firstFailure) firstFailure = errMsg(err);
-      }
-    }
-  };
-  await Promise.all(
-    Array.from({ length: Math.min(FETCH_CONCURRENCY, queue.length) }, worker)
-  );
-
-  if (failCount > 0) {
-    result.errors.push(
-      `Demographics fetch failed for ${failCount} podcast(s) (first: ${firstFailure}).`
-    );
-  }
-
   if (deps.lookupGeography) {
     try {
       const identityOf = new Map<Show, ShowGeoIdentity>();
@@ -293,17 +178,4 @@ export async function hydrateCandidateDemographics(
 
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
-}
-
-function resolvePass2BudgetMs(value: number | undefined): number {
-  if (value == null || !Number.isFinite(value) || value < 0) return DEMOGRAPHICS_PASS2_BUDGET_MS;
-  return value;
-}
-
-/** Either Podscan client. A 429 stops the rest of the pass. */
-function isPodscanRateLimit(err: unknown): boolean {
-  if (err instanceof PodscanError || err instanceof PodscanApiError) {
-    return err.status === 429;
-  }
-  return false;
 }

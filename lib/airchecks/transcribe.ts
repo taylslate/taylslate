@@ -6,7 +6,6 @@
 import { downloadEpisodeAudio, splitAudioForWhisper } from "./audio";
 import type { TranscriptProvider } from "./provider";
 import { selectTranscriptProvider } from "./provider-select";
-import { lookupPodscanTranscript } from "./podscan-transcript";
 import { redactAircheckError } from "./redact";
 import { resolveEpisode } from "./resolve-episode";
 import {
@@ -34,9 +33,7 @@ export class AircheckLineNotFound extends Error {
 }
 
 function clip(message: string): string {
-  const safe = /podscan|PODSCAN_API_KEY/i.test(message)
-    ? "Transcription failed."
-    : message;
+  const safe = /podscan/i.test(message) ? "Transcription failed." : message;
   const trimmed = redactAircheckError(safe).trim();
   if (trimmed.length <= MAX_ERROR_CHARS) return trimmed;
   return trimmed.slice(0, MAX_ERROR_CHARS);
@@ -49,17 +46,6 @@ async function saveFailure(row: AircheckWrite): Promise<AircheckRow> {
     const message = err instanceof Error ? err.message : "";
     if (/ready_for_review|42703|PGRST204/i.test(message)) return await saveAircheck(row);
     throw err;
-  }
-}
-
-function httpUrl(value: string | null): string | null {
-  if (!value) return null;
-  try {
-    const url = new URL(value);
-    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-    return value;
-  } catch {
-    return null;
   }
 }
 
@@ -130,41 +116,25 @@ export async function transcribeIoLine(ioLineItemId: string): Promise<AircheckRo
     episodeIdentifier = resolved.episodeIdentifier ?? episodeIdentifier;
     audioUrl = resolved.audioUrl;
 
-    const lookupTarget = audioUrl ?? httpUrl(episodeIdentifier);
-    let transcript: string | null = null;
-
-    if (lookupTarget) {
-      const hit = await lookupPodscanTranscript(lookupTarget);
-      if (hit.audioUrl && !audioUrl) audioUrl = hit.audioUrl;
-      if (!episodeIdentifier && hit.episodeGuid) {
-        episodeIdentifier = hit.episodeGuid;
-      }
-      if (hit.transcript) {
-        transcript = hit.transcript;
-        provider = "podscan";
-      }
-    }
-
-    if (!transcript) {
-      if (audioUrl) {
-        const selection = selectTranscriptProvider(new Date());
-        if (
-          selection.reason === "deepgram" ||
-          selection.reason === "whisper_fallback"
-        ) {
-          provider = selection.provider.id;
-          transcript = await transcribeDownloadedAudio(audioUrl, selection.provider);
-        } else {
-          const fallback = activeTranscriptionProvider();
-          if (!fallback) throw new Error(NO_TRANSCRIPTION);
-          provider = fallback;
-          transcript = await transcribeWithProvider(audioUrl, fallback);
-        }
-      } else if (line.format === "youtube") {
-        throw new Error(YOUTUBE_NO_AUDIO);
+    let transcript: string;
+    if (audioUrl) {
+      const selection = selectTranscriptProvider(new Date());
+      if (
+        selection.reason === "deepgram" ||
+        selection.reason === "whisper_fallback"
+      ) {
+        provider = selection.provider.id;
+        transcript = await transcribeDownloadedAudio(audioUrl, selection.provider);
       } else {
-        throw new Error(resolved.note ?? NO_TRANSCRIPTION);
+        const fallback = activeTranscriptionProvider();
+        if (!fallback) throw new Error(NO_TRANSCRIPTION);
+        provider = fallback;
+        transcript = await transcribeWithProvider(audioUrl, fallback);
       }
+    } else if (line.format === "youtube") {
+      throw new Error(YOUTUBE_NO_AUDIO);
+    } else {
+      throw new Error(resolved.note ?? NO_TRANSCRIPTION);
     }
 
     const text = transcript.trim();

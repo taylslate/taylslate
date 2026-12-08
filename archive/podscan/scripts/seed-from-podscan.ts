@@ -1,4 +1,5 @@
 #!/usr/bin/env npx tsx
+import "../guard";
 // ============================================================
 // SEED SHOWS FROM PODSCAN API
 // Run: npx tsx scripts/seed-from-podscan.ts

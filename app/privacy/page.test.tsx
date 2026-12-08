@@ -158,8 +158,11 @@ describe("Privacy Policy page", () => {
     expect(document.body.textContent).toContain(
       "We do not show that email to brands. We may send one message to that address inviting the owner to claim the show on Taylslate, with a way to opt out of further mail. We do not use it for any other outreach. Discovery does not load it. We keep the email with that show's catalog record. There is no automatic deletion. A later catalog import can replace or clear the stored email if the public feed no longer includes it.",
     );
+    expect(document.body.textContent).not.toContain(
+      "Podscan: public podcast show data.",
+    );
     expect(document.body.textContent).toContain(
-      "Shows that come from Podscan also include a publisher name from Podscan. A brand can see that name listed with the show. We also store emails from Podscan and from a show's public RSS feed on an internal contact list. Signed-in users cannot read that list. The server uses those emails only to match a show to the account that accepted or signed a deal, and only when the outreach address is one of those emails.",
+      "Some shows also include a publisher name that was collected earlier from Podscan. A brand can see that name listed with the show. We also store emails collected earlier from Podscan, and from a show's public RSS feed, on an internal contact list. Signed-in users cannot read that list. The server uses those emails only to match a show to the account that accepted or signed a deal, and only when the outreach address is one of those emails.",
     );
     expect(document.body.textContent).toContain(
       "If you are the owner named on a public feed and you want that email corrected or removed, write to hello@taylslate.com.",

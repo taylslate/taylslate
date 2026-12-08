@@ -5125,3 +5125,90 @@ The later switch is `brandMayViewRange`. It returns true only when the flag is o
 `deals/new` flat-rate summary already shows Rate per episode and Total net when the flat rate is typed and Guaranteed Downloads is empty. The page was not changed. The form still requires Guaranteed Downloads (min 100) and `lib/deals/create-input.ts` still rejects a value below 1. `deals.guaranteed_downloads` is NOT NULL. Leaving that gate is a decision for Chris.
 
 Media plan, discovery list, and legacy campaign detail still compute spot price, line total, blended CPM, and per-episode dollars from audience props. Those screens hide the counts. The numbers remain in the client props for that math.
+
+## PODSCAN-CLEAN
+
+The live Podscan path is removed. The app makes no request to podscan.fm whether or not `PODSCAN_API_KEY` or `PODSCAN_LIVE` is set. Behavior matches main with the key absent. No new lookup was added. Stored columns and rows stay. No migration was written or applied. No env or Vercel change was made.
+
+### What changed
+
+- Discovery (`lib/discovery/discover-shows.ts`) no longer calls Podscan. Open catalog and YouTube stay. `sources.podscan` stays on `DiscoveryResult` and is always 0, because the route and tests still read that key.
+- Plan show search drops the Podscan name search and the live add fetch. `podscanAvailable` is `openCatalog.ok`. A `podscan:` add key still parses and returns 404 `SHOW_NOT_FOUND`.
+- Enrich routes go to the open catalog, then the existing Rephonic stub. Enrich-batch still labels a miss `no_podscan_key`.
+- Show onboarding lookup returns `{ found: false }` after the same auth and body checks. Open catalog is not wired in.
+- `resolveAudienceSize` returns claimed, then owned non-Podscan, else null. It does not fetch. `clearLivePodscanCache` remains an empty function so existing callers still import. The cache is gone.
+- Demographics hydration pass 2 is gone. Pass 1 (slug lookup and ownership stamping) is unchanged. Unhydrated candidates stay neutral degraded.
+- Airchecks no longer call the enclosure lookup. Episode audio still comes from the line and the RSS feed, then Deepgram or Whisper. Saved errors that mention podscan are still redacted.
+- `lib/scoring/index.ts` had no importer. It is archived with the Podscan client modules.
+- Privacy, onboarding confirm, onboarding audience, and plan search copy match the job strings. The claim-your-show paragraph is unchanged.
+- `.env.example` no longer names `PODSCAN_LIVE`. `TECHNICAL_SPEC.md` no longer lists `PODSCAN_API_KEY`. `docs/PODSCAN_DATA_POLICY.md` has a dated note at the top. The history under it is unchanged. `CLAUDE.md` and `AGENTS.md` now say the catalog is `open_catalog` (Podcast Index) and the live Podscan code is archived.
+
+### Archive
+
+`archive/podscan/`. Entry scripts: `scripts/podscan-import.ts`, `scripts/seed-from-podscan.ts`, `scripts/backfill-show-demographics.ts`, `scripts/backfill-show-sponsors.ts`, `scripts/verify-podscan-email-fill.ts`. Each starts with `import "../guard"`. `archive/podscan/guard.ts` prints `This Podscan script is archived and does not run.` and exits 1 before later imports are evaluated. `archive/` is excluded from `tsconfig.json` and vitest. `podscan:import` is removed from `package.json`. `open-catalog:import` stays.
+
+`lib/podscan-import/feed.ts` and `feed.test.ts` stay. `lib/podscan-import/exposure.test.ts` stays and allows `archive/podscan/`. No other `lib/podscan-import` module is imported by runtime or by the open catalog importer.
+
+### No non-Podscan source
+
+- Onboarding URL lookup. The route returns `{ found: false }`.
+- Live audience for an unclaimed show that has no owned non-Podscan measurement. `resolveAudienceSize` returns null.
+- Demographics hydration pass 2. Candidates stay unhydrated.
+
+### Inventory
+
+Decision per file from `rg -il podscan` on the base, outside migrations:
+
+| Group | Decision | Files |
+| --- | --- | --- |
+| A switch | Edited. The live switch is gone. | `lib/podscan/enabled.ts`, `enabled.test.ts` |
+| B clients | Archived. Types that make no request stay in `lib/podscan/types.ts` and `lib/podscan/index.ts`. | `lib/podscan/client.ts`, `search.ts`, `lookup.ts`, `analysis.ts`, `brand-safety.ts`, `category-leaders.ts`, `demographics.ts`, `discover.ts`, `engagement.ts`, `rankings.ts`, `lib/enrichment/podscan.ts`, `podscan-match.ts`, and their tests |
+| C live callers | Edited. Podscan branches removed. | `lib/discovery/discover-shows.ts`, `direct-search.ts`, `hydrate-demographics.ts`, `format-discovered-show.ts`, `lib/podscan/live.ts`, `lib/airchecks/transcribe.ts`, show-search routes, enrich routes, `app/api/show-profile/lookup/route.ts`, and their tests |
+| C dead scorer | Archived. Nothing imported it. | `lib/scoring/index.ts` |
+| C aircheck lookup | Archived. | `lib/airchecks/podscan-transcript.ts` and its test |
+| D open catalog | Kept. Not edited. | `lib/catalog/read.ts`, `lib/discovery/open-catalog-discovery.ts` |
+| E scripts | Archived, with the guard. | `scripts/podscan-import.ts`, `seed-from-podscan.ts`, `backfill-show-demographics.ts`, `backfill-show-sponsors.ts`, `verify-podscan-email-fill.ts`, and `lib/podscan-import/*` except `feed.ts`, `feed.test.ts`, and `exposure.test.ts` |
+| E feed | Kept in place. | `lib/podscan-import/feed.ts` |
+| F crons | Not edited. `vercel.json` untouched. | none of the 8 crons is Podscan-specific |
+| G stored ids | Kept. Not edited. | `lib/ownership/edit-rights.ts`, `lib/ownership/persist.ts`, `lib/relay/recipient.ts`, `lib/data/show-surfaces.ts`, `lib/shows/surfaces.ts`, `lib/shows/profile-podscan.ts`, and the other readers of `podscan_id` |
+| H copy | Edited. | `app/privacy/page.tsx`, `page.test.tsx`, `confirm-form.tsx`, `audience-form.tsx`, `direct-show-search.tsx`, `direct-show-search.test.tsx` |
+| I env and docs | Edited only where the job names. | `.env.example`, `docs/PODSCAN_DATA_POLICY.md`, `CLAUDE.md`, `AGENTS.md`, `TECHNICAL_SPEC.md`, `docs/SENIOR_DEV_HANDOFF.md`, `docs/jobs/PODSCAN-CLEAN.md` |
+| I historical | Kept as written. | `STATUS.md`, `PRODUCT_BACKLOG.md`, `docs/WAVE_HISTORY.md`, `docs/architecture-logs/*`, `docs/jobs/*` other than this file, `docs/podscan-api.md`, `company-brain/*` |
+| migrations | Not edited. | every `supabase/migrations` hit |
+
+Remaining `rg -il podscan` hits under `app`, `lib`, `components`, and `scripts` (tests excluded) are stored column or id names (`podscan_id`, source `"podscan"`, `data_sources`), comments, the `podscanEstimate` prop, the `podscanAvailable` response field, `sources.podscan` always 0, type names in `lib/podscan/types.ts`, and `lib/youtube/contact.ts` importing `lib/podscan-import/feed.ts`. `rg` for `podscan.fm` and for `PODSCAN_API_KEY|PODSCAN_LIVE|podscanLiveEnabled|getPodscanClient` in those trees, tests excluded, prints nothing.
+
+### Reference behavior
+
+Main with the key absent: discovery uses the open catalog and YouTube, plan search uses the shows table and the open catalog, enrich uses the open catalog then Rephonic, onboarding lookup returns found false, audience pricing uses claimed then owned non-Podscan else null, airchecks transcribe from the line or RSS.
+
+### Copy
+
+- Privacy service providers: the Podscan line is removed.
+- Privacy show-owners paragraph is the new collected-earlier text.
+- Claim-your-show sentences stay verbatim, including "Discovery does not load it."
+- Confirm: the number stays, without " (Podscan estimate)".
+- Audience: "Estimate:" and "Use your own number if you have it. It's more accurate."
+- Plan search: no "From Podscan" and no " est." suffix. No row is emitted with origin `podscan`.
+
+### Tests
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 553 files, 4562 passed, 41 skipped. Archived Podscan tests are excluded with `archive/`.
+
+`npx eslint --max-warnings 0` on the changed, moved, and new TypeScript files, including `archive/podscan`: 0 errors.
+
+`env -u PODSCAN_API_KEY -u PODSCAN_LIVE npx next build` compiled and generated 150 pages.
+
+### Screenshots
+
+`docs/screenshots/PODSCAN-CLEAN/`. Privacy before and after are `/privacy`. Onboarding and plan search before and after are the real components. Discovery before and after are the real discovery view with an empty ring fixture. That view file was not edited, so the two shots match.
+
+### Chris's manual steps
+
+Not done by this change:
+
+1. After this merges and deploys, turn off `PODSCAN_LIVE` in Vercel and redeploy.
+2. Delete `PODSCAN_API_KEY` in Vercel (all environments) and in local `.env.local`.
+3. Cancel Podscan before Dec 23, 2026.

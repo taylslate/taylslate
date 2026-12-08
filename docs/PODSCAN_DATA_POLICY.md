@@ -1,5 +1,9 @@
 # Podscan data policy
 
+December 8, 2026. PODSCAN-CLEAN removed the live Podscan path in code. The app makes no Podscan request. Stored columns and rows stay. Turning off PODSCAN_LIVE and deleting PODSCAN_API_KEY in Vercel are Chris's steps.
+
+
+
 Podscan's API terms ban server-side storage and derivative databases. A short cache and temporary analysis during a request are allowed. Taylslate stores one Podscan field: `podscan_id`.
 
 ## What may be stored

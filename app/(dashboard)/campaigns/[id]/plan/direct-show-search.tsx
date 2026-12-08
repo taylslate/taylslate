@@ -26,7 +26,7 @@ const KNOWN_ERRORS = new Set([
   "Request is too large.",
 ]);
 
-type Origin = "taylslate" | "podscan";
+type Origin = "taylslate";
 type Platform = "podcast" | "youtube";
 
 interface SearchHit {
@@ -209,12 +209,8 @@ export default function DirectShowSearch({ campaignId }: { campaignId: string })
                       {platformLabel(row.platform)}
                       {", "}
                       {audienceText}
-                      {row.origin === "podscan" ? " est." : ""}
                       {row.categories.length > 0 ? `, ${row.categories.join(", ")}` : ""}
                     </div>
-                    {row.origin === "podscan" && (
-                      <div className={`mt-0.5 text-[10px] ${mutedText}`}>From Podscan</div>
-                    )}
                   </div>
                   <button
                     type="button"
@@ -246,7 +242,7 @@ function isHit(value: unknown): value is SearchHit {
     (row.audienceSize === null || typeof row.audienceSize === "number") &&
     Array.isArray(row.categories) &&
     (row.imageUrl === null || typeof row.imageUrl === "string") &&
-    (row.origin === "taylslate" || row.origin === "podscan") &&
+    row.origin === "taylslate" &&
     typeof row.inPlan === "boolean"
   );
 }

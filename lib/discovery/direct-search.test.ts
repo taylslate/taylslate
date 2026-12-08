@@ -8,7 +8,6 @@ import type { Show } from "@/lib/data/types";
 import { sanitizeShowSearch } from "@/app/(dashboard)/shows/search/search-client";
 import MediaPlanBuilder from "@/app/(dashboard)/campaigns/[id]/plan/media-plan-builder";
 import { podscanPodcastToShow } from "@/lib/discovery/format-discovered-show";
-import type { PodscanPodcast } from "@/lib/podscan/types";
 
 const SHOW_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const CAMP = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -62,14 +61,6 @@ vi.mock("@/lib/shows/public-fields", async () => {
   };
 });
 
-vi.mock("@/lib/podscan/client", () => ({
-  getPodscanClientSafe: () => mocks.getPodscanClientSafe(),
-}));
-
-vi.mock("@/lib/podscan/search", () => ({
-  searchPodcasts: (...args: unknown[]) => mocks.searchPodcasts(...args),
-}));
-
 vi.mock("@/lib/catalog/read", () => ({
   queryOpenCatalog: (...args: unknown[]) => mocks.queryOpenCatalog(...args),
   getOpenCatalogRow: (...args: unknown[]) => mocks.getOpenCatalogRow(...args),
@@ -117,26 +108,6 @@ function makeShow(over: Partial<Show> = {}): Show {
     data_sources: ["onboarding"],
     created_at: OLD,
     updated_at: OLD,
-    ...over,
-  };
-}
-
-function podcast(over: Partial<PodscanPodcast> = {}): PodscanPodcast {
-  return {
-    podcast_id: "pd_Other999",
-    podcast_name: "Other Show",
-    podcast_description: "secret-db-text",
-    podcast_categories: [{ category_id: "c1", category_name: "Comedy" }],
-    podcast_image_url: "https://img.example/other.jpg",
-    publisher_name: "Other Publisher",
-    reach: {
-      audience_size: 100000,
-      email: "secret-db-text@podscan.test",
-      website: null,
-      social_links: [],
-      itunes: [],
-      spotify: { spotify_rating_average: null },
-    },
     ...over,
   };
 }
@@ -260,17 +231,19 @@ describe("sanitizeDirectSearch", () => {
 });
 
 describe("searchShowsByName", () => {
-  it("sends the escaped string to the catalog and the typed name to Podscan", async () => {
+  it("sends the escaped string to the catalog and the typed name to the open catalog", async () => {
     await searchShowsByName(USER, "100%_off");
     expect(mocks.getShowsFiltered).toHaveBeenCalledWith({
       search: sanitizeShowSearch("100%_off"),
       limit: 10,
     });
-    expect(mocks.searchPodcasts).toHaveBeenCalledWith(expect.anything(), {
-      query: "100%_off",
-      searchFields: "name",
-      perPage: 10,
+    expect(mocks.queryOpenCatalog).toHaveBeenCalledWith({
+      terms: ["100%_off"],
+      categories: [],
+      limit: 10,
+      match: "title",
     });
+    expect(mocks.searchPodcasts).not.toHaveBeenCalled();
   });
 
   it("returns the public keys only, even when the caller is tied to the show", async () => {
@@ -341,23 +314,14 @@ describe("searchShowsByName", () => {
     expect(Object.keys(plain.results[0])).toEqual(PUBLIC_KEYS);
   });
 
-  it("keeps the catalog row when Podscan returns the same podcast id", async () => {
+  it("returns only the catalog row and sets podscanAvailable from the open catalog", async () => {
     mocks.getShowsFiltered.mockResolvedValue([makeShow()]);
-    mocks.searchPodcasts.mockResolvedValue({
-      podcasts: [
-        podcast({ podcast_id: "pd_Acquired1", podcast_name: "Acquired" }),
-        podcast(),
-      ],
-    });
     const found = await searchShowsByName(USER, "Acquired");
-    expect(found.podscanAvailable).toBe(true);
-    expect(found.results.map((row) => row.key)).toEqual([
-      `show:${SHOW_ID}`,
-      "podscan:pd_Other999",
-    ]);
+    expect(found.podscanAvailable).toBe(false);
+    expect(found.results.map((row) => row.key)).toEqual([`show:${SHOW_ID}`]);
     expect(found.results[0].origin).toBe("taylslate");
-    expect(found.results[1].origin).toBe("podscan");
     expect(JSON.stringify(found)).not.toContain("secret-db-text");
+    expect(JSON.stringify(found)).not.toContain("podscan:");
   });
 
   it("hides Podscan when the search throws and still returns the catalog", async () => {
@@ -642,18 +606,33 @@ describe("addShowFromSearch open catalog", () => {
     expect(mocks.createShow).toHaveBeenCalledTimes(1);
   });
 
-  it("rejects a malformed catalog key and a Podscan key when the flag is off", async () => {
+  it("rejects a malformed catalog key and a podscan key", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      throw new Error(`unexpected ${String(input)}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
     expect(await addShowFromSearch({ id: CAMP, user_id: USER }, "catalog:01")).toEqual({
       ok: false,
       status: 400,
       error: "That show key is not valid.",
     });
-    vi.stubEnv("PODSCAN_LIVE", "off");
+    for (const flag of [undefined, "off"] as const) {
+      if (flag === undefined) delete process.env.PODSCAN_LIVE;
+      else vi.stubEnv("PODSCAN_LIVE", flag);
+      vi.stubEnv("PODSCAN_API_KEY", "test-key");
+      expect(await addShowFromSearch({ id: CAMP, user_id: USER }, "podscan:pd_Other999")).toEqual({
+        ok: false,
+        status: 404,
+        error: "Show not found.",
+      });
+    }
+    delete process.env.PODSCAN_API_KEY;
     expect(await addShowFromSearch({ id: CAMP, user_id: USER }, "podscan:pd_Other999")).toEqual({
       ok: false,
       status: 404,
       error: "Show not found.",
     });
+    expect(fetchMock).not.toHaveBeenCalled();
     expect(mocks.getPodscanClientSafe).not.toHaveBeenCalled();
   });
 });

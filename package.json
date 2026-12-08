@@ -9,7 +9,6 @@
     "lint": "eslint",
     "test": "vitest run",
     "test:watch": "vitest",
-    "podscan:import": "tsx scripts/podscan-import.ts",
     "open-catalog:import": "tsx scripts/open-catalog/import.ts"
   },
   "dependencies": {

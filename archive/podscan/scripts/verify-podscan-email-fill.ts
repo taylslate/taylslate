@@ -1,4 +1,5 @@
 #!/usr/bin/env npx tsx
+import "../guard";
 // ============================================================
 // VERIFY: Podscan reach.email fill rate across a realistic discovery run
 // Run: npx tsx scripts/verify-podscan-email-fill.ts

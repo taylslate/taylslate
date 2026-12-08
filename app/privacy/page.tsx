@@ -152,7 +152,6 @@ export default function PrivacyPage() {
           <li>DocuSign: e-signature.</li>
           <li>Resend: email.</li>
           <li>Anthropic: AI copy and scoring.</li>
-          <li>Podscan: public podcast show data.</li>
           <li>
             {PODCAST_INDEX_CREDIT}. We store it and use it to help brands find
             shows. We do not call the Podcast Index API.
@@ -196,13 +195,13 @@ export default function PrivacyPage() {
           email if the public feed no longer includes it.
         </p>
         <p>
-          Shows that come from Podscan also include a publisher name from
-          Podscan. A brand can see that name listed with the show. We also
-          store emails from Podscan and from a show&apos;s public RSS feed on
-          an internal contact list. Signed-in users cannot read that list.
-          The server uses those emails only to match a show to the account
-          that accepted or signed a deal, and only when the outreach address
-          is one of those emails.
+          Some shows also include a publisher name that was collected earlier
+          from Podscan. A brand can see that name listed with the show. We
+          also store emails collected earlier from Podscan, and from a
+          show&apos;s public RSS feed, on an internal contact list. Signed-in
+          users cannot read that list. The server uses those emails only to
+          match a show to the account that accepted or signed a deal, and
+          only when the outreach address is one of those emails.
         </p>
         <p>
           If you are the owner named on a public feed and you want that email
