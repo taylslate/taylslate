@@ -2,10 +2,9 @@
 //
 // A signed-in caller with no tie to a show gets an allowlist: id, name,
 // platform, audience_size, categories, plus image_url and description
-// when those strings are non-empty. audience_size is always null and
-// audience_unmeasured is always true. Taylslate does not ship audience numbers.
-// audience_low and audience_high are included only when the row already
-// has a positive stored range.
+// when those strings are non-empty. audience_size, audience_low, and
+// audience_high are always null. audience_unmeasured is always true.
+// Taylslate does not ship audience numbers.
 // image_url is the shows image column.
 // Contact, rate card, and every other key stay off that object.
 //
@@ -18,7 +17,6 @@
 //
 // ownership_status uses the same edit grant. A brand deal does not.
 
-import { audienceRangeColumns } from "@/lib/catalog/format-audience-range";
 import type { Show } from "@/lib/data/types";
 import { ownershipStatusFromRow } from "@/lib/data/show-transform";
 import { showEditGrantIds } from "@/lib/ownership/edit-rights";
@@ -40,12 +38,12 @@ export interface PublicShowFields {
   /** Always null. The key stays so the public shape does not change. */
   audience_size: null;
   audience_unmeasured: true;
+  /** Always null. The keys stay so a stored range is not a public number. */
+  audience_low: null;
+  audience_high: null;
   categories: string[];
   image_url?: string;
   description?: string;
-  /** Present only when the row already has a positive stored range. */
-  audience_low?: number;
-  audience_high?: number;
 }
 
 export interface ShowAccessRow {
@@ -66,6 +64,8 @@ export function toPublicShowFields(row: unknown): PublicShowFields {
     name: typeof show.name === "string" ? show.name : "",
     platform,
     audience_size: null,
+    audience_low: null,
+    audience_high: null,
     audience_unmeasured: true,
     categories,
   };
@@ -73,9 +73,6 @@ export function toPublicShowFields(row: unknown): PublicShowFields {
   if (image) out.image_url = image;
   const description = nonEmpty(show.description);
   if (description) out.description = description;
-  const range = audienceRangeColumns(show);
-  if (range.audience_low != null) out.audience_low = range.audience_low;
-  if (range.audience_high != null) out.audience_high = range.audience_high;
   return out;
 }
 

@@ -5013,9 +5013,7 @@ Left for later: fuzzy matching for transcript brand detection in `lib/airchecks/
 
 ### Where
 
-- Audience: `lib/scoring/conviction.ts` (internal 50 stays), `lib/discovery/conviction-discovery.ts` (persist null when degraded), `lib/api/v1/serializers.ts` and `lib/shows/public-fields.ts` (audience_size is always null, with audience_unmeasured true), `lib/prompts/command-agent.md`
-
-Review follow-up: refine and add-ring filter cited brands against the pattern library before save. Tay's replayed tool summary is wrapped as untrusted data. Import auth runs before the body is read. Outreach generation has a per-user hourly limit. Manual IO preview does not say the defaults were missing from a PDF.
+- Audience: `lib/scoring/conviction.ts` (internal 50 stays), `lib/discovery/conviction-discovery.ts` (persist null when degraded), `lib/api/v1/serializers.ts` and `lib/shows/public-fields.ts` (audience_size, audience_low, and audience_high are always null, with audience_unmeasured true), `lib/prompts/command-agent.md`
 - Discovery outage: `app/(dashboard)/campaigns/[id]/conviction-discovery-view.tsx`
 - Thin pages and price: `lib/brief/page-text.ts`, `app/api/campaigns/[id]/derive-product/route.ts`, `lib/prompts/derive-product.md`
 - Analogs: `lib/discovery/cited-analogs.ts`, `app/api/campaigns/[id]/interpret/route.ts`, `lib/prompts/interpret-brief.md`
@@ -5024,3 +5022,5 @@ Review follow-up: refine and add-ring filter cited brands against the pattern li
 - Pitches: `lib/prompts/outreach-pitch.ts`, `app/api/outreach/draft/route.ts`, `components/outreach/ComposerModal.tsx`
 - Tay memory and truncation: `lib/command-agent/run.ts`, `lib/command-agent/tool-summary.ts`, `lib/command-agent/tools.ts`
 - Untrusted catalog text: `lib/llm/untrusted.ts`, plus the prompt and builder sites listed in the PR
+
+Review follow-up: refine and add-ring filter cited brands against the pattern library before save. Tay's replayed tool summary is wrapped as untrusted data. Import auth runs before the body is read. Outreach generation has a per-user hourly limit. Manual IO preview does not say the defaults were missing from a PDF. A later pass also leaves guaranteed downloads blank on a new deal, hides YouTube subscriber, video, and view counts, and nulls the public audience range.

@@ -435,6 +435,8 @@ describe("brand isolation", () => {
       name: "Public",
       platform: "podcast",
       audience_size: null,
+      audience_low: null,
+      audience_high: null,
       audience_unmeasured: true,
       categories: ["business"],
     });
@@ -443,6 +445,8 @@ describe("brand isolation", () => {
       name: "Host tied",
       platform: "podcast",
       audience_size: null,
+      audience_low: null,
+      audience_high: null,
       audience_unmeasured: true,
       categories: ["culture"],
     });
@@ -465,6 +469,8 @@ describe("brand isolation", () => {
       name: "Public",
       platform: "podcast",
       audience_size: null,
+      audience_low: null,
+      audience_high: null,
       audience_unmeasured: true,
       categories: ["business"],
     });
@@ -619,6 +625,8 @@ describe("brand isolation", () => {
       name: "Untied",
       platform: "podcast",
       audience_size: null,
+      audience_low: null,
+      audience_high: null,
       audience_unmeasured: true,
       categories: ["business"],
     });

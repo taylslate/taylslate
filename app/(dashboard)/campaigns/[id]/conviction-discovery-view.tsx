@@ -122,6 +122,25 @@ const PLACEMENTS: { value: Placement; label: string }[] = [
  *  default; 1 is the single-spot test; 2 fills the gap). */
 const SPOT_COUNT_OPTIONS = [1, 2, 3];
 
+function isSourceOutage(message: string): boolean {
+  return /podscan|youtube|timed out|timeout|source|fetch|network|discovery failed/i.test(message);
+}
+
+function discoveryProblemCopy(source: boolean, other: boolean): string {
+  if (source && other) {
+    return "Discovery did not finish. Some sources didn't respond, and the results may not have been saved. Try again.";
+  }
+  if (source) return "Some sources didn't respond. Try again.";
+  return "Discovery could not finish saving. Try again.";
+}
+
+function discoveryProblemTitle(message: string): string {
+  if (message.startsWith("Discovery did not finish")) return "Discovery did not finish";
+  if (message.startsWith("Discovery could not finish saving")) return "Discovery could not finish saving";
+  if (message.startsWith("Some sources didn't respond")) return "Some sources didn't respond";
+  return "Discovery didn't complete";
+}
+
 const DEFAULT_SPOT_COUNT = 3;
 const DEFAULT_PLACEMENT: Placement = "midroll";
 
@@ -340,20 +359,25 @@ export default function ConvictionDiscoveryView({
       } catch {
         payload = null;
       }
-      const sourceErrors = Array.isArray(payload?.errors)
+      const runErrors = Array.isArray(payload?.errors)
         ? payload.errors.filter(
             (item): item is string => typeof item === "string" && item.trim().length > 0
           )
         : [];
+      const sourceErrors = runErrors.filter(isSourceOutage);
+      const otherErrors = runErrors.filter((item) => !isSourceOutage(item));
       const kept =
         typeof payload?.kept_show_count === "number" ? payload.kept_show_count : null;
-      if (sourceErrors.length > 0 && !(kept != null && kept > 0)) {
-        setDiscoverError("Some sources didn't respond. Try again.");
+      const keptShows = kept != null && kept > 0;
+      if (runErrors.length > 0 && !keptShows) {
+        setDiscoverError(discoveryProblemCopy(sourceErrors.length > 0, otherErrors.length > 0));
         return;
       }
-      if (sourceErrors.length > 0) {
+      if (runErrors.length > 0) {
         setSourceWarning(
-          "Some sources didn't respond. Try again. Shows that were found may not have been saved."
+          keptShows
+            ? `${discoveryProblemCopy(sourceErrors.length > 0, otherErrors.length > 0)} Shows that were found may not have been saved.`
+            : discoveryProblemCopy(sourceErrors.length > 0, otherErrors.length > 0)
         );
       }
       // Re-read the server component so the persisted scores render (or the
@@ -424,19 +448,21 @@ export default function ConvictionDiscoveryView({
       if (sourceWarning) {
         return (
           <CenteredState
-            title="Some sources didn't respond"
+            title={discoveryProblemTitle(sourceWarning)}
             body={sourceWarning}
             action={{ label: "Try again", onClick: runDiscovery }}
           />
         );
       }
       if (discoverError) {
-        const sourcesDown = discoverError.startsWith("Some sources didn't respond");
+        const problem = discoverError.startsWith("Some sources") ||
+          discoverError.startsWith("Discovery could not finish saving") ||
+          discoverError.startsWith("Discovery did not finish");
         return (
           <CenteredState
-            title={sourcesDown ? "Some sources didn't respond" : "Discovery didn't complete"}
+            title={problem ? discoveryProblemTitle(discoverError) : "Discovery didn't complete"}
             body={
-              sourcesDown
+              discoverError.startsWith("Some sources didn't respond. Try again.")
                 ? "Try again. Discovery did not finish reading its sources."
                 : discoverError
             }

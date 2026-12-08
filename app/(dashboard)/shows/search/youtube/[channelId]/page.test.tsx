@@ -101,9 +101,11 @@ describe("LibraryCreatorPage", () => {
 
     expect(screen.getByRole("heading", { name: "Sauna Lab" })).toBeInTheDocument();
     expect(screen.getByText("US")).toBeInTheDocument();
-    expect(screen.getByText("12,000 subscribers")).toBeInTheDocument();
-    expect(screen.getByText("40 videos")).toBeInTheDocument();
-    expect(screen.getByText("22,000 recent views")).toBeInTheDocument();
+    expect(screen.queryByText(/subscribers/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/videos/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/views/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("12,000")).not.toBeInTheDocument();
+    expect(screen.queryByText("22,000")).not.toBeInTheDocument();
     expect(screen.getByText("Health, Home")).toBeInTheDocument();
     expect(screen.getByText(/not from YouTube/)).toBeInTheDocument();
     expect(screen.getByText("A".repeat(300))).toBeInTheDocument();

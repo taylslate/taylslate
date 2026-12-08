@@ -264,10 +264,6 @@ export function enforceIoSend(userId: string): Promise<NextResponse | null> {
   });
 }
 
-/**
- * userId when the caller already has a session. Null keys the IP.
- * POST /api/deals/import passes the signed-in user id.
- */
 /** Per-user cap on the outreach draft model call. Fail closed. */
 export function enforceOutreachGenerate(userId: string): Promise<NextResponse | null> {
   const key = userId.trim();
@@ -285,6 +281,10 @@ export function enforceOutreachGenerate(userId: string): Promise<NextResponse | 
   });
 }
 
+/**
+ * userId when the caller already has a session. Null keys the IP.
+ * POST /api/deals/import passes the signed-in user id.
+ */
 export function enforceUpload(
   request: HeaderSource,
   userId: string | null,

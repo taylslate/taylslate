@@ -40,8 +40,7 @@ export function compactToolSummary(raw: string): string {
   const shrunk = shrink(value, 0);
   const text = JSON.stringify(shrunk);
   if (text.length <= SUMMARY_LIMIT) return text;
-  const omitted = Math.max(countOmitted(shrunk), 1);
-  const note = truncationPhrase(omitted);
+  const note = "result truncated, text cut short";
   const budget = Math.max(0, SUMMARY_LIMIT - note.length - 1);
   const cut = text.slice(0, budget);
   const boundary = Math.max(cut.lastIndexOf("}"), cut.lastIndexOf("]"), cut.lastIndexOf(","));
@@ -53,14 +52,6 @@ export function truncationPhrase(omitted: number): string {
   const count = Math.max(0, omitted);
   const noun = count === 1 ? "item" : "items";
   return `result truncated, ${count} ${noun} omitted`;
-}
-
-function countOmitted(value: unknown): number {
-  if (!value || typeof value !== "object") return 0;
-  if (Array.isArray(value)) return value.reduce((sum, item) => sum + countOmitted(item), 0);
-  const record = value as Record<string, unknown>;
-  const here = typeof record.omitted === "number" ? record.omitted : 0;
-  return here + Object.values(record).reduce<number>((sum, item) => sum + countOmitted(item), 0);
 }
 
 function shrink(value: unknown, depth: number): unknown {

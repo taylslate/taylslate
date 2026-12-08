@@ -79,7 +79,7 @@ export function limitToolResult(data: unknown, limit: number): string {
   const raw = typeof data === "string" ? data : JSON.stringify(data);
   let lo = 0;
   let hi = raw.length;
-  let best = pack("", 1);
+  let best = packTextCut("");
   while (lo <= hi) {
     const mid = Math.floor((lo + hi) / 2);
     let cut = raw.slice(0, mid);
@@ -91,7 +91,7 @@ export function limitToolResult(data: unknown, limit: number): string {
       cut.lastIndexOf("]")
     );
     if (boundary > 20) cut = cut.slice(0, boundary);
-    const candidate = pack(cut, 1);
+    const candidate = packTextCut(cut);
     if (candidate.length <= limit) {
       best = candidate;
       lo = mid + 1;
@@ -102,10 +102,16 @@ export function limitToolResult(data: unknown, limit: number): string {
   return best.length <= limit ? best : best.slice(0, limit);
 }
 
+const TEXT_CUT = "result truncated, text cut short";
+
 function pack(data: unknown, omitted: number): string {
   const payload: Record<string, unknown> = { note: TOOL_NOTE, data };
   if (omitted > 0) payload.truncation = truncationPhrase(omitted);
   return JSON.stringify(payload);
+}
+
+function packTextCut(data: unknown): string {
+  return JSON.stringify({ note: TOOL_NOTE, data, truncation: TEXT_CUT });
 }
 
 function topArray(data: unknown): unknown[] | null {

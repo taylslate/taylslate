@@ -1,10 +1,9 @@
 // GET /api/campaigns/[id]/show-search?q=
 // Brand or agency name search over the catalog and Podscan.
 // The body is a fixed public shape. Contact, rates, and descriptions stay off it.
-// audienceLow and audienceHigh are added only when a positive stored range is already on the row.
+// Audience size and range keys are always null. Taylslate does not ship audience numbers.
 
 import { NextRequest, NextResponse } from "next/server";
-import { audienceRangeProps } from "@/lib/catalog/format-audience-range";
 import {
   DIRECT_SEARCH_MAX,
   DIRECT_SEARCH_MIN,
@@ -86,12 +85,14 @@ export async function GET(
         key: hit.key,
         name: hit.name,
         platform: hit.platform,
-        audienceSize: hit.audienceSize,
+        audienceSize: null,
+        audienceLow: null,
+        audienceHigh: null,
+        audience_unmeasured: true,
         categories: hit.categories,
         imageUrl: hit.imageUrl,
         origin: hit.origin,
         inPlan: inPlan(hit, selected),
-        ...audienceRangeProps(hit),
       })),
       podscanAvailable: found.podscanAvailable,
     });

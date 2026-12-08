@@ -29,6 +29,8 @@ const FIELD_SCHEMAS: Record<string, Schema> = {
   platform: nullableString,
   categories: stringArray,
   audience_size: { type: "null" },
+  audience_low: { type: "null" },
+  audience_high: { type: "null" },
   audience_unmeasured: { type: "boolean", const: true },
   description: nullableString,
   image_url: nullableString,

@@ -96,13 +96,15 @@ describe("toPublicShowFields", () => {
   it("returns the allowlist and drops contact and rate card", () => {
     const pub = toPublicShowFields(secretShow);
     expect(Object.keys(pub).sort()).toEqual(
-      [...PUBLIC_SHOW_FIELDS, "audience_unmeasured", "description", "image_url"].sort()
+      [...PUBLIC_SHOW_FIELDS, "audience_high", "audience_low", "audience_unmeasured", "description", "image_url"].sort()
     );
     expect(pub).toEqual({
       id: SHOW,
       name: "Night Desk",
       platform: "podcast",
       audience_size: null,
+      audience_low: null,
+      audience_high: null,
       audience_unmeasured: true,
       categories: ["News"],
       image_url: "https://img.test/night.png",
@@ -131,6 +133,8 @@ describe("toPublicShowFields", () => {
       name: "Bare",
       platform: "youtube",
       audience_size: null,
+      audience_low: null,
+      audience_high: null,
       audience_unmeasured: true,
       categories: [],
     });
@@ -138,31 +142,21 @@ describe("toPublicShowFields", () => {
     expect(pub).not.toHaveProperty("description");
     expect(pub).not.toHaveProperty("rate_card");
     expect(pub).not.toHaveProperty("contact");
-    expect(pub).not.toHaveProperty("audience_low");
-    expect(pub).not.toHaveProperty("audience_high");
+    expect(pub.audience_low).toBeNull();
+    expect(pub.audience_high).toBeNull();
   });
 
-  it("keeps a positive stored audience range and drops invalid ends", () => {
+  it("nulls a stored audience range", () => {
     const pub = toPublicShowFields({
       ...secretShow,
       audience_low: 5_000,
       audience_high: 25_000,
     });
-    expect(pub.audience_low).toBe(5_000);
-    expect(pub.audience_high).toBe(25_000);
+    expect(pub.audience_low).toBeNull();
+    expect(pub.audience_high).toBeNull();
+    expect(JSON.stringify(pub)).not.toContain("5000");
+    expect(JSON.stringify(pub)).not.toContain("25000");
     expect(JSON.stringify(pub)).not.toContain("host@show.test");
-
-    const partial = toPublicShowFields({
-      id: OTHER,
-      name: "Bare",
-      platform: "youtube",
-      audience_size: 40,
-      categories: [],
-      audience_low: null,
-      audience_high: 25_000,
-    });
-    expect(partial).not.toHaveProperty("audience_low");
-    expect(partial.audience_high).toBe(25_000);
   });
 
   it("returns null for a stored audience size as well as a missing one", () => {
@@ -197,6 +191,8 @@ describe("projectShows", () => {
       name: "Bare",
       platform: "podcast",
       audience_size: null,
+      audience_low: null,
+      audience_high: null,
       audience_unmeasured: true,
       categories: ["News"],
     });

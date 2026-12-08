@@ -94,9 +94,6 @@ export default function NewDealPage() {
     if (show && priceType === "cpm") {
       setCpmRate(cpmFromCard(show.rate_card, placement) ?? "");
     }
-    if (show && !guaranteedDownloads) {
-      setGuaranteedDownloads(show.audience_size);
-    }
   };
 
   const handlePlacementChange = (p: Placement) => {
@@ -114,11 +111,17 @@ export default function NewDealPage() {
 
   // Calculations
   const numEpisodes = postDates.filter((d) => d !== "").length;
+  const downloadCount =
+    typeof guaranteedDownloads === "number" && guaranteedDownloads > 0
+      ? guaranteedDownloads
+      : null;
+  const cpmAmount = typeof cpmRate === "number" && cpmRate > 0 ? cpmRate : null;
+  const flatAmount = typeof flatRate === "number" && flatRate > 0 ? flatRate : null;
   const netPerEpisode =
-    priceType === "cpm" && cpmRate && guaranteedDownloads
-      ? ((guaranteedDownloads as number) / 1000) * (cpmRate as number)
-      : priceType === "flat_rate" && flatRate
-      ? (flatRate as number)
+    priceType === "cpm" && cpmAmount != null && downloadCount != null
+      ? (downloadCount / 1000) * cpmAmount
+      : priceType === "flat_rate" && flatAmount != null
+      ? flatAmount
       : 0;
   const totalNet = netPerEpisode * Math.max(numEpisodes, 1);
 

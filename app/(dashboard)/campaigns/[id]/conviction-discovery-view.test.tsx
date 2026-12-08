@@ -698,6 +698,28 @@ describe("ConvictionDiscoveryView — discovery completion clears the scoring st
     expect(mockRefresh).not.toHaveBeenCalled();
   });
 
+  it("does not call a save failure a source outage", async () => {
+    global.fetch = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ok: true,
+        errors: ["Could not clear prior conviction scores — a re-run may duplicate rows."],
+        kept_show_count: 0,
+        scored_count: 0,
+      }),
+    })) as unknown as typeof fetch;
+
+    render(unscoredElement());
+
+    await waitFor(() =>
+      expect(screen.getByText("Discovery could not finish saving")).toBeInTheDocument()
+    );
+    expect(screen.queryByText("Some sources didn't respond")).not.toBeInTheDocument();
+    expect(screen.queryByText(/No shows cleared the bar/i)).not.toBeInTheDocument();
+    expect(mockRefresh).not.toHaveBeenCalled();
+  });
+
   it("does not file a kept-but-unsaved outage under the already-running title", async () => {
     mockRefresh.mockImplementation(() => Promise.resolve());
     global.fetch = vi.fn(async () => ({
@@ -705,7 +727,7 @@ describe("ConvictionDiscoveryView — discovery completion clears the scoring st
       status: 200,
       json: async () => ({
         ok: true,
-        errors: ["could not save scores"],
+        errors: ["Podscan timed out"],
         kept_show_count: 3,
         scored_count: 0,
       }),

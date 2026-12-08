@@ -33,7 +33,7 @@ interface SearchHit {
   key: string;
   name: string;
   platform: Platform;
-  audienceSize: number;
+  audienceSize: number | null;
   audienceLow?: number | null;
   audienceHigh?: number | null;
   categories: string[];
@@ -203,7 +203,7 @@ export default function DirectShowSearch({ campaignId }: { campaignId: string })
                       {platformLabel(row.platform)}
                       {", "}
                       {formatAudienceRange(row.audienceLow, row.audienceHigh) ??
-                        (row.audienceSize > 0
+                        (typeof row.audienceSize === "number" && row.audienceSize > 0
                           ? row.audienceSize.toLocaleString("en-US")
                           : "Audience not yet known")}
                       {row.origin === "podscan" ? " est." : ""}
@@ -239,7 +239,7 @@ function isHit(value: unknown): value is SearchHit {
     typeof row.key === "string" &&
     typeof row.name === "string" &&
     (row.platform === "podcast" || row.platform === "youtube") &&
-    typeof row.audienceSize === "number" &&
+    (row.audienceSize === null || typeof row.audienceSize === "number") &&
     Array.isArray(row.categories) &&
     (row.imageUrl === null || typeof row.imageUrl === "string") &&
     (row.origin === "taylslate" || row.origin === "podscan") &&

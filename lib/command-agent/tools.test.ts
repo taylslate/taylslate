@@ -67,6 +67,10 @@ describe("command agent tools", () => {
     const limited = JSON.parse(long) as { data: { data: unknown[] }; truncation?: string };
     expect(limited.truncation).toMatch(/result truncated, \d+ items omitted/);
     expect(limited.data.data.length).toBeLessThan(items.length);
+    const prose = wrapToolResultText("word ".repeat(RESULT_TEXT_LIMIT));
+    expect(prose.length).toBeLessThanOrEqual(RESULT_TEXT_LIMIT);
+    expect(prose).toContain("result truncated, text cut short");
+    expect(prose).not.toContain("1 item omitted");
   });
 
   it("drops secret-like argument keys before storage", () => {

@@ -32,6 +32,8 @@ export const SHOW_FIELDS = [
   "platform",
   "categories",
   "audience_size",
+  "audience_low",
+  "audience_high",
   "audience_unmeasured",
   "description",
   "image_url",
@@ -192,6 +194,8 @@ export interface SerializedShow {
   categories: string[];
   /** Always null. Taylslate does not ship audience numbers. */
   audience_size: null;
+  audience_low: null;
+  audience_high: null;
   audience_unmeasured: true;
   description: string | null;
   image_url: string | null;
@@ -335,6 +339,8 @@ export function serializeShow(
     platform: textOrNull(row.platform),
     categories: stringList(row.categories),
     audience_size: null,
+    audience_low: null,
+    audience_high: null,
     audience_unmeasured: true,
     description: textOrNull(row.description),
     image_url: textOrNull(row.image_url),
