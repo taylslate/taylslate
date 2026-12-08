@@ -8,7 +8,7 @@ import { getAuthEmail } from "@/lib/auth/auth-email";
 import { getAuthenticatedUser, updateWave12Deal } from "@/lib/data/queries";
 import { logEvent } from "@/lib/data/events";
 import { isAdTypeEnabled } from "@/lib/deals/ad-type";
-import { NO_VERIFIED_OWNER, packageIoInput } from "@/lib/deals/package-lines";
+import { NO_VERIFIED_OWNER, cadenceSpacedPostDates, packageIoInput } from "@/lib/deals/package-lines";
 import {
   createEnvelope,
   getBrandSigningUrl,
@@ -117,8 +117,8 @@ function waveDeal(deal: LegacyDealRow, reads: number): Wave12Deal {
     agreed_cpm: 0,
     agreed_episode_count: reads,
     agreed_placement: placement,
-    agreed_flight_start: deal.agreed_flight_start || deal.flight_start || "",
-    agreed_flight_end: deal.agreed_flight_end || deal.flight_end || "",
+    agreed_flight_start: deal.flight_start || deal.agreed_flight_start || "",
+    agreed_flight_end: deal.flight_end || deal.agreed_flight_end || "",
     docusign_envelope_id: deal.docusign_envelope_id,
     created_at: "",
     updated_at: "",
@@ -175,6 +175,7 @@ interface DraftOrder {
   sent_at?: string | null;
   status?: string | null;
   payment_terms?: string | null;
+  signed_at?: string | null;
 }
 
 interface DraftLine {
@@ -190,7 +191,7 @@ function isDraftOrder(row: DraftOrder): boolean {
 async function loadDealOrders(dealId: string): Promise<DraftOrder[] | null> {
   const { data, error } = await supabaseAdmin
     .from("insertion_orders")
-    .select("id,io_number,sent_at,status,payment_terms")
+    .select("id,io_number,sent_at,status,payment_terms,signed_at")
     .eq("deal_id", dealId);
   if (error) return null;
   return (data ?? []) as DraftOrder[];
@@ -233,6 +234,7 @@ async function releaseUnenvelopedPackageIo(dealId: string): Promise<boolean> {
   if (!orders) return false;
   const mine = orders.find((row) => row.io_number === dealIoNumber(dealId));
   if (!mine) return true;
+  if (mine.signed_at) return false;
   if (isDraftOrder(mine)) return true;
   const safe = await ioIsReplaceable(mine.id);
   if (safe !== "yes") return false;
@@ -425,7 +427,11 @@ export async function POST(
 
   const edited = await draftEditBlock(
     deal.id,
-    rendered.postDates,
+    cadenceSpacedPostDates(
+      deal.flight_start || deal.agreed_flight_start || "",
+      packageDeal.reads,
+      show.episode_cadence
+    ),
     packagePaymentClause(packageDeal.totalCents, packageDeal.reads)
   );
   if (edited) return edited;

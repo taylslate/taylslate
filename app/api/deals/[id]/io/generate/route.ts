@@ -8,7 +8,7 @@ import {
   createIO,
   getIOByDealId,
 } from "@/lib/data/queries";
-import { packageLineMoney, packageSharesForDeal } from "@/lib/deals/package-lines";
+import { cadenceSpacedPostDates, packageLineMoney, packageSharesForDeal } from "@/lib/deals/package-lines";
 import { packagePaymentClause } from "@/lib/pdf/io-terms";
 import { cadenceDays } from "@/lib/io/cadence-days";
 import { maskIoForViewer, revealPublisherContact } from "@/lib/relay/io-contact";
@@ -99,6 +99,9 @@ export async function POST(
     if (deal.ad_type === "package" && !packageShares) {
       return NextResponse.json({ error: "This package cannot be written to an IO." }, { status: 400 });
     }
+    const packageDates = packageShares
+      ? cadenceSpacedPostDates(deal.flight_start, deal.num_episodes, show.episode_cadence)
+      : null;
     const lineItems = [];
     for (let i = 0; i < deal.num_episodes; i++) {
       const postDate = new Date(flightStart);
@@ -109,7 +112,7 @@ export async function POST(
       const money = packageShares ? packageLineMoney(packageShares.shares[i]) : null;
       lineItems.push({
         format: show.platform as "podcast" | "youtube",
-        post_date: postDate.toISOString().split("T")[0],
+        post_date: packageDates?.[i] ?? postDate.toISOString().split("T")[0],
         guaranteed_downloads: money ? money.guaranteed_downloads : deal.guaranteed_downloads,
         show_name: show.name,
         placement: deal.placement,

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { NO_VERIFIED_OWNER } from "@/lib/deals/package-lines";
+import { NO_VERIFIED_OWNER, cadenceSpacedPostDates } from "@/lib/deals/package-lines";
+import { derivePostDates } from "@/lib/pdf/io-generator";
 
 const {
   getAuthenticatedUser,
@@ -33,9 +34,13 @@ vi.mock("@/lib/security/rate-limit", () => ({
 vi.mock("@/lib/auth/auth-email", () => ({
   getAuthEmail: (...args: unknown[]) => getAuthEmail(...args),
 }));
-vi.mock("@/lib/pdf/io-generator", () => ({
-  generateIoPdfFromDeal: (...args: unknown[]) => generateIoPdfFromDeal(...args),
-}));
+vi.mock("@/lib/pdf/io-generator", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/pdf/io-generator")>("@/lib/pdf/io-generator");
+  return {
+    ...actual,
+    generateIoPdfFromDeal: (...args: unknown[]) => generateIoPdfFromDeal(...args),
+  };
+});
 vi.mock("@/lib/io/persist-io", () => ({
   persistIoForDeal: (...args: unknown[]) => persistIoForDeal(...args),
 }));
@@ -275,6 +280,157 @@ describe("POST /api/deals/[id]/io/docusign", () => {
     expect(payments.map((row) => row.id)).toEqual(["pay-kept"]);
     expect(orders.map((row) => row.id)).toEqual(["io-other-deal"]);
     expect(persistIoForDeal).toHaveBeenCalled();
+  });
+
+  it("accepts a freshly generated draft when cadence does not fit the flight", async () => {
+    const cases = [
+      { cadence: "weekly", reads: 8, end: "2026-05-31" },
+      { cadence: "weekly", reads: 10, end: "2026-05-31" },
+      { cadence: "weekly", reads: 12, end: "2026-06-30" },
+      { cadence: "multiple_weekly", reads: 12, end: "2026-05-31" },
+      { cadence: "monthly", reads: 3, end: "2026-05-31" },
+    ] as const;
+    for (const sample of cases) {
+      const removed: string[] = [];
+      const dates = cadenceSpacedPostDates("2026-05-01", sample.reads, sample.cadence);
+      const squeezed = derivePostDates("2026-05-01", sample.end, sample.reads, sample.cadence);
+      expect(dates).not.toEqual(squeezed);
+      const orders = [
+        {
+          id: "io-draft",
+          deal_id: DEAL,
+          sent_at: null,
+          status: "draft",
+          io_number: "IO-2026-0004",
+          payment_terms: null,
+        },
+      ];
+      const lines = dates.map((post_date, index) => ({
+        id: `line-${index}`,
+        io_id: "io-draft",
+        verified: false,
+        post_date,
+      }));
+      from.mockImplementation((name: string) => {
+        if (name === "deals") {
+          return table(
+            dealRow({
+              num_episodes: sample.reads,
+              flight_start: "2026-05-01",
+              flight_end: sample.end,
+              total_gross: sample.reads * 100,
+              total_net: sample.reads * 100,
+            })
+          );
+        }
+        if (name === "shows") {
+          return table({
+            id: "show-1",
+            name: "Harbor",
+            platform: "podcast",
+            episode_cadence: sample.cadence,
+            ownership_status: "verified",
+          });
+        }
+        if (name === "show_ownership_proofs") return table({ user_id: "owner-1", status: "verified" });
+        if (name === "profiles") return table({ full_name: "Brand", is_managed: false });
+        if (name === "insertion_orders") return rowsOf(orders, removed);
+        if (name === "io_line_items") return rowsOf(lines, removed);
+        if (name === "payments") return rowsOf([], removed);
+        return table(null);
+      });
+      generateIoPdfFromDeal.mockResolvedValueOnce({
+        pdfBuffer: Buffer.from("pdf"),
+        ioNumber: "IO-DEAL-1",
+        totalGross: sample.reads * 100,
+        totalNet: sample.reads * 100,
+        totalDownloads: 0,
+        postDates: squeezed,
+        lineItems: [],
+      });
+      const res = await POST(post() as never, { params: Promise.resolve({ id: DEAL }) });
+      expect(res.status, `${sample.cadence} ${sample.reads}`).toBe(200);
+      expect(persistIoForDeal).toHaveBeenCalled();
+      persistIoForDeal.mockClear();
+    }
+  });
+
+  it("returns 409 when a payment is on this deal's draft", async () => {
+    const removed: string[] = [];
+    const dates = cadenceSpacedPostDates("2026-05-01", 3, "weekly");
+    const orders = [{ id: "io-draft", deal_id: DEAL, sent_at: null, status: "draft", io_number: "IO-2026-0004" }];
+    const lines = dates.map((post_date, index) => ({
+      id: `line-${index}`,
+      io_id: "io-draft",
+      verified: false,
+      post_date,
+    }));
+    const payments = [{ id: "pay-own", io_line_item_id: "line-0", deal_id: DEAL }];
+    from.mockImplementation((name: string) => {
+      if (name === "deals") return table(dealRow());
+      if (name === "shows") {
+        return table({
+          id: "show-1",
+          name: "Harbor",
+          platform: "podcast",
+          episode_cadence: "weekly",
+          ownership_status: "verified",
+        });
+      }
+      if (name === "show_ownership_proofs") return table({ user_id: "owner-1", status: "verified" });
+      if (name === "profiles") return table({ full_name: "Brand", is_managed: false });
+      if (name === "insertion_orders") return rowsOf(orders, removed);
+      if (name === "io_line_items") return rowsOf(lines, removed);
+      if (name === "payments") return rowsOf(payments, removed);
+      return table(null);
+    });
+    const res = await POST(post() as never, { params: Promise.resolve({ id: DEAL }) });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "A draft IO for this deal cannot be replaced." });
+    expect(removed).not.toContain("io-draft");
+    expect(removed).not.toContain("line-0");
+    expect(removed).not.toContain("pay-own");
+    expect(persistIoForDeal).not.toHaveBeenCalled();
+  });
+
+  it("does not roll back an IO that is already signed", async () => {
+    const orders = [
+      {
+        id: "io-signed",
+        deal_id: DEAL,
+        io_number: "IO-DEAL-1",
+        sent_at: "2026-05-02T00:00:00.000Z",
+        status: "sent",
+        signed_at: "2026-05-03T00:00:00.000Z",
+      },
+    ];
+    from.mockImplementation((name: string) => {
+      if (name === "deals") return table(dealRow());
+      if (name === "shows") {
+        return table({
+          id: "show-1",
+          name: "Harbor",
+          platform: "podcast",
+          episode_cadence: "weekly",
+          ownership_status: "verified",
+        });
+      }
+      if (name === "show_ownership_proofs") return table({ user_id: "owner-1", status: "verified" });
+      if (name === "profiles") return table({ full_name: "Brand", is_managed: false });
+      if (name === "insertion_orders") return rowsOf(orders, []);
+      if (name === "io_line_items") return rowsOf([], []);
+      if (name === "payments") return rowsOf([], []);
+      return table(null);
+    });
+    const res = await POST(post() as never, { params: Promise.resolve({ id: DEAL }) });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "This IO was already sent." });
+    expect(orders[0]).toMatchObject({
+      status: "sent",
+      sent_at: "2026-05-02T00:00:00.000Z",
+      signed_at: "2026-05-03T00:00:00.000Z",
+    });
+    expect(createEnvelope).not.toHaveBeenCalled();
   });
 
   it("returns 409 when the draft dates differ from the package", async () => {

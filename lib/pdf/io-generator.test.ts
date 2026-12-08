@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { cadenceSpacedPostDates } from "@/lib/deals/package-lines";
 import { derivePostDates, generateIoPdfFromDeal, type IoLineItemDraft } from "./io-generator";
 import { clearLivePodscanCache } from "@/lib/podscan/live";
 import type { IoPdfSaved } from "./io-terms";
@@ -202,6 +203,28 @@ describe("generateIoPdfFromDeal", () => {
     for (const anchor of Object.values(SIGNATURE_ANCHORS)) {
       expect(text).toContain(anchor);
     }
+  });
+
+  it("spaces a package that does not fit the flight the same way the IO generator does", async () => {
+    const out = await generateIoPdfFromDeal({
+      deal: {
+        ...baseDeal,
+        agreed_episode_count: 8,
+        agreed_flight_start: "2026-05-01",
+        agreed_flight_end: "2026-05-31",
+      },
+      brandProfile: baseBrand,
+      showProfile: { ...baseShow, episode_cadence: "weekly" },
+      outreach: baseOutreach,
+      brandSigningEmail: "brand@example.test",
+      showSigningEmail: "host@example.test",
+      packageDeal: { adType: "package", totalCents: 80000, reads: 8 },
+    });
+    const spaced = cadenceSpacedPostDates("2026-05-01", 8, "weekly");
+    const squeezed = derivePostDates("2026-05-01", "2026-05-31", 8, "weekly");
+    expect(spaced).not.toEqual(squeezed);
+    expect(out.postDates).toEqual(spaced);
+    expect(out.lineItems.map((line) => line.post_date)).toEqual(spaced);
   });
 
   it("keeps a host-read document on CPM lines", async () => {

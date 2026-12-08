@@ -2,11 +2,36 @@
 // The package price is the IO gross. The platform fee is added per line
 // later, by the unchanged charge. 104 reads is a chosen cap.
 
+import { cadenceDays } from "@/lib/io/cadence-days";
+
 export const NO_VERIFIED_OWNER =
   "This show has no verified owner on Taylslate yet, so it can't sign in DocuSign. Send the IO by email instead.";
 
 export const PACKAGE_READ_CAP = 104;
 export const PACKAGE_MIN_LINE_CENTS = 50;
+
+/**
+ * Post dates the legacy IO generator writes: start plus i times the cadence.
+ * Does not squeeze the last date back into the flight. Package drafts and
+ * the package DocuSign document both use this so an unedited draft is not
+ * treated as a brand edit.
+ */
+export function cadenceSpacedPostDates(
+  startIso: string,
+  count: number,
+  cadence: string | null | undefined
+): string[] {
+  const start = new Date(startIso);
+  if (Number.isNaN(start.getTime()) || count <= 0) return [];
+  const spacing = cadenceDays(cadence);
+  const dates: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const postDate = new Date(start);
+    postDate.setUTCDate(postDate.getUTCDate() + i * spacing);
+    dates.push(postDate.toISOString().split("T")[0]);
+  }
+  return dates;
+}
 
 export class PackageSplitError extends Error {
   constructor(message: string) {

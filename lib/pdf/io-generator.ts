@@ -22,7 +22,7 @@ import { formatDateOnly } from "@/lib/format/date-only";
 import { CADENCE_DAYS, DEFAULT_CADENCE_DAYS } from "@/lib/io/cadence-days";
 import { dealIoNumber } from "@/lib/io/io-number";
 import { normalizePromoCode } from "@/lib/io/promo-code";
-import { packageLineMoney, packageLinesMatchSplit, splitPackageCents } from "@/lib/deals/package-lines";
+import { cadenceSpacedPostDates, packageLineMoney, packageLinesMatchSplit, splitPackageCents } from "@/lib/deals/package-lines";
 import { SIGNATURE_ANCHORS } from "@/lib/docusign/anchors";
 import { brandNameFromProfile } from "@/lib/brand/display-name";
 import {
@@ -231,12 +231,18 @@ export async function generateIoPdfFromDeal(input: IoPdfInput): Promise<Rendered
   // same figure. The brand's card is charged this rate plus the fee.
   const grossPerEp = packageDeal ? 0 : Math.round((audience / 1000) * cpm * 100) / 100;
 
-  const derivedDates = derivePostDates(
-    deal.agreed_flight_start,
-    deal.agreed_flight_end,
-    packageDeal ? packageDeal.reads : deal.agreed_episode_count,
-    showProfile.episode_cadence
-  );
+  const derivedDates = packageDeal
+    ? cadenceSpacedPostDates(
+        deal.agreed_flight_start,
+        packageDeal.reads,
+        showProfile.episode_cadence
+      )
+    : derivePostDates(
+        deal.agreed_flight_start,
+        deal.agreed_flight_end,
+        deal.agreed_episode_count,
+        showProfile.episode_cadence
+      );
 
   // The single source of truth: the PDF table renders from this array and the
   // caller persists exactly this array to io_line_items. Reader flags mirror

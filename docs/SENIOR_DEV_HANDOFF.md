@@ -5242,3 +5242,7 @@ Follow-ups: a package IO edit flow beyond the price lock, a PDF of the statement
 ## ADTYPES1 review
 
 A DocuSign failure after `persistIoForDeal` used to leave the deal-numbered IO `sent` with no envelope, and the next press returned 409. If that IO has no verified lines and no payments, the route sets it back to draft before the sent check and again when envelope creation throws, so the retry can persist and send. After the package IO is persisted, any other draft on the same deal is deleted, including one a page load recreated in between. A legacy draft whose dates or payment terms differ from the rebuilt package is not deleted. The route returns 409 and tells the brand to send by email or clear the edits. A deal read that fails for a reason other than a missing `ad_type` column still fails closed.
+
+## ADTYPES1 post dates
+
+Package drafts from IO generate and the package DocuSign document both use `cadenceSpacedPostDates` (start plus i times the cadence, no squeeze into the flight). The edit check compares a legacy draft to that same list. `derivePostDates` still squeezes host-read flights. A payment on the draft's own lines blocks the delete. An IO with `signed_at` set is not rolled back to draft.
