@@ -115,14 +115,14 @@ Complete type system in `lib/data/types.ts`. Core entities: Show, BrandProfile, 
 
 ## Design System
 
-Paper/ink is the lock. Tokens live in `lib/brand/tokens.css` and `lib/brand/tokens.ts` (paper `#f2ebe1`, ink `#1c1915`, accent `#c17a45`).
+Ink & Gold is the current lock (approved Nov 1, 2026). It is the `.brand-app` palette in `lib/brand/tokens.css` (canvas `#f6f5f2`, white cards, ink `#141c2b`, navy `#1b2a4a` buttons, gold `#8c6e1f` marks), now used on the dashboard, onboarding, the auth pages and emails. The `:root` paper/ink values (paper `#f2ebe1`, ink `#1c1915`, accent `#c17a45`) are the earlier palette, kept for surfaces not yet restyled.
 
-- `--ts-paper` — page field
-- `--ts-ink-on-paper` — primary text; primary buttons are ink fill with paper text
-- `--ts-ink-muted-on-paper` — secondary text
-- `--ts-accent` — copper, the only accent. Never add a second accent.
-- `--ts-hairline-on-paper` — borders
-- `--ts-radius` — 4px
+- `--ts-paper`: white cards.
+- `--ts-ink-on-paper`: primary text. Primary buttons are navy fill.
+- `--ts-ink-muted-on-paper`: secondary text.
+- `--ts-accent`: navy, the button color. Gold (`--ts-gold`, `#8c6e1f`) is the accent mark.
+- `--ts-hairline-on-paper`: borders.
+- `--ts-radius`: 8px on Ink & Gold surfaces.
 
 New and restyled surfaces use `--ts-*` tokens only. `--brand-*` in `globals.css` is legacy, kept only for surfaces not yet restyled, and must not be used in new work.
 

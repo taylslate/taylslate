@@ -1,14 +1,25 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BrandProfile, Outreach } from "@/lib/data/types";
 import { brandNameFromProfile } from "@/lib/brand/display-name";
 import PitchClient from "./pitch-client";
 
+const fetchMock = vi.fn();
+const assignMock = vi.fn();
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  assignMock.mockReset();
+  vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal("location", { assign: assignMock });
+});
+
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
 });
 
 const IDENTITY_PARAGRAPH =
@@ -101,4 +112,40 @@ describe("public pitch headline", () => {
     expect(screen.getByRole("button", { name: "Send code" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Use the email link instead" })).toBeInTheDocument();
   });
+
+  async function verifyCode(next: string) {
+    fetchMock
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ ok: true }) })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true, next }),
+      });
+    render(
+      <PitchClient
+        token="tok"
+        outreach={outreach}
+        brand={{ brand_name: "SaunaBox", brand_url: null }}
+        isOnboarded={false}
+        showStandardCpm={null}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Email me a code instead" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send code" }));
+    fireEvent.change(await screen.findByLabelText("Code"), { target: { value: "482913" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  }
+
+  it("assigns /deals/1 when the code login returns it", async () => {
+    await verifyCode("/deals/1");
+    await waitFor(() => expect(assignMock).toHaveBeenCalledWith("/deals/1"));
+  });
+
+  it.each(["//evil.example", "/..//evil.example"])(
+    "assigns /onboarding/show when the code login returns %s",
+    async (next) => {
+      await verifyCode(next);
+      await waitFor(() => expect(assignMock).toHaveBeenCalledWith("/onboarding/show"));
+    },
+  );
 });

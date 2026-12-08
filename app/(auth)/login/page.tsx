@@ -16,6 +16,7 @@ import {
   isCaptchaError,
   CAPTCHA_RETRY_MESSAGE,
 } from "@/lib/auth/turnstile";
+import { safeRedirectPath } from "@/lib/auth/safe-redirect";
 
 const loginSentNotice = (
   <p className="text-sm leading-relaxed text-[var(--ts-ink-muted-on-paper)]">
@@ -59,7 +60,7 @@ function LoginForm() {
       return;
     }
 
-    const next = searchParams.get("next") || "/dashboard";
+    const next = safeRedirectPath(searchParams.get("next"), "/dashboard");
     router.push(next);
     router.refresh();
   };
@@ -79,7 +80,7 @@ function LoginForm() {
         nextPath={searchParams.get("next")}
         sentNotice={loginSentNotice}
         onVerified={(nextPath) => {
-          router.push(nextPath);
+          router.push(safeRedirectPath(nextPath, "/dashboard"));
           router.refresh();
         }}
       />

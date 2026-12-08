@@ -44,7 +44,7 @@ Taken with `npx next dev` from the real routes, so Tailwind, `lib/brand/tokens.c
 
 `npx tsc --noEmit --incremental false` clean.
 
-`npx vitest run --maxWorkers=4`: 530 files, 4266 passed, 41 skipped.
+`npx vitest run --maxWorkers=4`: see the CI check on the STYLE-AUTH1 PR (#143).
 
 `npx eslint --max-warnings 0` on the changed TypeScript files: 0 errors, 0 warnings.
 

@@ -384,6 +384,35 @@ describe("POST /api/auth/login/otp/verify", () => {
     expect(await res.json()).toEqual({ ok: true, next: "/dashboard" });
   });
 
+  it("returns /deals/1 when that next is requested", async () => {
+    const res = await POST(req({ email: "host@example.com", code: "482913", next: "/deals/1" }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, next: "/deals/1" });
+  });
+
+  it.each(["//evil.example", "/..//evil.example"])(
+    "returns /dashboard for next %j",
+    async (next) => {
+      const res = await POST(req({ email: "host@example.com", code: "482913", next }));
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ ok: true, next: "/dashboard" });
+    },
+  );
+
+  it("does not store an unsafe outreach return path", async () => {
+    verifyOutreachToken.mockReturnValue({ outreach_id: "out-1", iat: 1, v: 1 });
+    const res = await POST(
+      req({
+        email: "host@example.com",
+        code: "482913",
+        next: "/deals/1",
+        outreach_token: "..//evil.example",
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(cookieSet).not.toHaveBeenCalled();
+  });
+
   it("sets the onboarding return cookie for a valid outreach token", async () => {
     verifyOutreachToken.mockReturnValue({ outreach_id: "out-1", iat: 1, v: 1 });
     const res = await POST(
@@ -470,6 +499,40 @@ describe("POST /api/auth/login/otp/verify show sign-up", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true, next: "/dashboard" });
   });
+
+  it("keeps /deals/1 on the JSON next and the generateLink redirect", async () => {
+    profile = null;
+    authUsers.current = [];
+    seedSignupPending("new@example.com");
+    const res = await POST(
+      req({ email: "new@example.com", code: CODE, next: "/deals/1" }),
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, next: "/deals/1" });
+    expect(generateLink).toHaveBeenCalledWith(
+      expect.objectContaining({
+        options: expect.objectContaining({
+          redirectTo: expect.stringContaining("next=%2Fdeals%2F1"),
+        }),
+      }),
+    );
+  });
+
+  it.each(["//evil.example", "/..//evil.example"])(
+    "returns /dashboard and a safe generateLink redirect for next %j",
+    async (next) => {
+      profile = null;
+      authUsers.current = [];
+      store.clear();
+      seedSignupPending("new@example.com");
+      const res = await POST(req({ email: "new@example.com", code: CODE, next }));
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ ok: true, next: "/dashboard" });
+      const redirectTo = generateLink.mock.calls[0][0].options.redirectTo as string;
+      expect(redirectTo).toContain("next=%2Fdashboard");
+      expect(redirectTo).not.toContain("evil.example");
+    },
+  );
 
   it("ignores role and tier fields in the body", async () => {
     profile = null;

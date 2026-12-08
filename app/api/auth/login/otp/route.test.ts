@@ -364,6 +364,34 @@ describe("POST /api/auth/login/otp", () => {
     expect(generateLink).not.toHaveBeenCalled();
     expect(sendEmail).not.toHaveBeenCalled();
   });
+
+  it("keeps /deals/1 on the generateLink redirect", async () => {
+    const res = await POST(req({ email: "host@example.com", next: "/deals/1" }));
+    expect(res.status).toBe(200);
+    expect(generateLink).toHaveBeenCalledWith(
+      expect.objectContaining({
+        options: expect.objectContaining({
+          redirectTo: "https://www.taylslate.com/callback?next=%2Fdeals%2F1",
+        }),
+      }),
+    );
+  });
+
+  it.each(["//evil.example", "/..//evil.example"])(
+    "encodes /dashboard on generateLink when next is %j",
+    async (next) => {
+      store.clear();
+      const res = await POST(req({ email: "host@example.com", next }));
+      expect(res.status).toBe(200);
+      expect(generateLink).toHaveBeenCalledWith(
+        expect.objectContaining({
+          options: expect.objectContaining({
+            redirectTo: "https://www.taylslate.com/callback?next=%2Fdashboard",
+          }),
+        }),
+      );
+    },
+  );
 });
 
 describe("POST /api/auth/login/otp show sign-up", () => {

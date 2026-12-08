@@ -60,6 +60,25 @@ describe("safeNextPath", () => {
   it("rejects a backslash-authority /\\evil.com → fallback", () => {
     expect(safeNextPath("/\\evil.com", ORIGIN)).toBe("/onboarding");
   });
+
+  it("keeps a hash and a normal /deals/1 path", () => {
+    expect(safeNextPath("/dashboard#section", ORIGIN)).toBe("/dashboard#section");
+    expect(safeNextPath("/deals/1", ORIGIN)).toBe("/deals/1");
+  });
+
+  it("rejects dot-segment open redirects", () => {
+    for (const next of [
+      "/..//evil.example",
+      "/..///evil.example",
+      "/%2e%2e//evil.example",
+      "/.%2e//evil.example",
+      "/x/..//evil.example",
+      "/../\\evil.example",
+      "//evil.example",
+    ]) {
+      expect(safeNextPath(next, ORIGIN)).toBe("/onboarding");
+    }
+  });
 });
 
 describe("GET /callback — token_hash branch (admin-minted, e.g. signup)", () => {
@@ -106,6 +125,25 @@ describe("GET /callback — token_hash branch (admin-minted, e.g. signup)", () =
     const res = await call("?token_hash=abc123&type=signup&next=//evil.com");
     expect(locationOf(res)).toBe(`${ORIGIN}/onboarding`);
   });
+
+  it.each(["//evil.example", "/..//evil.example"])(
+    "token_hash branch lands on /onboarding for %j",
+    async (next) => {
+      verifyOtp.mockResolvedValue({ error: null });
+      const res = await call(
+        `?token_hash=abc123&type=signup&next=${encodeURIComponent(next)}`,
+      );
+      expect(locationOf(res)).toBe(`${ORIGIN}/onboarding`);
+    },
+  );
+
+  it("token_hash branch keeps /deals/1", async () => {
+    verifyOtp.mockResolvedValue({ error: null });
+    const res = await call(
+      `?token_hash=abc123&type=signup&next=${encodeURIComponent("/deals/1")}`,
+    );
+    expect(locationOf(res)).toBe(`${ORIGIN}/deals/1`);
+  });
 });
 
 describe("GET /callback — code branch (PKCE, untouched regression)", () => {
@@ -121,5 +159,20 @@ describe("GET /callback — code branch (PKCE, untouched regression)", () => {
     exchangeCodeForSession.mockResolvedValue({ error: { message: "bad code" } });
     const res = await call("?code=xyz&next=/dashboard");
     expect(locationOf(res)).toBe(`${ORIGIN}/login`);
+  });
+
+  it.each(["//evil.example", "/..//evil.example"])(
+    "code branch lands on /onboarding for %j",
+    async (next) => {
+      exchangeCodeForSession.mockResolvedValue({ error: null });
+      const res = await call(`?code=xyz&next=${encodeURIComponent(next)}`);
+      expect(locationOf(res)).toBe(`${ORIGIN}/onboarding`);
+    },
+  );
+
+  it("code branch keeps /deals/1", async () => {
+    exchangeCodeForSession.mockResolvedValue({ error: null });
+    const res = await call(`?code=xyz&next=${encodeURIComponent("/deals/1")}`);
+    expect(locationOf(res)).toBe(`${ORIGIN}/deals/1`);
   });
 });

@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { ShowEmailCode } from "@/components/auth/show-email-code";
+import { safeRedirectPath } from "@/lib/auth/safe-redirect";
 
 export default function ShowSignupPage() {
   const router = useRouter();
@@ -49,7 +50,7 @@ export default function ShowSignupPage() {
           </p>
         }
         onVerified={(nextPath) => {
-          router.push(nextPath);
+          router.push(safeRedirectPath(nextPath, "/onboarding/show"));
           router.refresh();
         }}
       />

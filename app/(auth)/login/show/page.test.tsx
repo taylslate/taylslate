@@ -26,4 +26,13 @@ describe("Show login redirect", () => {
       ShowLoginPage({ searchParams: Promise.resolve({ next: "//evil.com" }) }),
     ).rejects.toThrow("REDIRECT /login?next=%2Fdashboard");
   });
+
+  it.each(["//evil.example", "/..//evil.example"])(
+    "sends %j to /login?next=%2Fdashboard",
+    async (next) => {
+      await expect(
+        ShowLoginPage({ searchParams: Promise.resolve({ next }) }),
+      ).rejects.toThrow("REDIRECT /login?next=%2Fdashboard");
+    },
+  );
 });

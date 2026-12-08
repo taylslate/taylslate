@@ -18,6 +18,7 @@ import { SHOW_ONBOARDING_STEPS, TOTAL_STEPS, stepIndexOf } from "../steps";
 import { getCpmBenchmark, spotPrice } from "@/lib/utils/cpm-benchmark";
 import { formatAudienceGeography } from "@/lib/shows/media-kit-geo";
 import { formatSurfaceSummary, type SellableSurface } from "@/lib/shows/surfaces";
+import { safeRedirectPathOrNull } from "@/lib/auth/safe-redirect";
 
 const PLATFORM_LABELS: Record<ShowProfilePlatform, string> = {
   podcast: "Podcast",
@@ -106,8 +107,11 @@ export default function SummaryClient({
     // HARD navigation (not router.push) so the pitch page's server component re-runs
     // and the now-onboarded show sees "Accept offer" immediately — no manual refresh.
     if (data.redirect_to) {
-      window.location.assign(data.redirect_to);
-      return;
+      const next = safeRedirectPathOrNull(data.redirect_to);
+      if (next) {
+        window.location.assign(next);
+        return;
+      }
     }
     // Everyone else proves ownership next (R1). The show stays unverified
     // until that page's proof finishes.

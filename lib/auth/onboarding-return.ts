@@ -1,3 +1,5 @@
+import { safeRedirectPathOrNull } from "@/lib/auth/safe-redirect";
+
 // Short-lived cookie that carries the public pitch URL a show should be returned
 // to after it finishes onboarding. Set at the magic-link landing
 // (/api/auth/magic) when the token carried a return_url; read + cleared by
@@ -30,15 +32,8 @@ export function sanitizeReturnPath(
   raw: string | null | undefined,
   origin: string
 ): string | null {
-  if (!raw) return null;
-  if (!raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\")) {
-    return null;
-  }
-  try {
-    const resolved = new URL(raw, origin);
-    if (resolved.origin !== origin) return null;
-    return `${resolved.pathname}${resolved.search}`;
-  } catch {
-    return null;
-  }
+  const path = safeRedirectPathOrNull(raw, origin);
+  if (!path) return null;
+  const hashAt = path.indexOf("#");
+  return hashAt === -1 ? path : path.slice(0, hashAt);
 }

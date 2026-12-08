@@ -11,7 +11,7 @@ import {
 } from "@testing-library/react";
 import "@testing-library/jest-dom/vitest";
 
-const { mockPush, mockRefresh, signInWithPassword, mockReset, tokenState } =
+const { mockPush, mockRefresh, signInWithPassword, mockReset, tokenState, searchState } =
   vi.hoisted(() => ({
     mockPush: vi.fn(),
     mockRefresh: vi.fn(),
@@ -20,11 +20,12 @@ const { mockPush, mockRefresh, signInWithPassword, mockReset, tokenState } =
     // The stubbed Turnstile widget issues this token on mount. Set to null to
     // simulate the disabled (no site key / local dev) path.
     tokenState: { current: "tok-test" as string | null },
+    searchState: { current: "" },
   }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mockPush, refresh: mockRefresh }),
-  useSearchParams: () => new URLSearchParams(""),
+  useSearchParams: () => new URLSearchParams(searchState.current),
 }));
 vi.mock("next/link", () => ({
   default: ({
@@ -133,6 +134,7 @@ beforeEach(() => {
   mockRefresh.mockReset();
   mockReset.mockReset();
   tokenState.current = "tok-test";
+  searchState.current = "";
   fetchMock.mockReset();
   fetchMock.mockResolvedValue({
     ok: true,
@@ -296,4 +298,61 @@ describe("LoginPage", () => {
     await screen.findByText("Invalid login credentials");
     expect(mockPush).not.toHaveBeenCalled();
   });
+
+  it("sends a password login with next=/deals/1 to /deals/1", async () => {
+    searchState.current = "next=/deals/1";
+    signInWithPassword.mockResolvedValue({ error: null });
+    render(<LoginPage />);
+    fillAndSubmitPassword();
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/deals/1"));
+  });
+
+  it.each(["//evil.example", "/..//evil.example"])(
+    "sends a password login with next=%s to /dashboard",
+    async (next) => {
+      searchState.current = `next=${next}`;
+      signInWithPassword.mockResolvedValue({ error: null });
+      render(<LoginPage />);
+      fillAndSubmitPassword();
+      await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/dashboard"));
+    },
+  );
+
+  async function verifyCode() {
+    fillEmail();
+    fireEvent.click(screen.getByRole("button", { name: "Send code" }));
+    fireEvent.change(await screen.findByLabelText("Code"), {
+      target: { value: "482913" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  }
+
+  it("pushes /deals/1 when the code login returns that path", async () => {
+    fetchMock
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ ok: true }) })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true, next: "/deals/1" }),
+      });
+    render(<LoginPage />);
+    await verifyCode();
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/deals/1"));
+  });
+
+  it.each(["//evil.example", "/..//evil.example"])(
+    "pushes /dashboard when the code login returns %s",
+    async (next) => {
+      fetchMock
+        .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ ok: true }) })
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({ ok: true, next }),
+        });
+      render(<LoginPage />);
+      await verifyCode();
+      await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/dashboard"));
+    },
+  );
 });

@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { RECOVERY_COOKIE, RECOVERY_COOKIE_OPTIONS } from "@/lib/auth/recovery-cookie";
+import { safeRedirectPath } from "@/lib/auth/safe-redirect";
 
 // Email-OTP types we accept on the token_hash branch. Anything else falls
 // through rather than being passed to verifyOtp.
@@ -21,28 +22,7 @@ const OTP_TYPES: string[] = [
 // successful auth callback. We keep only the path/query/hash of a same-origin
 // resolution; anything cross-origin or unparseable falls back to /onboarding.
 export function safeNextPath(next: string | null, origin: string): string {
-  const fallback = "/onboarding";
-  if (!next) return fallback;
-  // Only clean same-origin absolute paths are allowed through: a single
-  // leading slash, and neither a protocol-relative ("//") nor a
-  // backslash-authority ("/\") prefix. This rejects "@evil/x" (no leading
-  // slash), "//evil.com", and "https://evil.com/x" outright before parsing.
-  if (
-    !next.startsWith("/") ||
-    next.startsWith("//") ||
-    next.startsWith("/\\")
-  ) {
-    return fallback;
-  }
-  try {
-    // Defense in depth: resolve and re-confirm same-origin, keeping only the
-    // path/query/hash so a later redirect can never leave our origin.
-    const resolved = new URL(next, origin);
-    if (resolved.origin !== origin) return fallback;
-    return `${resolved.pathname}${resolved.search}${resolved.hash}`;
-  } catch {
-    return fallback;
-  }
+  return safeRedirectPath(next, "/onboarding", origin);
 }
 
 export async function GET(request: Request) {

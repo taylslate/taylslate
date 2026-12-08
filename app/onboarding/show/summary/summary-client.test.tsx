@@ -77,6 +77,31 @@ describe("SummaryClient complete()", () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
+  it("hard-navigates to /deals/1 when that redirect_to is returned", async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ show_profile: {}, redirect_to: "/deals/1" }),
+    });
+    render(<SummaryClient profile={profile} />);
+    finish();
+    await waitFor(() => expect(assignMock).toHaveBeenCalledWith("/deals/1"));
+    expect(mockPush).not.toHaveBeenCalled();
+  });
+
+  it.each(["//evil.example", "/..//evil.example"])(
+    "pushes /settings/ownership when redirect_to is %s",
+    async (redirectTo) => {
+      fetchMock.mockResolvedValue({
+        ok: true,
+        json: async () => ({ show_profile: {}, redirect_to: redirectTo }),
+      });
+      render(<SummaryClient profile={profile} />);
+      finish();
+      await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/settings/ownership"));
+      expect(assignMock).not.toHaveBeenCalled();
+    },
+  );
+
   it("shows the error and stays put when completing fails", async () => {
     fetchMock.mockResolvedValue({
       ok: false,
