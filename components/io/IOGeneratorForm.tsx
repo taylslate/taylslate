@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { tokens } from "@/lib/brand/tokens";
+import { NO_VERIFIED_OWNER } from "@/lib/deals/package-lines";
 import { MASKED_CONTACT } from "@/lib/relay/io-contact";
 import DeliveryProof from "@/components/io/DeliveryProof";
 import type { Deal, Show, InsertionOrder, Profile, IOLineItem, Placement, IoPayer } from "@/lib/data/types";
@@ -214,6 +215,46 @@ export default function IOGeneratorForm({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [isSending, setIsSending] = useState(false);
+  const outreachId = (deal as Deal & { outreach_id?: string | null }).outreach_id;
+  const isLegacyPackage = deal.ad_type === "package" && !(typeof outreachId === "string" && outreachId.length > 0);
+  const [verifiedOwner, setVerifiedOwner] = useState<"unknown" | "yes" | "no">("unknown");
+  const [docusignError, setDocusignError] = useState<string | null>(null);
+  const [isDocuSigning, setIsDocuSigning] = useState(false);
+
+  useEffect(() => {
+    if (!isLegacyPackage) return;
+    let cancelled = false;
+    fetch(`/api/deals/${deal.id}/io/docusign`)
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (cancelled) return;
+        setVerifiedOwner(res.ok && data.verified_owner === true ? "yes" : "no");
+      })
+      .catch(() => {
+        if (!cancelled) setVerifiedOwner("no");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [deal.id, isLegacyPackage]);
+
+  async function handleDocuSign() {
+    setIsDocuSigning(true);
+    setDocusignError(null);
+    try {
+      const res = await fetch(`/api/deals/${deal.id}/io/docusign`, { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || typeof data.signing_url !== "string") {
+        setDocusignError(typeof data.error === "string" ? data.error : "Could not open DocuSign.");
+        return;
+      }
+      window.location.href = data.signing_url;
+    } catch {
+      setDocusignError("Could not open DocuSign.");
+    } finally {
+      setIsDocuSigning(false);
+    }
+  }
   const [sendResult, setSendResult] = useState<{ success: boolean; to?: string; toName?: string; error?: string } | null>(null);
   const [showSendConfirm, setShowSendConfirm] = useState(false);
 
@@ -1108,6 +1149,23 @@ export default function IOGeneratorForm({
           </svg>
           Send via Email
         </button>
+        {isLegacyPackage && (
+          <button
+            type="button"
+            onClick={handleDocuSign}
+            disabled={isDocuSigning || verifiedOwner !== "yes"}
+            className={inkBtnClass}
+            style={radiusStyle}
+          >
+            {isDocuSigning ? "Opening DocuSign..." : "Send via DocuSign"}
+          </button>
+        )}
+        {isLegacyPackage && verifiedOwner === "no" && (
+          <p className={`w-full text-sm ${mutedText}`}>{docusignError ?? NO_VERIFIED_OWNER}</p>
+        )}
+        {isLegacyPackage && verifiedOwner === "yes" && docusignError && (
+          <p className={`w-full text-sm ${mutedText}`}>{docusignError}</p>
+        )}
         {hasExistingIO && hasDeliveredItems && (
           <button
             onClick={handleGenerateInvoice}

@@ -23,9 +23,11 @@ import {
   ROSTER_IMPORT_USER_HOUR_WINDOW_SEC,
   UPLOAD_USER_HOUR_MAX,
   UPLOAD_USER_HOUR_WINDOW_SEC,
-  enforceAuthMagic,
   enforceMagicStart,
   enforceIoSend,
+  enforceLegacyIoDocusign,
+  enforceStatementOptOut,
+  enforceStatementRead,
   enforceLoginCodeSend,
   enforceLoginCodeVerify,
   enforceOutreachSend,
@@ -502,6 +504,36 @@ describe("each limit trips and resets", () => {
     const closed = await enforceIoSend("io-closed");
     expect(closed?.status).toBe(503);
     expect(await closed?.json()).toEqual({ error: "unavailable" });
+  });
+
+  it("limits statement reads, opt-out, and legacy DocuSign the same way", async () => {
+    rpc.mockClear();
+    rpcError = null;
+    await enforceStatementRead("brand-1");
+    expect(rpc).toHaveBeenCalledWith(
+      "rate_limit_hit",
+      expect.objectContaining({ p_bucket: "statement_read_user_hour", p_key: "brand-1" })
+    );
+    await enforceStatementOptOut("brand-1");
+    expect(rpc).toHaveBeenCalledWith(
+      "rate_limit_hit",
+      expect.objectContaining({ p_bucket: "statement_opt_out_user_hour", p_key: "brand-1" })
+    );
+    await enforceLegacyIoDocusign("brand-1");
+    expect(rpc).toHaveBeenCalledWith(
+      "rate_limit_hit",
+      expect.objectContaining({
+        p_bucket: "legacy_io_docusign_user_hour",
+        p_max: IO_SEND_USER_HOUR_MAX,
+      })
+    );
+    hits = [];
+    nowMs = Date.UTC(2026, 0, 1);
+    await trip(
+      () => enforceStatementRead("brand-429"),
+      IO_SEND_USER_HOUR_MAX,
+      IO_SEND_USER_HOUR_WINDOW_SEC
+    );
   });
 });
 

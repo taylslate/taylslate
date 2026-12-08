@@ -9,6 +9,8 @@ import {
 } from "@/lib/data/queries";
 import { createClient } from "@/lib/supabase/server";
 import { parseDealBody, partiesForRole } from "@/lib/deals/create-input";
+import { setDealAdType } from "@/lib/deals/ad-type";
+import { supabaseAdmin } from "@/lib/supabase/admin";
 import { showNameExactPattern } from "@/lib/shows/search-pattern";
 import type { DealStatus } from "@/lib/data/types";
 
@@ -138,6 +140,17 @@ export async function POST(request: NextRequest) {
         { error: "Failed to create deal" },
         { status: 500 }
       );
+    }
+
+    if (parsed.packageDeal) {
+      const set = await setDealAdType(deal.id, "package");
+      if (!set.ok) {
+        const { error: deleteError } = await supabaseAdmin.from("deals").delete().eq("id", deal.id);
+        if (deleteError) {
+          console.error("[POST /api/deals] package cleanup failed");
+        }
+        return NextResponse.json({ error: "Could not save this deal." }, { status: 500 });
+      }
     }
 
     return NextResponse.json({ deal }, { status: 201 });

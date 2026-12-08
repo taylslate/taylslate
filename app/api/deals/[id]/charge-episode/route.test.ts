@@ -5,6 +5,7 @@ const {
   getBrandProfileByUserId,
   getWave12DealById,
   chargeForEpisode,
+  ChargeAdTypeNotEnabledError,
   ChargeNotDeliveredError,
   ChargeOwnershipError,
 } = vi.hoisted(() => {
@@ -20,11 +21,18 @@ const {
       this.name = "ChargeNotDeliveredError";
     }
   }
+  class ChargeAdTypeNotEnabledError extends Error {
+    constructor() {
+      super("This ad type is not available.");
+      this.name = "ChargeAdTypeNotEnabledError";
+    }
+  }
   return {
     getAuthenticatedUser: vi.fn(),
     getBrandProfileByUserId: vi.fn(),
     getWave12DealById: vi.fn(),
     chargeForEpisode: vi.fn(),
+    ChargeAdTypeNotEnabledError,
     ChargeNotDeliveredError,
     ChargeOwnershipError,
   };
@@ -37,6 +45,7 @@ vi.mock("@/lib/data/queries", () => ({
 }));
 vi.mock("@/lib/stripe/payment-intent", () => ({
   chargeForEpisode: (...a: unknown[]) => chargeForEpisode(...a),
+  ChargeAdTypeNotEnabledError,
   ChargeNotDeliveredError,
   ChargeOwnershipError,
 }));
@@ -167,6 +176,16 @@ describe("POST /api/deals/[id]/charge-episode", () => {
     } finally {
       errorSpy.mockRestore();
     }
+  });
+
+  it("returns 409 when the ad type is not enabled", async () => {
+    getAuthenticatedUser.mockResolvedValueOnce({ id: "u_owner", email: "brand@x.com" });
+    getWave12DealById.mockResolvedValueOnce({ id: "d1", brand_profile_id: "bp_owner" });
+    getBrandProfileByUserId.mockResolvedValueOnce({ id: "bp_owner" });
+    chargeForEpisode.mockRejectedValueOnce(new ChargeAdTypeNotEnabledError());
+    const res = await POST(makeReq({ ioLineItemId: "li_1" }) as never, { params });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "This ad type is not available." });
   });
 
   it("returns 404 with no amount when the line does not belong to the deal", async () => {

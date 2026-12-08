@@ -8,6 +8,7 @@
 // snapshot. Callers that own an aircheck row record the error there
 // and must not treat the line as confirmed.
 
+import { isAdTypeEnabled, isMissingAdTypeColumn } from "@/lib/deals/ad-type";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { chargeForEpisode, type ChargeForEpisodeResult } from "@/lib/stripe/payment-intent";
 import { logEvent } from "@/lib/data/events";
@@ -36,7 +37,7 @@ export type DeliverAndChargeResult =
   | { ok: true; charge: ChargeForEpisodeResult }
   | {
       ok: false;
-      status: 404 | 500;
+      status: 404 | 409 | 500;
       error: string;
     }
   | {
@@ -73,6 +74,39 @@ export async function deliverAndChargeLine(
       ok: false,
       status: 404,
       error: `Insertion order ${lineItem.io_id} not found`,
+    };
+  }
+
+  let { data: dealRow, error: dealErr } = await supabaseAdmin
+    .from("deals")
+    .select("id,ad_type")
+    .eq("id", io.deal_id)
+    .single<{ id: string; ad_type: string | null }>();
+  if (isMissingAdTypeColumn(dealErr)) {
+    const retry = await supabaseAdmin
+      .from("deals")
+      .select("id")
+      .eq("id", io.deal_id)
+      .single<{ id: string }>();
+    if (!retry.error && retry.data) {
+      dealRow = { id: retry.data.id, ad_type: "host_read" };
+      dealErr = null;
+    }
+  }
+  if (dealErr || !dealRow) {
+    return {
+      ok: false,
+      status: 404,
+      error: `Deal ${io.deal_id} not found`,
+    };
+  }
+  // Null is the column default, host_read. Only a stored type that is
+  // switched off (impression) stops the write.
+  if (dealRow.ad_type != null && dealRow.ad_type !== "" && !isAdTypeEnabled(dealRow.ad_type)) {
+    return {
+      ok: false,
+      status: 409,
+      error: "This ad type is not available.",
     };
   }
 

@@ -5,6 +5,7 @@
 // or a per-line format are the only reasons the wording changes.
 // Cancellation is the one standing copy change: calendar days.
 
+import { centsToDollars, splitPackageCents } from "@/lib/deals/package-lines";
 import type { InsertionOrder, IOLineItem, PriceType } from "@/lib/data/types";
 import type { IoLineItemDraft } from "@/lib/pdf/io-generator";
 
@@ -43,6 +44,28 @@ export function isFlatRate(priceType: string | null | undefined): boolean {
   return priceType === "flat_rate";
 }
 
+function usd(cents: number): string {
+  return centsToDollars(cents).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+/**
+ * One package sentence for every IO document. Off-platform payment text
+ * still wins at the call site. Leftover cents name the last read.
+ */
+export function packagePaymentClause(totalCents: number, reads: number): string {
+  const parts = splitPackageCents(totalCents, reads);
+  const base = parts[0];
+  const last = parts[parts.length - 1];
+  const perRead =
+    last === base
+      ? `$${usd(base)} per read`
+      : `$${usd(base)} per read, $${usd(last)} for the last read`;
+  return `Package: ${reads} reads for $${usd(totalCents)}, ${perRead}. Each read is billed to the brand's card when it is verified as aired. Reads that do not air are not billed. The platform fee is added to each billed read.`;
+}
+
 export function flatPerSpotLabel(amount: number): string {
   const formatted = num(amount, 0).toLocaleString("en-US", {
     minimumFractionDigits: 2,
@@ -75,21 +98,26 @@ export function agencyContactLine(
 }
 
 /** Deal-flow payment sentence. Off-platform prints the free text and nothing else. */
-export function dealPaymentClause(source: IoTermSource): string {
+export function dealPaymentClause(source: IoTermSource, packageClause?: string | null): string {
   if (source.payment_off_platform) return (source.payment_terms ?? "").trim();
+  if (packageClause) return packageClause;
   return ON_PLATFORM_PAYMENT;
 }
 
 /** Legacy editor payment sentence. Off-platform still prints only the free text. */
-export function storedPaymentClause(source: IoTermSource): string {
+export function storedPaymentClause(source: IoTermSource, packageClause?: string | null): string {
   if (source.payment_off_platform) return (source.payment_terms ?? "").trim();
+  if (packageClause) return packageClause;
   const stored = (source.payment_terms ?? "").trim();
   return stored || "Net 30 EOM";
 }
 
-export function dealTermRows(source: IoTermSource = {}): [string, string][] {
+export function dealTermRows(
+  source: IoTermSource = {},
+  opts?: { packageClause?: string | null }
+): [string, string][] {
   const rows: [string, string][] = [];
-  const payment = dealPaymentClause(source);
+  const payment = dealPaymentClause(source, opts?.packageClause);
   if (payment) rows.push(["Payment", payment]);
   rows.push([
     "Exclusivity",
@@ -121,9 +149,12 @@ export function dealTermRows(source: IoTermSource = {}): [string, string][] {
   return rows;
 }
 
-export function storedTermRows(source: IoTermSource): [string, string][] {
+export function storedTermRows(
+  source: IoTermSource,
+  packageClause?: string | null
+): [string, string][] {
   const rows: [string, string][] = [];
-  const payment = storedPaymentClause(source);
+  const payment = storedPaymentClause(source, packageClause);
   if (payment) rows.push(["Payment", payment]);
   rows.push([
     "Exclusivity",

@@ -8,6 +8,8 @@ import {
   createIO,
   getIOByDealId,
 } from "@/lib/data/queries";
+import { cadenceSpacedPostDates, packageLineMoney, packageSharesForDeal } from "@/lib/deals/package-lines";
+import { packagePaymentClause } from "@/lib/pdf/io-terms";
 import { cadenceDays } from "@/lib/io/cadence-days";
 import { maskIoForViewer, revealPublisherContact } from "@/lib/relay/io-contact";
 import { isShowsAdmin } from "@/lib/shows/can-edit-show";
@@ -83,7 +85,7 @@ export async function POST(
     }
 
     const brand = await getProfileById(deal.brand_id);
-    const agent = deal.agent_id ? await getProfileById(deal.agent_id) : null;
+    if (deal.agent_id) await getProfileById(deal.agent_id);
     const agency = deal.agency_id ? await getProfileById(deal.agency_id) : null;
 
     // Generate IO number
@@ -93,6 +95,13 @@ export async function POST(
     const spacingDays = cadenceDays(show.episode_cadence);
     const flightStart = new Date(deal.flight_start);
 
+    const packageShares = packageSharesForDeal(deal);
+    if (deal.ad_type === "package" && !packageShares) {
+      return NextResponse.json({ error: "This package cannot be written to an IO." }, { status: 400 });
+    }
+    const packageDates = packageShares
+      ? cadenceSpacedPostDates(deal.flight_start, deal.num_episodes, show.episode_cadence)
+      : null;
     const lineItems = [];
     for (let i = 0; i < deal.num_episodes; i++) {
       const postDate = new Date(flightStart);
@@ -100,10 +109,11 @@ export async function POST(
       // and toISOString reads UTC — local getDate/setDate can drift a day.
       postDate.setUTCDate(postDate.getUTCDate() + i * spacingDays);
 
+      const money = packageShares ? packageLineMoney(packageShares.shares[i]) : null;
       lineItems.push({
         format: show.platform as "podcast" | "youtube",
-        post_date: postDate.toISOString().split("T")[0],
-        guaranteed_downloads: deal.guaranteed_downloads,
+        post_date: packageDates?.[i] ?? postDate.toISOString().split("T")[0],
+        guaranteed_downloads: money ? money.guaranteed_downloads : deal.guaranteed_downloads,
         show_name: show.name,
         placement: deal.placement,
         is_scripted: deal.is_scripted,
@@ -111,10 +121,10 @@ export async function POST(
         reader_type: deal.reader_type,
         content_type: deal.content_type,
         pixel_required: deal.pixel_required,
-        gross_rate: deal.gross_per_episode ?? deal.net_per_episode,
-        gross_cpm: deal.gross_cpm ?? deal.cpm_rate,
-        price_type: deal.price_type,
-        net_due: deal.net_per_episode,
+        gross_rate: money ? money.gross_rate : (deal.gross_per_episode ?? deal.net_per_episode),
+        gross_cpm: money ? money.gross_cpm : (deal.gross_cpm ?? deal.cpm_rate),
+        price_type: money ? money.price_type : deal.price_type,
+        net_due: money ? money.net_due : deal.net_per_episode,
         verified: false,
         make_good_triggered: false,
       });
@@ -146,7 +156,9 @@ export async function POST(
       total_gross: Math.round(totalGross * 100) / 100,
       total_net: Math.round(totalNet * 100) / 100,
       // Standard terms from domain knowledge
-      payment_terms: "Net 30 EOM",
+      payment_terms: packageShares
+        ? packagePaymentClause(packageShares.totalCents, deal.num_episodes)
+        : "Net 30 EOM",
       payment_off_platform: brand?.is_managed === true,
       competitor_exclusion: deal.competitor_exclusion ?? [],
       exclusivity_days: deal.exclusivity_days ?? 90,

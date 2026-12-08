@@ -1,5 +1,9 @@
 # Taylslate — STATUS
 
+## ADTYPES1: package buys and a monthly brand statement (Dec 8, 2026)
+
+Deals can be `host_read` (the default) or `package`. A package is N flat-rate IO lines, leftover cents on the last line, each charged only when that line is verified. Impression exists in the type and is refused everywhere a caller could set it. Brands get a read-only monthly statement at `/statements` and a cron email for the previous UTC month. Migration **108 is written and not applied**. Chris names and applies it. No email was sent and no DocuSign envelope was created outside tests.
+
 ## PODSCAN-RL-HOTFIX1: discovery does not wait out a Podscan 429 (Nov 19, 2026)
 
 `POST /api/campaigns/[id]/discover` finishes when Podscan is rate limited or slow. A 429 waits at most 10 seconds total, and only when `Retry-After` is 10 seconds or less (a missing header still waits 7 seconds). A longer `Retry-After` throws immediately. Each Podscan fetch aborts after 15 seconds. Demographics hydration stops taking new podcasts after 45 seconds. YouTube results still score. Podcasts may have no demographics, or there may be fewer of them. No screen was edited. No migration, no env var, no `maxDuration` change. `lib/stripe`, `lib/payouts`, `lib/billing`, and `lib/airchecks` were not edited.

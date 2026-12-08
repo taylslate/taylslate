@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Placement, PriceType, Show } from "@/lib/data";
+import { ENABLED_AD_TYPES } from "@/lib/deals/ad-type";
+import { splitPackageCents } from "@/lib/deals/package-lines";
 import { tokens } from "@/lib/brand/tokens";
 
 const radiusStyle = { borderRadius: tokens.radius };
@@ -70,6 +72,8 @@ export default function NewDealPage() {
   const [brandName, setBrandName] = useState("");
   const [placement, setPlacement] = useState<Placement>("mid-roll");
   const [adType, setAdType] = useState<"host_read" | "dynamic_insertion">("host_read");
+  const [buyAs, setBuyAs] = useState<(typeof ENABLED_AD_TYPES)[number]>("host_read");
+  const [packagePrice, setPackagePrice] = useState<number | "">("");
   const [priceType, setPriceType] = useState<PriceType>("cpm");
   const [cpmRate, setCpmRate] = useState<number | "">("");
   const [flatRate, setFlatRate] = useState<number | "">("");
@@ -124,6 +128,23 @@ export default function NewDealPage() {
       ? flatAmount
       : 0;
   const totalNet = netPerEpisode * Math.max(numEpisodes, 1);
+  const packageSummary = (() => {
+    if (buyAs !== "package" || typeof packagePrice !== "number" || packagePrice <= 0 || numEpisodes < 1) {
+      return null;
+    }
+    try {
+      const cents = Math.round(packagePrice * 100);
+      const parts = splitPackageCents(cents, numEpisodes);
+      const money = (value: number) =>
+        (value / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const last = parts[parts.length - 1];
+      const base = parts[0];
+      const lastRead = last !== base ? ` The last read is $${money(last)}.` : "";
+      return `${numEpisodes} reads, $${money(cents)} total, $${money(base)} per read.${lastRead} Each read is billed when it is verified. Reads that do not air are not billed.`;
+    } catch {
+      return null;
+    }
+  })();
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -149,10 +170,14 @@ export default function NewDealPage() {
           num_episodes: dates.length,
           placement,
           ad_format: adType,
-          price_type: priceType,
-          cpm_rate: priceType === "cpm" ? cpmRate : undefined,
-          flat_rate: priceType === "flat_rate" ? flatRate : undefined,
-          guaranteed_downloads: guaranteedDownloads,
+          ...(buyAs === "package"
+            ? { ad_type: "package" as const, package_price: packagePrice }
+            : {
+                price_type: priceType,
+                cpm_rate: priceType === "cpm" ? cpmRate : undefined,
+                flat_rate: priceType === "flat_rate" ? flatRate : undefined,
+                guaranteed_downloads: guaranteedDownloads,
+              }),
           is_scripted: isScripted,
           is_personal_experience: isPersonalExperience,
           reader_type: "host_read",
@@ -328,6 +353,50 @@ export default function NewDealPage() {
           </div>
         </div>
 
+        {/* Buy as */}
+        <div>
+          <label className="block text-sm font-medium text-[var(--ts-ink-on-paper)] mb-2">Buy as</label>
+          <div className="flex flex-wrap gap-3">
+            {ENABLED_AD_TYPES.map((type) => (
+              <button
+                key={type}
+                type="button"
+                onClick={() => setBuyAs(type)}
+                className={`flex-1 px-4 py-2.5 rounded-[var(--ts-radius)] border text-sm font-medium transition-all ${
+                  buyAs === type
+                    ? "border-[var(--ts-hairline-on-paper)] bg-[var(--ts-band-brands)] text-[var(--ts-ink-on-paper)]"
+                    : "border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] text-[var(--ts-ink-muted-on-paper)] hover:bg-[var(--ts-band-shows)]"
+                }`}
+              >
+                {type === "package" ? "Package" : "Per episode"}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {buyAs === "package" ? (
+          <div>
+            <label className="block text-sm font-medium text-[var(--ts-ink-on-paper)] mb-1.5">Package price</label>
+            <div className="relative">
+              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm text-[var(--ts-ink-muted-on-paper)]">$</span>
+              <input
+                type="number"
+                value={packagePrice}
+                onChange={(e) => setPackagePrice(e.target.value ? Number(e.target.value) : "")}
+                required
+                min="0.50"
+                step="0.01"
+                placeholder="3000"
+                className="min-w-0 w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] py-2.5 pl-8 pr-4 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none"
+              />
+            </div>
+            <FieldError message={fieldErrors.package_price} />
+            {packageSummary && (
+              <p className="mt-2 text-sm text-[var(--ts-ink-muted-on-paper)]">{packageSummary}</p>
+            )}
+          </div>
+        ) : (
+        <>
         {/* Price Type */}
         <div>
           <label className="block text-sm font-medium text-[var(--ts-ink-on-paper)] mb-2">Price Type</label>
@@ -407,6 +476,8 @@ export default function NewDealPage() {
             <FieldError message={fieldErrors.guaranteed_downloads} />
           </div>
         </div>
+        </>
+        )}
 
         {/* Content Options */}
         <div>

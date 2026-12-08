@@ -25,6 +25,9 @@ If the function errors, code send, verify, magic, outreach send, uploads, and ro
 | `POST /api/show-profile/media-kit` | 20 per hour | user id | closed |
 | `POST /api/reps/roster/import` | 10 per hour | user id | closed |
 | `POST /api/roster-links/[id]/dispute` | 10 per hour | user id | closed |
+| `POST /api/deals/[id]/io/docusign` | 10 per hour and 30 per day | user id | closed |
+| `GET /api/statements` | 10 per hour | user id | closed |
+| `POST /api/statements/opt-out` | 10 per hour | user id | closed |
 
 `POST /api/reps/roster/import` calls `enforceRosterImport` after `requireAgent` and before the body is read. The route still caps the upload at 500 data rows and 1 MB (1,048,576 bytes). An oversized `Content-Length` is 413 before the body is read. A missing or low `Content-Length` is capped by the running byte count.
 

@@ -30,13 +30,14 @@ const DASHBOARD: NavItem = { label: "Dashboard", href: "/dashboard", iconKey: "d
 const CAMPAIGNS: NavItem = { label: "Campaigns", href: "/campaigns", iconKey: "campaigns" };
 const DEALS: NavItem = { label: "Deals", href: "/deals", iconKey: "deals" };
 const INVOICES: NavItem = { label: "Invoices", href: "/invoices", iconKey: "invoices" };
+const STATEMENTS: NavItem = { label: "Statements", href: "/statements", iconKey: "invoices" };
 const SHOWS: NavItem = { label: "Shows", href: "/shows", iconKey: "shows" };
 const SETTINGS: NavItem = { label: "Settings", href: "/settings", iconKey: "settings" };
 const CRM: NavItem = { label: "CRM", href: "/crm", iconKey: "shows" };
 const SEARCH: NavItem = { label: "Search", href: "/shows/search", iconKey: "shows" };
 const TAY: NavItem = { label: "Tay", href: "/assistant", iconKey: "shows" };
 
-const BRAND_NAV: NavItem[] = [DASHBOARD, CAMPAIGNS, DEALS, CRM, SEARCH, INVOICES, SETTINGS];
+const BRAND_NAV: NavItem[] = [DASHBOARD, CAMPAIGNS, DEALS, CRM, SEARCH, INVOICES, STATEMENTS, SETTINGS];
 const BRAND_NAV_WITH_TAY: NavItem[] = [
   DASHBOARD,
   CAMPAIGNS,
@@ -45,6 +46,7 @@ const BRAND_NAV_WITH_TAY: NavItem[] = [
   SEARCH,
   TAY,
   INVOICES,
+  STATEMENTS,
   SETTINGS,
 ];
 const SHOW_NAV: NavItem[] = [DASHBOARD, SHOWS, DEALS, INVOICES, SETTINGS];

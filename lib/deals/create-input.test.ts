@@ -89,6 +89,43 @@ describe("parseDealBody", () => {
     expect(parsed.deal.cpm_rate).toBe(87.5);
   });
 
+  it("prices a package without downloads and keeps ad_type off the deal", () => {
+    const parsed = parseDealBody(
+      validBody({
+        ad_type: "package",
+        package_price: 3000,
+        num_episodes: 3,
+        guaranteed_downloads: undefined,
+        cpm_rate: undefined,
+        price_type: undefined,
+      })
+    );
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.packageDeal).toBe(true);
+    expect(parsed.deal.price_type).toBe("flat_rate");
+    expect(parsed.deal.guaranteed_downloads).toBe(0);
+    expect(parsed.deal.cpm_rate).toBe(0);
+    expect(parsed.deal.total_gross).toBe(3000);
+    expect(parsed.deal.net_per_episode).toBe(1000);
+    expect("ad_type" in parsed.deal).toBe(false);
+  });
+
+  it("says a package above 104 reads is too many reads", () => {
+    const parsed = parseDealBody(validBody({ ad_type: "package", package_price: 3000, num_episodes: 105 }));
+    expect(parsed.ok).toBe(false);
+    if (parsed.ok) return;
+    expect(parsed.fields.num_episodes).toBe("A package can have at most 104 reads.");
+    expect(parsed.fields.package_price).toBeUndefined();
+  });
+
+  it("rejects impression as not available", () => {
+    const parsed = parseDealBody(validBody({ ad_type: "impression" }));
+    expect(parsed.ok).toBe(false);
+    if (parsed.ok) return;
+    expect(parsed.fields.ad_type).toBe("not available");
+  });
+
   it("returns field errors instead of a deal when the show and dates are missing", () => {
     const parsed = parseDealBody(validBody({ show_id: "", flight_start: "", flight_end: "nope" }));
     expect(parsed.ok).toBe(false);

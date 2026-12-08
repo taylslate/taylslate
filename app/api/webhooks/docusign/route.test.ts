@@ -246,6 +246,42 @@ describe("POST /api/webhooks/docusign", () => {
     expect(adminBuilder.eq).toHaveBeenCalledWith("deal_id", "deal-1");
   });
 
+  it("completes a legacy package and marks the persisted IO signed", async () => {
+    getWave12DealByEnvelopeId.mockResolvedValueOnce({
+      ...baseDeal,
+      outreach_id: null,
+      brand_profile_id: null,
+      show_profile_id: null,
+      ad_type: "package",
+    });
+    const res = await POST(
+      signedRequest({
+        event: "envelope-completed",
+        data: {
+          envelopeId: "env-1",
+          envelopeSummary: {
+            status: "completed",
+            recipients: {
+              signers: [
+                { recipientId: "1", signedDateTime: "2026-04-23T12:00:00Z" },
+                { recipientId: "2", signedDateTime: "2026-04-24T08:00:00Z" },
+              ],
+            },
+          },
+        },
+      }) as never
+    );
+    expect(res.status).toBe(200);
+    expect(updateWave12Deal).toHaveBeenCalledWith(
+      "deal-1",
+      expect.objectContaining({ status: "show_signed" })
+    );
+    expect(adminBuilder.update).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "signed" })
+    );
+    expect(adminBuilder.eq).toHaveBeenCalledWith("io_number", "IO-DEAL-1");
+  });
+
   it("still updates the IO record on an idempotent replay (retry heals a failed update)", async () => {
     getWave12DealByEnvelopeId.mockResolvedValueOnce({
       ...baseDeal,

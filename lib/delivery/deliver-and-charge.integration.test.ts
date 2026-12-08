@@ -125,6 +125,7 @@ function resetTables() {
       brand_id: "user-1",
       brand_profile_id: null,
       payment_method_id: "pm_card",
+      ad_type: "host_read",
     },
   ];
   tables.profiles = [
@@ -185,6 +186,35 @@ describe("deliverAndChargeLine with the real charge", () => {
     expect(result.charge.amountChargedCents).toBe(27500);
     expect(tables.payments).toHaveLength(1);
     expect(tables.payments[0].gross_amount_cents).toBe(25000);
+  });
+
+  it("charges one package read and leaves the other lines and make-good alone", async () => {
+    tables.deals[0].ad_type = "package";
+    tables.profiles[0].platform_fee_percentage = "0.08";
+    tables.io_line_items = [1, 2, 3].map((n) => ({
+      id: `line-${n}`,
+      io_id: "io-1",
+      verified: false,
+      actual_post_date: null,
+      actual_downloads: null,
+      gross_rate: "1000.00",
+      guaranteed_downloads: 0,
+      make_good_triggered: false,
+    }));
+    const result = await deliverAndChargeLine({ ioLineItemId: "line-1" });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(stripe.paymentIntents.create).toHaveBeenCalledTimes(1);
+    const [createArg] = stripe.paymentIntents.create.mock.calls[0];
+    expect(createArg.amount).toBe(108000);
+    expect(createArg.metadata.application_fee_amount_cents).toBe("8000");
+    expect(tables.payments).toHaveLength(1);
+    expect(tables.payments[0].platform_fee_percentage_at_charge).toBe(0.08);
+    expect(tables.io_line_items[0].verified).toBe(true);
+    expect(tables.io_line_items[1].verified).toBe(false);
+    expect(tables.io_line_items[2].verified).toBe(false);
+    expect(tables.io_line_items.every((line) => line.make_good_triggered !== true)).toBe(true);
+    expect(tables.io_line_items.every((line) => line.guaranteed_downloads === 0)).toBe(true);
   });
 
   it("rolls verified back when the charge fails", async () => {

@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { NO_VERIFIED_OWNER } from "@/lib/deals/package-lines";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import IOGeneratorForm from "./IOGeneratorForm";
 
@@ -182,5 +183,41 @@ describe("IOGeneratorForm contact flags", () => {
     expect(screen.queryByText("brand@example.test")).toBeNull();
     expect(screen.queryByText("desk@example.test")).toBeNull();
     expect(screen.queryByText("host@example.test")).toBeNull();
+  });
+});
+
+describe("IOGeneratorForm DocuSign button", () => {
+  function renderDeal(extra: Record<string, unknown>) {
+    return render(
+      <IOGeneratorForm
+        deal={{ ...deal, ...extra } as never}
+        show={show as never}
+        brand={brand as never}
+        agent={agent as never}
+      />
+    );
+  }
+
+  it("hides the button on a host-read legacy deal and an outreach package", () => {
+    renderForm();
+    expect(screen.queryByRole("button", { name: "Send via DocuSign" })).toBeNull();
+    cleanup();
+    renderDeal({ ad_type: "package", outreach_id: "out-1" });
+    expect(screen.queryByRole("button", { name: "Send via DocuSign" })).toBeNull();
+    cleanup();
+    renderDeal({ ad_type: "impression" });
+    expect(screen.queryByRole("button", { name: "Send via DocuSign" })).toBeNull();
+  });
+
+  it("disables the button with the owner explanation and still offers email", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ verified_owner: false }), { status: 200 }))
+    );
+    renderDeal({ ad_type: "package" });
+    const button = await screen.findByRole("button", { name: "Send via DocuSign" });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(NO_VERIFIED_OWNER)).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Send via Email" }) as HTMLButtonElement).disabled).toBe(false);
   });
 });
