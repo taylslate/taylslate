@@ -3,11 +3,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const create = vi.fn();
 const getAuthenticatedUser = vi.fn();
 const getCampaignById = vi.fn();
+const enforceOutreachGenerate = vi.fn();
 
 vi.mock("@anthropic-ai/sdk", () => ({
   default: class Anthropic {
     messages = { create };
   },
+}));
+
+vi.mock("@/lib/security/rate-limit", () => ({
+  enforceOutreachGenerate: (...args: unknown[]) => enforceOutreachGenerate(...args),
 }));
 
 vi.mock("@/lib/data/queries", () => ({
@@ -55,6 +60,8 @@ describe("POST /api/campaigns/outreach/generate", () => {
     create.mockReset();
     getAuthenticatedUser.mockReset();
     getCampaignById.mockReset();
+    enforceOutreachGenerate.mockReset();
+    enforceOutreachGenerate.mockResolvedValue(null);
     getAuthenticatedUser.mockResolvedValue({ id: USER });
     getCampaignById.mockResolvedValue(SERVER_CAMPAIGN);
     create.mockResolvedValue({
@@ -105,6 +112,17 @@ describe("POST /api/campaigns/outreach/generate", () => {
     expect(prompt).not.toContain("Not Daily");
     expect(prompt).not.toContain("1000");
     expect(prompt).toContain("<untrusted_data");
+  });
+
+  it("rate limits the model call per user", async () => {
+    const { NextResponse } = await import("next/server");
+    enforceOutreachGenerate.mockResolvedValueOnce(
+      NextResponse.json({ error: "Too many requests. Try again later." }, { status: 429 })
+    );
+    const res = await post({ campaign_id: CAMP });
+    expect(res.status).toBe(429);
+    expect(enforceOutreachGenerate).toHaveBeenCalledWith(USER);
+    expect(create).not.toHaveBeenCalled();
   });
 
   it("requires a signed-in user", async () => {

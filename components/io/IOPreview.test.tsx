@@ -76,4 +76,18 @@ describe("IOPreview contact flags", () => {
     fireEvent.click(button);
     expect(onConfirm).toHaveBeenCalledTimes(1);
   });
+
+  it("does not call a manual entry a PDF", () => {
+    render(
+      <IOPreview
+        io={io}
+        onEdit={vi.fn()}
+        onConfirm={vi.fn()}
+        source="manual"
+        defaultedFields={["payment_terms"]}
+      />
+    );
+    expect(screen.getByText(/not in what you entered/)).toBeTruthy();
+    expect(screen.queryByText(/not in the PDF/)).toBeNull();
+  });
 });

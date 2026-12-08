@@ -13,8 +13,10 @@ interface IOPreviewProps {
   isConfirming?: boolean;
   publisherContactHidden?: boolean;
   advertiserContactHidden?: boolean;
-  /** Fields filled because the PDF did not state them. Empty for a complete file. */
+  /** Fields filled because the source did not state them. Empty for a complete file. */
   defaultedFields?: string[];
+  /** Manual entry must not be described as a PDF. */
+  source?: "pdf" | "manual";
 }
 
 const radiusStyle = { borderRadius: tokens.radius };
@@ -54,6 +56,7 @@ export default function IOPreview({
   publisherContactHidden,
   advertiserContactHidden,
   defaultedFields = [],
+  source = "pdf",
 }: IOPreviewProps) {
   const [defaultsConfirmed, setDefaultsConfirmed] = useState(false);
   const lineItems = io.line_items ?? [];
@@ -302,9 +305,11 @@ export default function IOPreview({
 
       {defaultedFields.length > 0 && (
         <section className={panelClass} style={radiusStyle}>
-          <h3 className={sectionHead}>Filled in because the file did not say</h3>
+          <h3 className={sectionHead}>Filled in with a default</h3>
           <p className={`mb-3 text-sm ${mutedText}`}>
-            These values were not in the PDF. Confirm them before import.
+            {source === "manual"
+              ? "These values were not in what you entered. Confirm them before import."
+              : "These values were not in the PDF. Confirm them before import."}
           </p>
           <ul className={`mb-4 list-disc pl-5 text-sm ${inkText}`}>
             {defaultedFields.map((field) => (

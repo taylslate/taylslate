@@ -85,7 +85,9 @@ describe("api v1 serializers", () => {
     expectAllowlist(show, SHOW_FIELDS);
     expect(show.verified).toBe(false);
     expect(show).not.toHaveProperty("ownership_status");
-    expect(show.audience_size).toBe(12000);
+    expect(show.audience_size).toBeNull();
+    expect(show.audience_unmeasured).toBe(true);
+    expect(JSON.stringify(show)).not.toContain("12000");
     expect(show.rates).toEqual({
       preroll_cpm: null,
       midroll_cpm: 25,

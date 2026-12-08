@@ -698,6 +698,28 @@ describe("ConvictionDiscoveryView — discovery completion clears the scoring st
     expect(mockRefresh).not.toHaveBeenCalled();
   });
 
+  it("does not file a kept-but-unsaved outage under the already-running title", async () => {
+    mockRefresh.mockImplementation(() => Promise.resolve());
+    global.fetch = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ok: true,
+        errors: ["could not save scores"],
+        kept_show_count: 3,
+        scored_count: 0,
+      }),
+    })) as unknown as typeof fetch;
+
+    const view = render(unscoredElement());
+    await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
+    view.rerender(unscoredElement(true));
+
+    expect(screen.getByText("Some sources didn't respond")).toBeInTheDocument();
+    expect(screen.queryByText("Discovery is already running")).not.toBeInTheDocument();
+    expect(screen.queryByText(/No shows cleared the bar/i)).not.toBeInTheDocument();
+  });
+
   it("clears the scoring state when discover returns an error", async () => {
     global.fetch = vi.fn(async () => ({
       ok: false,

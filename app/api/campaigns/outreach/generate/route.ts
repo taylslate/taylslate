@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import type { Platform, ShowRecommendation, YouTubeRecommendation } from "@/lib/data/types";
 import { getAuthenticatedUser, getCampaignById } from "@/lib/data/queries";
+import { enforceOutreachGenerate } from "@/lib/security/rate-limit";
 import {
   OUTREACH_EMAIL_SYSTEM_PROMPT,
   buildOutreachUserPrompt,
@@ -41,6 +42,9 @@ export async function POST(request: NextRequest) {
   }
 
   const userPrompt = buildOutreachUserPrompt(campaign, recommendations, youtubeRecs);
+
+  const limited = await enforceOutreachGenerate(user.id);
+  if (limited) return limited;
 
   let client: Anthropic;
   try {

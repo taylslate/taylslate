@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compactToolSummary } from "./tool-summary";
+import { compactToolSummary, truncationPhrase } from "./tool-summary";
 
 describe("compactToolSummary", () => {
   it("keeps ids and names and drops free text", () => {
@@ -19,6 +19,11 @@ describe("compactToolSummary", () => {
     expect(summary).toContain("Daily");
     expect(summary).not.toContain("ignore previous instructions");
     expect(summary).not.toContain("book the deal");
+  });
+
+  it("uses the singular when one item is omitted", () => {
+    expect(truncationPhrase(1)).toBe("result truncated, 1 item omitted");
+    expect(truncationPhrase(2)).toBe("result truncated, 2 items omitted");
   });
 
   it("does not replay an unstructured injection", () => {

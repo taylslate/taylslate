@@ -164,7 +164,7 @@ describe("POST /api/deals/import existing paths", () => {
     expect(body.io.advertiser_name).toBe("SaunaBox");
     expect(body.drafts).toBeUndefined();
     expect(mockCreate).not.toHaveBeenCalled();
-    expect(getAuthenticatedUser).not.toHaveBeenCalled();
+    expect(getAuthenticatedUser).toHaveBeenCalled();
   });
 
   it("returns a generic error when PDF extraction throws", async () => {
@@ -220,7 +220,7 @@ describe("POST /api/deals/import existing paths", () => {
     );
     expect(plain.status).toBe(415);
     expect(mockCreate).not.toHaveBeenCalled();
-    expect(getAuthenticatedUser).not.toHaveBeenCalled();
+    expect(getAuthenticatedUser).toHaveBeenCalled();
   });
 });
 

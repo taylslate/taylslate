@@ -212,7 +212,7 @@ export default function NewDealPage() {
             <option value="">{showsError ? "Shows unavailable" : "Select a show"}</option>
             {shows.map((show) => (
               <option key={show.id} value={show.id}>
-                {show.name} — {show.audience_size.toLocaleString()} avg downloads
+                {show.name}
               </option>
             ))}
           </select>

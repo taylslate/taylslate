@@ -8,6 +8,7 @@ const {
   mockGetLatestForCampaign,
   mockGetReasoning,
   mockRecordRing,
+  mockRetrieveAnalogs,
 } = vi.hoisted(() => ({
   mockGetAuthenticatedUser: vi.fn(),
   mockGetCampaignById: vi.fn(),
@@ -16,6 +17,7 @@ const {
   mockGetLatestForCampaign: vi.fn(),
   mockGetReasoning: vi.fn(),
   mockRecordRing: vi.fn(),
+  mockRetrieveAnalogs: vi.fn(),
 }));
 
 vi.mock("@/lib/data/queries", () => ({
@@ -27,6 +29,9 @@ vi.mock("@/lib/llm/client", () => ({
   callLLMWithFallback: mockCallLLM,
   createLLMClient: vi.fn(() => ({})),
   loadPrompt: vi.fn(() => "system prompt"),
+}));
+vi.mock("@/lib/discovery/pattern-library-retrieval", () => ({
+  retrieveAnalogCampaigns: (...args: unknown[]) => mockRetrieveAnalogs(...args),
 }));
 vi.mock("@/lib/data/reasoning-log", () => ({
   getLatestCampaignPatternForCampaign: mockGetLatestForCampaign,
@@ -86,6 +91,7 @@ beforeEach(() => {
     analogs: [],
   });
   mockRecordRing.mockResolvedValue("ring_new");
+  mockRetrieveAnalogs.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -118,6 +124,29 @@ describe("POST /api/campaigns/[id]/interpret/add-ring", () => {
       brandDecision: "added_by_brand",
     });
     expect(mockLogEvent.mock.calls[0][0].payload.mode).toBe("add");
+  });
+
+  it("drops an analog the pattern library does not contain", async () => {
+    mockRetrieveAnalogs.mockResolvedValue([
+      { product_attributes: { brand_name: "HeatWorks" }, aov_bucket: "high" },
+    ]);
+    mockCallLLM.mockResolvedValue(
+      llmMessage(
+        JSON.stringify({
+          ring_label: "endurance athletes",
+          confidence: "medium",
+          reasoning: "Plunge is a guess. HeatWorks is in the library.",
+          analog_campaigns: ["HeatWorks", "Plunge"],
+        })
+      )
+    );
+
+    const res = await call({ framing_text: "what about marathon runners?" });
+    const body = await res.json();
+
+    expect(body.ring.analog_campaigns).toEqual(["HeatWorks"]);
+    expect(body.ring.reasoning).not.toContain("Plunge");
+    expect(mockRecordRing.mock.calls[0][0].reasoning).not.toContain("Plunge");
   });
 
   it("appends the added ring at the next slot_position", async () => {

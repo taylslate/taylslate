@@ -4,7 +4,6 @@
 // in this campaign. Pulls fresh state on mount and after each send.
 
 import { useMemo, useState } from "react";
-import { formatAudienceRange } from "@/lib/catalog/format-audience-range";
 import type { Outreach, OutreachResponseStatus, ScoredShowRecord, MediaPlanLineItem, Placement } from "@/lib/data/types";
 import { tokens } from "@/lib/brand/tokens";
 import ComposerModal, { type ComposerShow } from "./ComposerModal";
@@ -117,9 +116,7 @@ export default function ShowListWithOutreach({
               <div className="min-w-0 flex-1">
                 <div className={`truncate text-sm font-medium ${inkText}`}>{show.name}</div>
                 <div className={`truncate text-xs ${mutedText}`}>
-                  {formatAudienceRange(show.audienceLow, show.audienceHigh) ??
-                    show.audienceSize.toLocaleString()}{" "}
-                  downloads · ${show.estimatedCpm.toFixed(2)} CPM
+                  ${show.estimatedCpm.toFixed(2)} CPM
                 </div>
               </div>
 

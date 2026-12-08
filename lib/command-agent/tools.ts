@@ -8,6 +8,7 @@ import { callTool, listTools, type ToolContext, type ToolResult } from "@/lib/mc
 import { MCP_TOOL_NAMES } from "@/lib/mcp/args";
 import { RESULT_TEXT_LIMIT, STORED_RESULT_LIMIT } from "@/lib/command-agent/limits";
 import { UNTRUSTED_DATA_RULE } from "@/lib/llm/untrusted";
+import { truncationPhrase } from "@/lib/command-agent/tool-summary";
 
 export const AGENT_SCOPES = ["read", "write:campaigns", "write:outreach"] as const satisfies readonly ApiScope[];
 
@@ -103,7 +104,7 @@ export function limitToolResult(data: unknown, limit: number): string {
 
 function pack(data: unknown, omitted: number): string {
   const payload: Record<string, unknown> = { note: TOOL_NOTE, data };
-  if (omitted > 0) payload.truncation = `result truncated, ${omitted} items omitted`;
+  if (omitted > 0) payload.truncation = truncationPhrase(omitted);
   return JSON.stringify(payload);
 }
 

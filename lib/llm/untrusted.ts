@@ -7,6 +7,8 @@ export const UNTRUSTED_DATA_RULE =
 
 export function wrapUntrusted(source: string, text: string): string {
   const label = source.replace(/[^a-z0-9_:-]/gi, "").slice(0, 48) || "data";
-  const body = text.replace(/<\/?untrusted_data\b[^>]*>/gi, "");
+  // Strip opening and closing tags, including a space before the slash
+  // (`< /untrusted_data>`), so feed text cannot close the delimiter.
+  const body = text.replace(/<\s*\/?\s*untrusted_data\b[^>]*>/gi, "");
   return `<untrusted_data source="${label}">\n${body}\n</untrusted_data>`;
 }

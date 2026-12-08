@@ -434,14 +434,16 @@ describe("brand isolation", () => {
       id: SHOW_PUBLIC,
       name: "Public",
       platform: "podcast",
-      audience_size: 5000,
+      audience_size: null,
+      audience_unmeasured: true,
       categories: ["business"],
     });
     expect(hostShow).toEqual({
       id: SHOW_HOST,
       name: "Host tied",
       platform: "podcast",
-      audience_size: 2000,
+      audience_size: null,
+      audience_unmeasured: true,
       categories: ["culture"],
     });
     expect(ownedShow.verified).toBe(false);
@@ -462,7 +464,8 @@ describe("brand isolation", () => {
       id: SHOW_PUBLIC,
       name: "Public",
       platform: "podcast",
-      audience_size: 5000,
+      audience_size: null,
+      audience_unmeasured: true,
       categories: ["business"],
     });
     expect(JSON.stringify(publicBody)).not.toContain("secret@example.com");
@@ -615,7 +618,8 @@ describe("brand isolation", () => {
       id: SHOW_PUBLIC,
       name: "Untied",
       platform: "podcast",
-      audience_size: 500,
+      audience_size: null,
+      audience_unmeasured: true,
       categories: ["business"],
     });
 

@@ -1,6 +1,6 @@
-// Compact replay of an earlier tool result. Free text is not copied back
-// into the next turn: only short structured fields, so a show description
-// cannot arrive later as an instruction.
+// Compact replay of an earlier tool result. Descriptions are dropped.
+// Names and short errors are kept, and the caller wraps the whole summary
+// as untrusted data before the model sees it.
 
 const SUMMARY_LIMIT = 800;
 const STRING_KEEP = 80;
@@ -37,12 +37,30 @@ export function compactToolSummary(raw: string): string {
   } catch {
     return `unstructured result, ${trimmed.length} characters`;
   }
-  const text = JSON.stringify(shrink(value, 0));
+  const shrunk = shrink(value, 0);
+  const text = JSON.stringify(shrunk);
   if (text.length <= SUMMARY_LIMIT) return text;
-  const cut = text.slice(0, SUMMARY_LIMIT);
+  const omitted = Math.max(countOmitted(shrunk), 1);
+  const note = truncationPhrase(omitted);
+  const budget = Math.max(0, SUMMARY_LIMIT - note.length - 1);
+  const cut = text.slice(0, budget);
   const boundary = Math.max(cut.lastIndexOf("}"), cut.lastIndexOf("]"), cut.lastIndexOf(","));
   const clipped = boundary > 40 ? cut.slice(0, boundary) : cut;
-  return `${clipped} result truncated`;
+  return `${clipped} ${note}`;
+}
+
+export function truncationPhrase(omitted: number): string {
+  const count = Math.max(0, omitted);
+  const noun = count === 1 ? "item" : "items";
+  return `result truncated, ${count} ${noun} omitted`;
+}
+
+function countOmitted(value: unknown): number {
+  if (!value || typeof value !== "object") return 0;
+  if (Array.isArray(value)) return value.reduce((sum, item) => sum + countOmitted(item), 0);
+  const record = value as Record<string, unknown>;
+  const here = typeof record.omitted === "number" ? record.omitted : 0;
+  return here + Object.values(record).reduce<number>((sum, item) => sum + countOmitted(item), 0);
 }
 
 function shrink(value: unknown, depth: number): unknown {
@@ -61,6 +79,8 @@ function shrink(value: unknown, depth: number): unknown {
   const out: Record<string, unknown> = {};
   if (Array.isArray(obj.data)) {
     out.count = obj.data.length;
+    out.data = shrink(obj.data, depth + 1);
+  } else if (obj.data && typeof obj.data === "object") {
     out.data = shrink(obj.data, depth + 1);
   }
   for (const [key, item] of Object.entries(obj)) {

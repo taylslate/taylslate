@@ -58,6 +58,7 @@ export default function ImportIOPage() {
   const [step, setStep] = useState<Step>("choose");
   const [ioData, setIOData] = useState<Partial<InsertionOrder> | null>(null);
   const [defaultedFields, setDefaultedFields] = useState<string[]>([]);
+  const [importSource, setImportSource] = useState<"pdf" | "manual">("pdf");
   const [isConfirming, setIsConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [savedCount, setSavedCount] = useState(0);
@@ -127,6 +128,7 @@ export default function ImportIOPage() {
       }
 
       setIOData(data.io);
+      setImportSource("pdf");
       setDefaultedFields(
         Array.isArray(data.provenance?.defaulted) ? data.provenance.defaulted : []
       );
@@ -262,6 +264,7 @@ export default function ImportIOPage() {
         return;
       }
       setIOData(data.io);
+      setImportSource("manual");
       setDefaultedFields(
         Array.isArray(data.provenance?.defaulted) ? data.provenance.defaulted : []
       );
@@ -912,6 +915,7 @@ export default function ImportIOPage() {
             onConfirm={handleConfirm}
             isConfirming={isConfirming}
             defaultedFields={defaultedFields}
+            source={importSource}
           />
         </>
       )}

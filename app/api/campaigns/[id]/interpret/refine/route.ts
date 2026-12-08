@@ -26,6 +26,8 @@ import {
   buildPatternContext,
   parseProposedRing,
 } from "@/lib/discovery/ring-proposal";
+import { analogLibraryNames } from "@/lib/discovery/analog-library";
+import { presentCitedRing } from "@/lib/discovery/cited-analogs";
 import {
   callLLMWithFallback,
   createLLMClient,
@@ -149,7 +151,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
   if ("error" in parsed) {
     return refinementFailed(id, user.id, "malformed_json");
   }
-  const ring = parsed.ring;
+  const cited = presentCitedRing(parsed.ring, await analogLibraryNames(pattern, id));
+  const ring = { ...parsed.ring, ...cited };
 
   // Atomic persist (migration 025): insert the replacement ring AND mark the
   // old ring 'refined' in one transaction. Either both land or neither does —

@@ -5013,7 +5013,9 @@ Left for later: fuzzy matching for transcript brand detection in `lib/airchecks/
 
 ### Where
 
-- Audience: `lib/scoring/conviction.ts` (internal 50 stays), `lib/discovery/conviction-discovery.ts` (persist null when degraded), `lib/api/v1/serializers.ts`, `lib/shows/public-fields.ts`, `lib/prompts/command-agent.md`
+- Audience: `lib/scoring/conviction.ts` (internal 50 stays), `lib/discovery/conviction-discovery.ts` (persist null when degraded), `lib/api/v1/serializers.ts` and `lib/shows/public-fields.ts` (audience_size is always null, with audience_unmeasured true), `lib/prompts/command-agent.md`
+
+Review follow-up: refine and add-ring filter cited brands against the pattern library before save. Tay's replayed tool summary is wrapped as untrusted data. Import auth runs before the body is read. Outreach generation has a per-user hourly limit. Manual IO preview does not say the defaults were missing from a PDF.
 - Discovery outage: `app/(dashboard)/campaigns/[id]/conviction-discovery-view.tsx`
 - Thin pages and price: `lib/brief/page-text.ts`, `app/api/campaigns/[id]/derive-product/route.ts`, `lib/prompts/derive-product.md`
 - Analogs: `lib/discovery/cited-analogs.ts`, `app/api/campaigns/[id]/interpret/route.ts`, `lib/prompts/interpret-brief.md`

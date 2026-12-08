@@ -263,6 +263,9 @@ export default function ConvictionDiscoveryView({
   // mutex) — distinct from a hard error: nothing is wrong, another tab/run is
   // mid-flight, so we never re-fire (that would just 409 again).
   const [discoverNotice, setDiscoverNotice] = useState<string | null>(null);
+  // Source failures are not the 409 "already running" notice. A run can keep
+  // shows and still save none, and that message must not use the 409 title.
+  const [sourceWarning, setSourceWarning] = useState<string | null>(null);
   // Synchronous concurrent-fire latch — see file header. Reset only after the
   // POST settles, never in an effect cleanup (so a StrictMode remount can't
   // re-fire).
@@ -305,6 +308,7 @@ export default function ConvictionDiscoveryView({
     setDiscovering(true);
     setDiscoverError(null);
     setDiscoverNotice(null);
+    setSourceWarning(null);
     try {
       const res = await fetch(`/api/campaigns/${campaignId}/discover`, {
         method: "POST",
@@ -348,8 +352,8 @@ export default function ConvictionDiscoveryView({
         return;
       }
       if (sourceErrors.length > 0) {
-        setDiscoverNotice(
-          "Some sources didn't respond. The shows below may be an incomplete list. Try again."
+        setSourceWarning(
+          "Some sources didn't respond. Try again. Shows that were found may not have been saved."
         );
       }
       // Re-read the server component so the persisted scores render (or the
@@ -417,6 +421,15 @@ export default function ConvictionDiscoveryView({
           />
         );
       }
+      if (sourceWarning) {
+        return (
+          <CenteredState
+            title="Some sources didn't respond"
+            body={sourceWarning}
+            action={{ label: "Try again", onClick: runDiscovery }}
+          />
+        );
+      }
       if (discoverError) {
         const sourcesDown = discoverError.startsWith("Some sources didn't respond");
         return (
@@ -459,8 +472,8 @@ export default function ConvictionDiscoveryView({
       isAdmin={isAdmin}
       annotationsByShow={annotationsByShow}
     >
-      {discoverNotice ? (
-        <p className={`mb-4 text-sm ${mutedText}`}>{discoverNotice}</p>
+      {sourceWarning ? (
+        <p className={`mb-4 text-sm ${mutedText}`}>{sourceWarning}</p>
       ) : null}
       <TieredScoredUniverse
         campaignId={campaignId}

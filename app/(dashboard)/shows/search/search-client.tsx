@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { audienceRangeProps, formatAudienceRange } from "@/lib/catalog/format-audience-range";
 import VerifiedBadge from "@/components/shows/VerifiedBadge";
 import { OWN_SIGNAL_DISCLOSURE } from "@/lib/youtube/policy";
 
@@ -17,9 +16,6 @@ export type PublicShow = {
   id: string;
   name: string;
   platform: "podcast" | "youtube";
-  audienceSize: number;
-  audienceLow?: number | null;
-  audienceHigh?: number | null;
   categories: string[];
   verified: boolean;
 };
@@ -99,13 +95,6 @@ export function toLibraryCreator(row: unknown): LibraryCreatorCard | null {
   };
 }
 
-function formatCreatorViews(creator: LibraryCreatorCard): string {
-  if (creator.averageViews == null) return "Views not listed";
-  const count = creator.averageViews.toLocaleString("en-US");
-  const kind = creator.averageViewsLabel === "recent" ? "recent" : "average";
-  return `${count} ${kind} views`;
-}
-
 // Keep the fields a brand already sees on a show row. Drop hidden rows and
 // anything else on the catalog payload (contact, rates, sponsors).
 export function toPublicShow(row: unknown): PublicShow | null {
@@ -115,10 +104,6 @@ export function toPublicShow(row: unknown): PublicShow | null {
   if (typeof show.id !== "string" || !SHOW_ID.test(show.id)) return null;
   if (show.platform !== "podcast" && show.platform !== "youtube") return null;
   if (typeof show.name !== "string" || show.name.trim() === "") return null;
-  const audienceSize =
-    typeof show.audience_size === "number" && Number.isFinite(show.audience_size)
-      ? show.audience_size
-      : 0;
   const categories = Array.isArray(show.categories)
     ? show.categories
         .filter((category): category is string => typeof category === "string")
@@ -129,18 +114,9 @@ export function toPublicShow(row: unknown): PublicShow | null {
     id: show.id,
     name: show.name.trim(),
     platform: show.platform,
-    audienceSize,
-    ...audienceRangeProps(show),
     categories,
     verified: show.verified === true,
   };
-}
-
-function formatAudience(show: PublicShow): string {
-  const count =
-    formatAudienceRange(show.audienceLow, show.audienceHigh) ??
-    show.audienceSize.toLocaleString("en-US");
-  return show.platform === "podcast" ? `${count} downloads` : `${count} views`;
 }
 
 export default function ShowSearchClient() {
@@ -153,13 +129,7 @@ export default function ShowSearchClient() {
 
   useEffect(() => {
     const path = showSearchPath(query);
-    if (!path) {
-      setShows([]);
-      setCreators([]);
-      setError(null);
-      setStatus("idle");
-      return;
-    }
+    if (!path) return;
 
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
@@ -273,7 +243,16 @@ export default function ShowSearchClient() {
           type="search"
           value={query}
           maxLength={SHOW_SEARCH_MAX}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            const next = event.target.value;
+            setQuery(next);
+            if (!showSearchPath(next)) {
+              setShows([]);
+              setCreators([]);
+              setError(null);
+              setStatus("idle");
+            }
+          }}
           placeholder="Search by show name"
           autoComplete="off"
           className="w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] py-2.5 pr-4 pl-10 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none"
@@ -337,12 +316,11 @@ export default function ShowSearchClient() {
                       {show.platform}
                     </span>
                   </div>
-                  <p className="mt-1 text-xs text-[var(--ts-ink-muted-on-paper)]">
-                    {formatAudience(show)}
-                    {show.categories.length > 0
-                      ? ` · ${show.categories.slice(0, 2).join(", ")}`
-                      : ""}
-                  </p>
+                  {show.categories.length > 0 ? (
+                    <p className="mt-1 text-xs text-[var(--ts-ink-muted-on-paper)]">
+                      {show.categories.slice(0, 2).join(", ")}
+                    </p>
+                  ) : null}
                 </Link>
               </li>
             ))}
@@ -371,10 +349,11 @@ export default function ShowSearchClient() {
                           YouTube
                         </span>
                       </div>
-                      <p className="mt-1 text-xs text-[var(--ts-ink-muted-on-paper)]">
-                        {formatCreatorViews(creator)}
-                        {tag ? ` · ${tag}` : ""}
-                      </p>
+                      {creator.nicheTags.length > 0 ? (
+                        <p className="mt-1 text-xs text-[var(--ts-ink-muted-on-paper)]">
+                          {creator.nicheTags.slice(0, 2).join(", ")}
+                        </p>
+                      ) : null}
                       {tag ? (
                         <p className="mt-2 text-xs text-[var(--ts-ink-muted-on-paper)]">
                           {creator.ownSignalDisclosure}

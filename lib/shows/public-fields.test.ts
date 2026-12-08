@@ -96,17 +96,19 @@ describe("toPublicShowFields", () => {
   it("returns the allowlist and drops contact and rate card", () => {
     const pub = toPublicShowFields(secretShow);
     expect(Object.keys(pub).sort()).toEqual(
-      [...PUBLIC_SHOW_FIELDS, "description", "image_url"].sort()
+      [...PUBLIC_SHOW_FIELDS, "audience_unmeasured", "description", "image_url"].sort()
     );
     expect(pub).toEqual({
       id: SHOW,
       name: "Night Desk",
       platform: "podcast",
-      audience_size: 12000,
+      audience_size: null,
+      audience_unmeasured: true,
       categories: ["News"],
       image_url: "https://img.test/night.png",
       description: "Evening news",
     });
+    expect(JSON.stringify(pub)).not.toContain("12000");
     expect(JSON.stringify(pub)).not.toContain("host@show.test");
     expect(JSON.stringify(pub)).not.toContain("midroll_cpm");
     expect(JSON.stringify(pub)).not.toContain("pd_secret");
@@ -128,7 +130,8 @@ describe("toPublicShowFields", () => {
       id: OTHER,
       name: "Bare",
       platform: "youtube",
-      audience_size: 40,
+      audience_size: null,
+      audience_unmeasured: true,
       categories: [],
     });
     expect(pub).not.toHaveProperty("image_url");
@@ -162,7 +165,7 @@ describe("toPublicShowFields", () => {
     expect(partial.audience_high).toBe(25_000);
   });
 
-  it("returns null instead of 0 when audience size is missing", () => {
+  it("returns null for a stored audience size as well as a missing one", () => {
     const missing = toPublicShowFields({
       id: OTHER,
       name: "Bare",
@@ -193,7 +196,8 @@ describe("projectShows", () => {
       id: OTHER,
       name: "Bare",
       platform: "podcast",
-      audience_size: 12000,
+      audience_size: null,
+      audience_unmeasured: true,
       categories: ["News"],
     });
   });

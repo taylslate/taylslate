@@ -12,7 +12,12 @@ import {
 import { enforceUpload } from "@/lib/security/rate-limit";
 
 export async function POST(request: NextRequest) {
-  const limited = await enforceUpload(request, null);
+  const user = await getAuthenticatedUser();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const limited = await enforceUpload(request, user.id);
   if (limited) return limited;
 
   const contentType = request.headers.get("content-type") ?? "";
@@ -44,11 +49,6 @@ export async function POST(request: NextRequest) {
 
     if (file.size > 10 * 1024 * 1024) {
       return NextResponse.json({ error: "File must be under 10MB" }, { status: 400 });
-    }
-
-    const user = await getAuthenticatedUser();
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     // Read file and base64 encode

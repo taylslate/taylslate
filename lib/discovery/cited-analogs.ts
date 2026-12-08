@@ -32,6 +32,22 @@ export function partitionAnalogs(
   return { kept, dropped };
 }
 
+export function presentCitedRing(
+  ring: { analog_campaigns: string[]; reasoning: string },
+  allowedNames: readonly string[]
+): { analog_campaigns: string[]; reasoning: string } {
+  const { kept, dropped } = partitionAnalogs(ring.analog_campaigns, allowedNames);
+  const scrubbed =
+    dropped.length > 0 ? scrubDroppedBrands(ring.reasoning, dropped) : ring.reasoning;
+  return {
+    analog_campaigns: kept,
+    reasoning:
+      dropped.length > 0 && !scrubbed
+        ? "No pattern-library analog was cited for this ring."
+        : scrubbed,
+  };
+}
+
 /** Remove brand names that were not in the library. A name must stand alone,
  *  so a shorter dropped token cannot eat a longer kept name. */
 export function scrubDroppedBrands(text: string, dropped: readonly string[]): string {
