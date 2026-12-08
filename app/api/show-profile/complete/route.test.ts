@@ -74,6 +74,25 @@ describe("POST /api/show-profile/complete", () => {
     expect(res.cookies.get(ONBOARDING_RETURN_COOKIE)?.value).toBe("");
   });
 
+  it("returns /deals/1 when that path is in the cookie", async () => {
+    cookiesGet.mockReturnValue({ value: "/deals/1" });
+    const res = await call();
+    const body = await res.json();
+    expect(body.redirect_to).toBe("/deals/1");
+    expect(res.cookies.get(ONBOARDING_RETURN_COOKIE)?.value).toBe("");
+  });
+
+  it.each(["//evil.example", "/..//evil.example"])(
+    "returns redirect_to null for a tampered %j cookie and still clears it",
+    async (value) => {
+      cookiesGet.mockReturnValue({ value });
+      const res = await call();
+      const body = await res.json();
+      expect(body.redirect_to).toBeNull();
+      expect(res.cookies.get(ONBOARDING_RETURN_COOKIE)?.value).toBe("");
+    },
+  );
+
   it("401s when unauthenticated", async () => {
     getAuthenticatedUser.mockResolvedValue(null);
     const res = await call();

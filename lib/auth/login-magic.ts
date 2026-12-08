@@ -1,3 +1,5 @@
+import { safeRedirectPath } from "@/lib/auth/safe-redirect";
+
 // Shared helpers for login links and email codes.
 //
 // generateLink for an existing account always sets shouldCreateUser: false.
@@ -26,17 +28,7 @@ export function isValidLoginEmail(email: string): boolean {
  * the role-aware home that already routes brand vs show.
  */
 export function safeLoginNext(next: unknown, origin: string): string {
-  if (typeof next !== "string" || !next) return LOGIN_NEXT_FALLBACK;
-  if (!next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) {
-    return LOGIN_NEXT_FALLBACK;
-  }
-  try {
-    const resolved = new URL(next, origin);
-    if (resolved.origin !== origin) return LOGIN_NEXT_FALLBACK;
-    return `${resolved.pathname}${resolved.search}${resolved.hash}`;
-  } catch {
-    return LOGIN_NEXT_FALLBACK;
-  }
+  return safeRedirectPath(next, LOGIN_NEXT_FALLBACK, origin);
 }
 
 export function siteOriginFromRequest(url: string): string {

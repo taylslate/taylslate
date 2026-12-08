@@ -220,4 +220,25 @@ describe("GET /api/auth/magic", () => {
     });
     await expectRejected();
   });
+
+  it("does not set the return cookie for a dot-segment return url", async () => {
+    verifyMagicLinkToken.mockReturnValue({
+      email: "victim@show.test",
+      return_url: "https://www.taylslate.com/outreach/%2e%2e//evil.example",
+    });
+    const res = await GET(request("pitch-token"));
+    expect(res.cookies.get(ONBOARDING_RETURN_COOKIE)).toBeUndefined();
+    const location = res.headers.get("location") ?? "";
+    expect(new URL(location).host).toBe("www.taylslate.com");
+    expect(location).not.toContain("evil.example");
+  });
+
+  it("stores a safe return path when the bound pitch url carries a query", async () => {
+    verifyMagicLinkToken.mockReturnValue({
+      email: "victim@show.test",
+      return_url: "https://www.taylslate.com/outreach/tok?x=1",
+    });
+    const res = await GET(request("pitch-token"));
+    expect(res.cookies.get(ONBOARDING_RETURN_COOKIE)?.value).toBe("/outreach/tok?x=1");
+  });
 });

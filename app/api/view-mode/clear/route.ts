@@ -6,12 +6,12 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
+import { safeRedirectPath } from "@/lib/auth/safe-redirect";
 import { VIEW_AS_COOKIE } from "@/lib/data/queries";
 
 export async function GET(request: NextRequest) {
   const url = new URL(request.url);
-  const requested = url.searchParams.get("next") || "/dashboard";
-  const next = requested.startsWith("/") ? requested : "/dashboard";
+  const next = safeRedirectPath(url.searchParams.get("next"), "/dashboard", url.origin);
 
   (await cookies()).delete(VIEW_AS_COOKIE);
 

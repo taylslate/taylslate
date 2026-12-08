@@ -99,6 +99,49 @@ describe("ShowSignupPage", () => {
     ).toBeInTheDocument();
   });
 
+  it("follows /deals/1 when the code login returns it", async () => {
+    fetchMock
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ ok: true }) })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true, next: "/deals/1" }),
+      });
+    render(<ShowSignupPage />);
+    fireEvent.change(await screen.findByLabelText("Email"), {
+      target: { value: "new@example.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send code" }));
+    fireEvent.change(await screen.findByLabelText("Code"), {
+      target: { value: "482913" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/deals/1"));
+  });
+
+  it.each(["//evil.example", "/..//evil.example"])(
+    "sends an unsafe returned next %s to /onboarding/show",
+    async (next) => {
+      fetchMock
+        .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ ok: true }) })
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({ ok: true, next }),
+        });
+      render(<ShowSignupPage />);
+      fireEvent.change(await screen.findByLabelText("Email"), {
+        target: { value: "new@example.com" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Send code" }));
+      fireEvent.change(await screen.findByLabelText("Code"), {
+        target: { value: "482913" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+      await waitFor(() => expect(mockPush).toHaveBeenCalledWith("/onboarding/show"));
+    },
+  );
+
   it("follows the returned next after the code verifies", async () => {
     fetchMock
       .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ ok: true }) })

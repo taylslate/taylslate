@@ -152,6 +152,59 @@ describe("ShowEmailCode", () => {
     expect("intent" in body).toBe(false);
   });
 
+  it("passes /deals/1 through when verify returns it", async () => {
+    fetchMock
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ ok: true }) })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true, next: "/deals/1" }),
+      });
+    renderForm();
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "host@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send code" }));
+    fireEvent.change(await screen.findByLabelText("Code"), { target: { value: "482913" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(onVerified).toHaveBeenCalledWith("/deals/1"));
+  });
+
+  it.each(["//evil.example", "/..//evil.example"])(
+    "passes a safe path when verify returns %s",
+    async (next) => {
+      fetchMock
+        .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ ok: true }) })
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({ ok: true, next }),
+        });
+      renderForm();
+      fireEvent.change(screen.getByLabelText("Email"), { target: { value: "host@example.com" } });
+      fireEvent.click(screen.getByRole("button", { name: "Send code" }));
+      fireEvent.change(await screen.findByLabelText("Code"), { target: { value: "482913" } });
+      fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+      await waitFor(() => expect(onVerified).toHaveBeenCalledWith("/dashboard"));
+    },
+  );
+
+  it("uses the safe nextPath when verify returns an unsafe next", async () => {
+    fetchMock
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ ok: true }) })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true, next: "/..//evil.example" }),
+      });
+    render(
+      <ShowEmailCode nextPath="/onboarding/show" onVerified={onVerified} />,
+    );
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "host@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send code" }));
+    fireEvent.change(await screen.findByLabelText("Code"), { target: { value: "482913" } });
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await waitFor(() => expect(onVerified).toHaveBeenCalledWith("/onboarding/show"));
+  });
+
   it("stays on the email step when the first send is rate limited", async () => {
     fetchMock.mockResolvedValue({
       ok: false,

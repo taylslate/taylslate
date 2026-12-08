@@ -14,6 +14,7 @@ const primaryBtnClass =
 const secondaryBtnClass =
   "w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] py-2.5 text-sm font-medium text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-canvas)] disabled:cursor-not-allowed disabled:opacity-50";
 import { isValidLoginEmail, normalizeLoginEmail } from "@/lib/auth/login-magic";
+import { safeRedirectPath } from "@/lib/auth/safe-redirect";
 import {
   isSixDigitCode,
   LOGIN_OTP_RESEND_SEC,
@@ -152,7 +153,12 @@ export function ShowEmailCode({
         setError(loginOtpErrorMessage(data?.error, "verify"));
         return;
       }
-      onVerified(data?.next || "/dashboard");
+      onVerified(
+        safeRedirectPath(
+          data?.next || "/dashboard",
+          safeRedirectPath(nextPath, "/dashboard"),
+        ),
+      );
     } catch {
       setError(loginOtpErrorMessage(undefined, "verify"));
     } finally {

@@ -5,6 +5,7 @@ import type { Outreach } from "@/lib/data/types";
 import { formatDateOnly } from "@/lib/format/date-only";
 import { tokens } from "@/lib/brand/tokens";
 import { ShowEmailCode } from "@/components/auth/show-email-code";
+import { safeRedirectPath } from "@/lib/auth/safe-redirect";
 
 const radiusStyle = { borderRadius: tokens.radius };
 const inkText = "text-[var(--ts-ink-on-paper)]";
@@ -323,7 +324,7 @@ function UnonboardedActions({
           outreachToken={token}
           nextPath="/onboarding/show"
           onVerified={(nextPath) => {
-            window.location.assign(nextPath);
+            window.location.assign(safeRedirectPath(nextPath, "/onboarding/show"));
           }}
         />
         <button

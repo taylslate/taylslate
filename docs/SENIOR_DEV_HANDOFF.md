@@ -5046,7 +5046,7 @@ Login, brand sign-up, show sign-up, forgot password, reset password, and `/auth/
 
 `npx tsc --noEmit --incremental false` is clean.
 
-`npx vitest run --maxWorkers=4`: 530 files, 4266 passed, 41 skipped.
+`npx vitest run --maxWorkers=4`: see the CI check on the STYLE-AUTH1 PR (#143).
 
 `npx eslint --max-warnings 0` on the changed TypeScript files: 0 errors.
 
@@ -5057,3 +5057,61 @@ Login, brand sign-up, show sign-up, forgot password, reset password, and `/auth/
 - Field classes are duplicated in `show-email-code.tsx`. A shared module would be a new file.
 - `/login/show` has no UI of its own.
 - The Turnstile wrapper has no palette classes and was not edited.
+
+## REDIRECT1
+
+### What shipped
+
+One client-safe helper, `lib/auth/safe-redirect.ts`, accepts only a same-origin relative path. `safeRedirectPath` returns the caller's fallback when the value is unsafe. `safeRedirectPathOrNull` returns null. The fallback argument is checked too. An unsafe fallback becomes `/dashboard`.
+
+Rules, in order: the value must be a non-empty string with no leading or trailing whitespace. Control characters, backslashes, Unicode spaces, and invisible characters are rejected. The value must start with a single slash. Percent-decoding runs up to three times, and each decoded form is checked again. The value is resolved with `URL`. The pathname, search, and hash are checked again, resolved again, and kept only when that second form is the same string on the same origin. That second pass is what rejects a dot-segment input whose parsed pathname is protocol-relative.
+
+The three existing guards are thin wrappers. `safeNextPath` still falls back to `/onboarding` and still keeps the hash. `safeLoginNext` still falls back to `/dashboard` and still keeps the hash. `sanitizeReturnPath` still returns null on failure and still drops the hash.
+
+### Dot-segment bypass
+
+On main `12e54a3`, `/..//evil.example` passed all three guards. `URL` resolved it to a same-origin URL and returned a pathname of `//evil.example`. The same happened for `/%2e%2e//evil.example`, `/.%2e//evil.example`, `/x/..//evil.example`, and `/../\evil.example`. Concatenating that pathname after an origin string stayed on our host. `router.push`, `window.location.assign`, and `new URL(value, origin)` treated it as protocol-relative.
+
+That output reached every caller of the three guards: the auth callback (magic link, email confirm, recovery, invite), `/login/show`, both login OTP routes, the onboarding return cookie (magic landing and code verify), and `/api/show-profile/complete`. It also reached the browser sinks that navigate to those results: login, show sign-up, the pitch page, and show onboarding summary.
+
+### Call sites
+
+Unsafe before this change:
+
+- `app/(auth)/login/page.tsx:63` password submit. Raw `next` query. Now `safeRedirectPath`, fallback `/dashboard`, then `router.push`.
+- `app/(auth)/login/page.tsx:83` code login. The verify result is checked again with fallback `/dashboard` before `router.push`.
+- `components/auth/show-email-code.tsx:156` checks the verify `next` before `onVerified`. A missing `next` still becomes `/dashboard`. An unsafe `next` uses the caller's `nextPath` when that path is safe, otherwise `/dashboard`. Show sign-up and the pitch page pass `/onboarding/show`, so an unsafe response stays on show onboarding. The page sinks check again.
+- `app/api/view-mode/clear/route.ts:14` replaces the `startsWith("/")` check. Fallback `/dashboard`. The cookie delete and `new URL(next, url.origin)` redirect stay.
+
+Already behind a guard, now behind the shared helper because the guard delegates:
+
+- `app/(auth)/callback/route.ts:24` `safeNextPath`. Used at line 33. Redirects at lines 56 and 62.
+- `lib/auth/login-magic.ts:30` `safeLoginNext`.
+- `lib/auth/onboarding-return.ts:31` `sanitizeReturnPath`.
+- `app/(auth)/login/show/page.tsx:13`.
+- `app/api/auth/login/otp/route.ts:209`.
+- `app/api/auth/login/otp/verify/route.ts:91`, `103`, and `263`.
+- `app/api/auth/magic/route.ts:144`.
+- `app/api/show-profile/complete/route.ts:58`.
+
+Browser sinks, checked again immediately before navigation:
+
+- `app/(auth)/signup/show/page.tsx:53` `router.push`, fallback `/onboarding/show`.
+- `app/outreach/[token]/pitch-client.tsx:327` `window.location.assign`, fallback `/onboarding/show`. Hard navigation kept.
+- `app/onboarding/show/summary/summary-client.tsx:110`. If `redirect_to` is present and safe, hard navigation stays. If it is unsafe, the code falls through to `router.push("/settings/ownership")` at line 118.
+
+### Preserved fallbacks
+
+Login and view-mode clear: `/dashboard`. Callback: `/onboarding`. Show sign-up and pitch: `/onboarding/show`. Summary, when the return path is missing or unsafe: `/settings/ownership`. Hard versus soft navigation is unchanged. Copy, form actions, Turnstile, OTP limits, session handling, and the recovery cookie are unchanged.
+
+### Docs
+
+`CLAUDE.md` Design System lines 118-125 now name Ink & Gold `.brand-app` as the current lock (canvas `#f6f5f2`, white cards, ink `#141c2b`, navy `#1b2a4a` buttons, gold `#8c6e1f` marks). The `:root` paper, ink, and copper values are described as the earlier palette. No CSS change.
+
+The hardcoded vitest counts in `docs/jobs/STYLE-AUTH1.md:47` and in the STYLE-AUTH1 section of this file (the tests line) now point at the CI check on PR #143. That tests line is the one append-only exception in this file. No earlier section was edited.
+
+### Follow-ups
+
+Grep after the change found navigations the inventory did not name. They were left alone because this lane's file list does not include them. Constant destinations: settings billing, shows, campaigns, dashboard, and CRM `redirect("/login")` or `redirect("/dashboard")` calls, plus `components/marketing/audience-toggle.tsx` (`/` or `/for-shows` only). `app/api/youtube/connect/route.ts` redirects to Google's authorize URL on purpose. `app/(dashboard)/campaigns/generated/page.tsx` does `router.replace` to `/campaigns/` plus an id read from localStorage. An id of dot segments could normalize to a protocol-relative path. Not changed here.
+
+No migration. No env change. `PODSCAN_LIVE` was not touched. `scripts/apply-auth-email-templates.ts` was not run.

@@ -55,7 +55,23 @@ describe("isLoginMagicSignupLink / isLoginMagicUnknownUserError", () => {
 describe("safeLoginNext", () => {
   it("keeps a same-origin path and defaults to /dashboard", () => {
     expect(safeLoginNext("/campaigns/abc", ORIGIN)).toBe("/campaigns/abc");
+    expect(safeLoginNext("/deals/1", ORIGIN)).toBe("/deals/1");
+    expect(safeLoginNext("/dashboard#section", ORIGIN)).toBe("/dashboard#section");
     expect(safeLoginNext(null, ORIGIN)).toBe(LOGIN_NEXT_FALLBACK);
     expect(safeLoginNext("//evil.com", ORIGIN)).toBe(LOGIN_NEXT_FALLBACK);
+  });
+
+  it("rejects dot-segment open redirects", () => {
+    for (const next of [
+      "/..//evil.example",
+      "/..///evil.example",
+      "/%2e%2e//evil.example",
+      "/.%2e//evil.example",
+      "/x/..//evil.example",
+      "/../\\evil.example",
+      "//evil.example",
+    ]) {
+      expect(safeLoginNext(next, ORIGIN)).toBe(LOGIN_NEXT_FALLBACK);
+    }
   });
 });
