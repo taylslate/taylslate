@@ -51,6 +51,10 @@ const ROSTER_DISPUTE_HOUR_BUCKET = "roster_dispute_user_hour";
 const MAGIC_START_IP_BUCKET = "magic_start_ip";
 const MAGIC_START_OUTREACH_BUCKET = "magic_start_outreach";
 const MAGIC_START_EMAIL_BUCKET = "magic_start_email";
+const OUTREACH_GENERATE_HOUR_BUCKET = "outreach_generate_user_hour";
+
+export const OUTREACH_GENERATE_USER_HOUR_MAX = 20;
+export const OUTREACH_GENERATE_USER_HOUR_WINDOW_SEC = 60 * 60;
 
 export type RateLimitFailureMode = "closed" | "open";
 
@@ -260,10 +264,26 @@ export function enforceIoSend(userId: string): Promise<NextResponse | null> {
   });
 }
 
+/** Per-user cap on the outreach draft model call. Fail closed. */
+export function enforceOutreachGenerate(userId: string): Promise<NextResponse | null> {
+  const key = userId.trim();
+  if (!key) return Promise.resolve(rateLimitUnavailable());
+  return enforceRules({
+    failureMode: "closed",
+    rules: [
+      {
+        bucket: OUTREACH_GENERATE_HOUR_BUCKET,
+        key,
+        max: OUTREACH_GENERATE_USER_HOUR_MAX,
+        windowSeconds: OUTREACH_GENERATE_USER_HOUR_WINDOW_SEC,
+      },
+    ],
+  });
+}
+
 /**
- * userId when the caller already has a session. Null keys the IP,
- * which is how POST /api/deals/import is limited: that handler's
- * PDF branch does not load a user.
+ * userId when the caller already has a session. Null keys the IP.
+ * POST /api/deals/import passes the signed-in user id.
  */
 export function enforceUpload(
   request: HeaderSource,

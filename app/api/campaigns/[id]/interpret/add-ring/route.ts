@@ -20,6 +20,8 @@ import {
   buildPatternContext,
   parseProposedRing,
 } from "@/lib/discovery/ring-proposal";
+import { analogLibraryNames } from "@/lib/discovery/analog-library";
+import { presentCitedRing } from "@/lib/discovery/cited-analogs";
 import {
   callLLMWithFallback,
   createLLMClient,
@@ -119,7 +121,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
   if ("error" in parsed) {
     return addRingFailed(id, user.id, "malformed_json");
   }
-  const ring = parsed.ring;
+  const cited = presentCitedRing(parsed.ring, await analogLibraryNames(pattern, id));
+  const ring = { ...parsed.ring, ...cited };
 
   // Append at the next slot so the brand-added ring lands after the existing
   // rings and stays there on reload (migration 025 slot_position). Computed

@@ -224,13 +224,18 @@ export default function ProductSection({ state, onChange, onDerive }: Props) {
               </label>
               <select
                 id="derived-aov"
-                value={derivation.aov_bucket}
-                onChange={(e) =>
-                  updateDerivation({ aov_bucket: e.target.value as AovBucket })
-                }
+                value={derivation.aov_bucket ?? ""}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  updateDerivation({
+                    aov_bucket:
+                      value === "low" || value === "mid" || value === "high" ? value : null,
+                  });
+                }}
                 className={FIELD_CLASS}
                 style={radiusStyle}
               >
+                <option value="">Unknown</option>
                 {(Object.keys(AOV_LABELS) as AovBucket[]).map((bucket) => (
                   <option key={bucket} value={bucket}>
                     {AOV_LABELS[bucket]}

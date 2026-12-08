@@ -49,15 +49,7 @@ const ECOMMERCE_DERIVATION = {
   key_attributes: ["mobile use case", "premium price point", "recovery positioning"],
 };
 
-const SAAS_DERIVATION = {
-  brand_name: "PipelineIQ",
-  category: "B2B sales software",
-  product_description: "Sales-forecasting platform for mid-market revenue teams.",
-  aov_bucket: "high",
-  aov_reasoning:
-    "No visible pricing ('talk to sales'); inferred from enterprise positioning and role-based ICP.",
-  key_attributes: ["annual contract", "role-based ICP", "enterprise positioning"],
-};
+const RICH_PAGE = `<html><body><h1>SaunaBox</h1><p>${"Portable infrared sauna for home recovery, sold direct, with a listed price of $399. ".repeat(8)}</p></body></html>`;
 
 function llmMessage(text: string, stopReason = "end_turn") {
   return { stop_reason: stopReason, content: [{ type: "text", text }] };
@@ -98,7 +90,7 @@ afterEach(() => {
 describe("POST /api/campaigns/[id]/derive-product", () => {
   it("derives all fields from a clean e-commerce homepage", async () => {
     stubFetch(async () =>
-      htmlResponse("<html><body><h1>SaunaBox</h1><p>From $399</p></body></html>")
+      htmlResponse(RICH_PAGE)
     );
     mockCallLLM.mockResolvedValue(llmMessage(JSON.stringify(ECOMMERCE_DERIVATION)));
 
@@ -120,16 +112,29 @@ describe("POST /api/campaigns/[id]/derive-product", () => {
     expect(mockCallLLM.mock.calls[0][0].userContent).not.toContain("<h1>");
   });
 
-  it("derives aov_bucket from positioning cues on a SaaS landing page", async () => {
+  it("asks the brand to enter details when the page is too thin to read", async () => {
     stubFetch(async () =>
-      htmlResponse("<html><body>PipelineIQ — talk to sales</body></html>")
+      htmlResponse("<html><body>PipelineIQ — talk to sales. Enable JavaScript.</body></html>")
     );
-    mockCallLLM.mockResolvedValue(llmMessage(JSON.stringify(SAAS_DERIVATION)));
 
     const body = await (await call({ url: "https://pipelineiq.com" })).json();
 
-    expect(body.aov_bucket).toBe("high");
-    expect(body.aov_reasoning).toContain("inferred");
+    expect(body).toEqual({
+      error: "page_unreadable",
+      message: "Couldn't read enough of this page. Enter the product details instead.",
+      fallback_required: true,
+    });
+    expect(mockCallLLM).not.toHaveBeenCalled();
+  });
+
+  it("returns null instead of mid when the model does not name a price bucket", async () => {
+    stubFetch(async () => htmlResponse(RICH_PAGE));
+    mockCallLLM.mockResolvedValue(
+      llmMessage(JSON.stringify({ ...ECOMMERCE_DERIVATION, aov_bucket: "unknown" }))
+    );
+
+    const body = await (await call({ url: "https://saunabox.com" })).json();
+    expect(body.aov_bucket).toBeNull();
   });
 
   it("returns url_unreachable on a 404", async () => {
@@ -204,7 +209,7 @@ describe("POST /api/campaigns/[id]/derive-product", () => {
         headers: new Headers({ location: "https://saunabox.com/home" }),
       })
       .mockResolvedValueOnce(
-        htmlResponse("<html><body><h1>SaunaBox</h1></body></html>")
+        htmlResponse(RICH_PAGE)
       );
     vi.stubGlobal("fetch", fetchSpy);
     mockCallLLM.mockResolvedValue(llmMessage(JSON.stringify(ECOMMERCE_DERIVATION)));
@@ -239,7 +244,7 @@ describe("POST /api/campaigns/[id]/derive-product", () => {
   });
 
   it("returns derivation_failed when the LLM emits malformed JSON", async () => {
-    stubFetch(async () => htmlResponse("<html><body>SaunaBox</body></html>"));
+    stubFetch(async () => htmlResponse(RICH_PAGE));
     mockCallLLM.mockResolvedValue(llmMessage("Sure! Here's the derivation: {brand"));
 
     const res = await call({ url: "https://saunabox.com" });
@@ -256,7 +261,7 @@ describe("POST /api/campaigns/[id]/derive-product", () => {
   });
 
   it("returns derivation_failed when the LLM still refuses after fallback", async () => {
-    stubFetch(async () => htmlResponse("<html><body>SaunaBox</body></html>"));
+    stubFetch(async () => htmlResponse(RICH_PAGE));
     mockCallLLM.mockResolvedValue(llmMessage("", "refusal"));
 
     const body = await (await call({ url: "https://saunabox.com" })).json();
@@ -264,7 +269,7 @@ describe("POST /api/campaigns/[id]/derive-product", () => {
   });
 
   it("parses fenced JSON and normalizes medium → mid", async () => {
-    stubFetch(async () => htmlResponse("<html><body>Acme</body></html>"));
+    stubFetch(async () => htmlResponse(RICH_PAGE));
     mockCallLLM.mockResolvedValue(
       llmMessage(
         "```json\n" +
@@ -280,7 +285,7 @@ describe("POST /api/campaigns/[id]/derive-product", () => {
 
   it("fills missing optional fields with defaults when required fields are present", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    stubFetch(async () => htmlResponse("<html><body>Acme</body></html>"));
+    stubFetch(async () => htmlResponse(RICH_PAGE));
     mockCallLLM.mockResolvedValue(
       llmMessage(
         JSON.stringify({
@@ -305,7 +310,7 @@ describe("POST /api/campaigns/[id]/derive-product", () => {
 
   it("fails derivation when a required field is missing or empty", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    stubFetch(async () => htmlResponse("<html><body>Acme</body></html>"));
+    stubFetch(async () => htmlResponse(RICH_PAGE));
 
     const cases = [
       { ...ECOMMERCE_DERIVATION, brand_name: "" },

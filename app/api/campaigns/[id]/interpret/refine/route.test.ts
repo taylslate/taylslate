@@ -8,6 +8,7 @@ const {
   mockGetLatestForCampaign,
   mockGetReasoning,
   mockPersistRefinement,
+  mockRetrieveAnalogs,
 } = vi.hoisted(() => ({
   mockGetAuthenticatedUser: vi.fn(),
   mockGetCampaignById: vi.fn(),
@@ -16,6 +17,7 @@ const {
   mockGetLatestForCampaign: vi.fn(),
   mockGetReasoning: vi.fn(),
   mockPersistRefinement: vi.fn(),
+  mockRetrieveAnalogs: vi.fn(),
 }));
 
 vi.mock("@/lib/data/queries", () => ({
@@ -27,6 +29,9 @@ vi.mock("@/lib/llm/client", () => ({
   callLLMWithFallback: mockCallLLM,
   createLLMClient: vi.fn(() => ({})),
   loadPrompt: vi.fn(() => "system prompt"),
+}));
+vi.mock("@/lib/discovery/pattern-library-retrieval", () => ({
+  retrieveAnalogCampaigns: (...args: unknown[]) => mockRetrieveAnalogs(...args),
 }));
 vi.mock("@/lib/data/reasoning-log", () => ({
   getLatestCampaignPatternForCampaign: mockGetLatestForCampaign,
@@ -112,6 +117,7 @@ beforeEach(() => {
     analogs: [],
   });
   mockPersistRefinement.mockResolvedValue({ newRingId: "ring_3", slotPosition: 1 });
+  mockRetrieveAnalogs.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -141,6 +147,30 @@ describe("POST /api/campaigns/[id]/interpret/refine", () => {
     expect(mockLogEvent.mock.calls[0][0].eventType).toBe(
       "brief.refinement_submitted"
     );
+  });
+
+  it("drops an analog the pattern library does not contain", async () => {
+    mockRetrieveAnalogs.mockResolvedValue([
+      { product_attributes: { brand_name: "ColdCo" }, aov_bucket: "high" },
+    ]);
+    mockCallLLM.mockResolvedValue(
+      llmMessage(
+        JSON.stringify({
+          ring_label: "van-life & overlanding",
+          confidence: "medium",
+          reasoning: "This is the Plunge playbook, and ColdCo is the library match.",
+          analog_campaigns: ["ColdCo", "Plunge"],
+        })
+      )
+    );
+
+    const res = await call({ ring_hypothesis_id: "ring_2", refinement_text: "more van-life" });
+    const body = await res.json();
+
+    expect(body.ring.analog_campaigns).toEqual(["ColdCo"]);
+    expect(body.ring.reasoning).not.toContain("Plunge");
+    expect(body.ring.reasoning).toContain("ColdCo");
+    expect(mockPersistRefinement.mock.calls[0][0].reasoning).not.toContain("Plunge");
   });
 
   it("keeps primary kind when refining the primary ring", async () => {

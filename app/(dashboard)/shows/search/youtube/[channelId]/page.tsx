@@ -4,12 +4,6 @@ import { isBrandSide } from "@/lib/nav/items";
 import { getLibraryCreator } from "@/lib/youtube-library/brand-read";
 import { OWN_SIGNAL_DISCLOSURE } from "@/lib/youtube/policy";
 
-function countLine(value: number | null, singular: string, plural: string): string {
-  if (value == null) return `${plural} not listed`;
-  const count = value.toLocaleString("en-US");
-  return `${count} ${value === 1 ? singular : plural}`;
-}
-
 export default async function LibraryCreatorPage({
   params,
 }: {
@@ -27,10 +21,6 @@ export default async function LibraryCreatorPage({
   if (!creator) notFound();
 
   const description = Array.from(creator.description).slice(0, 300).join("");
-  const views =
-    creator.averageViews == null
-      ? "Views not listed"
-      : `${creator.averageViews.toLocaleString("en-US")} ${creator.averageViewsLabel} views`;
 
   return (
     <div className="w-full p-4 sm:p-8">
@@ -56,21 +46,6 @@ export default async function LibraryCreatorPage({
           </p>
         </div>
       </div>
-
-      <dl className="mt-6 space-y-2 text-sm text-[var(--ts-ink-on-paper)]">
-        <div>
-          <dt className="sr-only">Subscribers</dt>
-          <dd>{countLine(creator.subscriberCount, "subscriber", "subscribers")}</dd>
-        </div>
-        <div>
-          <dt className="sr-only">Videos</dt>
-          <dd>{countLine(creator.videoCount, "video", "videos")}</dd>
-        </div>
-        <div>
-          <dt className="sr-only">Average views</dt>
-          <dd>{views}</dd>
-        </div>
-      </dl>
 
       {creator.nicheTags.length > 0 ? (
         <p className="mt-4 text-sm text-[var(--ts-ink-muted-on-paper)]">

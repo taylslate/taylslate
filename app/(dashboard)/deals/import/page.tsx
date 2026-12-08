@@ -57,6 +57,8 @@ export default function ImportIOPage() {
   const router = useRouter();
   const [step, setStep] = useState<Step>("choose");
   const [ioData, setIOData] = useState<Partial<InsertionOrder> | null>(null);
+  const [defaultedFields, setDefaultedFields] = useState<string[]>([]);
+  const [importSource, setImportSource] = useState<"pdf" | "manual">("pdf");
   const [isConfirming, setIsConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [savedCount, setSavedCount] = useState(0);
@@ -126,6 +128,10 @@ export default function ImportIOPage() {
       }
 
       setIOData(data.io);
+      setImportSource("pdf");
+      setDefaultedFields(
+        Array.isArray(data.provenance?.defaulted) ? data.provenance.defaulted : []
+      );
       setStep("preview");
     } catch {
       setUploadError("Network error. Please try again or use manual entry.");
@@ -258,6 +264,10 @@ export default function ImportIOPage() {
         return;
       }
       setIOData(data.io);
+      setImportSource("manual");
+      setDefaultedFields(
+        Array.isArray(data.provenance?.defaulted) ? data.provenance.defaulted : []
+      );
       setStep("preview");
     } catch {
       setManualError("Network error. Please try again.");
@@ -904,6 +914,8 @@ export default function ImportIOPage() {
             onEdit={handleEditFromPreview}
             onConfirm={handleConfirm}
             isConfirming={isConfirming}
+            defaultedFields={defaultedFields}
+            source={importSource}
           />
         </>
       )}

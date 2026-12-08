@@ -54,7 +54,7 @@ export async function POST(request: NextRequest) {
     brand_profile: brandProfile,
     show_name: body.show.show_name,
     show_categories: body.show.categories,
-    show_audience_size: body.show.audience_size ?? null,
+    show_audience_size: null,
     show_existing_sponsors: body.show.existing_sponsors,
     proposed_cpm: body.proposed.cpm,
     proposed_episode_count: body.proposed.episode_count,
@@ -64,12 +64,20 @@ export async function POST(request: NextRequest) {
   // generatePitchBody catches its own errors and falls back; this try/catch is
   // a final guard against unexpected throws.
   let pitch: string;
+  let draftSource: "model" | "template" = "template";
   try {
-    pitch = await generatePitchBody(input);
+    const drafted = await generatePitchBody(input);
+    pitch = drafted.text;
+    draftSource = drafted.source;
   } catch (err) {
     console.error("[outreach/draft] failed:", err);
     pitch = fallbackPitch(input);
+    draftSource = "template";
   }
 
-  return NextResponse.json({ pitch_body: pitch, brand_name: brandName });
+  return NextResponse.json({
+    pitch_body: pitch,
+    brand_name: brandName,
+    draft_source: draftSource,
+  });
 }

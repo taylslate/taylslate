@@ -5,6 +5,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import type { BrandProfile } from "@/lib/data/types";
+import { wrapUntrusted } from "@/lib/llm/untrusted";
 
 export interface PitchDraftInput {
   brand_name: string;
@@ -26,8 +27,8 @@ export const PITCH_SYSTEM_PROMPT = `You write a single sponsorship outreach emai
 Voice: a real media buyer. Conversational, direct, respectful of the creator's time. Boringly professional — the tone of a real agency outreach, not marketing copy.
 
 Structure (4-6 sentences, no bullet points):
-1. Greeting + one specific reason this show fits — reference categories, audience, or existing sponsor overlap.
-2. One sentence on what the brand does and why it lines up with the show's audience.
+1. Greeting + one specific reason this show fits — reference the show's categories, topics, or existing sponsor overlap. Do not claim anything about audience size or who the listeners are.
+2. One sentence on what the brand does and why it lines up with the show's content and topic. Do not make an audience claim.
 3. Brief framing of the proposed run — placement, episode count, flight window. Keep it casual ("we're thinking 3 mid-roll spots over a month").
 4. Soft CTA — "would love to find time" or "happy to share more on a call".
 
@@ -55,16 +56,22 @@ export function buildPitchUserPrompt(input: PitchDraftInput): string {
   }
 
   lines.push("");
-  lines.push(`Show: ${input.show_name}`);
-  if (input.show_categories?.length) {
-    lines.push(`Show categories: ${input.show_categories.join(", ")}`);
-  }
-  if (input.show_audience_size) {
-    lines.push(`Show audience: ~${(input.show_audience_size / 1000).toFixed(0)}K downloads/ep`);
-  }
-  if (input.show_existing_sponsors?.length) {
-    lines.push(`Recent sponsors of the show: ${input.show_existing_sponsors.join(", ")}`);
-  }
+  lines.push(
+    wrapUntrusted(
+      "show",
+      [
+        `Show: ${input.show_name}`,
+        input.show_categories?.length
+          ? `Show categories: ${input.show_categories.join(", ")}`
+          : "",
+        input.show_existing_sponsors?.length
+          ? `Recent sponsors of the show: ${input.show_existing_sponsors.join(", ")}`
+          : "",
+      ]
+        .filter(Boolean)
+        .join("\n")
+    )
+  );
 
   lines.push("");
   lines.push(`Proposed run: ${input.proposed_episode_count} ${input.proposed_placement} spot${
@@ -76,12 +83,14 @@ export function buildPitchUserPrompt(input: PitchDraftInput): string {
   return lines.join("\n");
 }
 
-export async function generatePitchBody(input: PitchDraftInput): Promise<string> {
+export async function generatePitchBody(
+  input: PitchDraftInput
+): Promise<{ text: string; source: "model" | "template" }> {
   let client: Anthropic;
   try {
     client = new Anthropic();
   } catch {
-    return fallbackPitch(input);
+    return { text: fallbackPitch(input), source: "template" };
   }
   try {
     const message = await client.messages.create({
@@ -94,23 +103,24 @@ export async function generatePitchBody(input: PitchDraftInput): Promise<string>
       .map((b) => (b.type === "text" ? b.text : ""))
       .join("\n")
       .trim();
-    return text || fallbackPitch(input);
+    if (!text) return { text: fallbackPitch(input), source: "template" };
+    return { text, source: "model" };
   } catch (err) {
     console.error("[generatePitchBody] failed:", err instanceof Error ? err.message : err);
-    return fallbackPitch(input);
+    return { text: fallbackPitch(input), source: "template" };
   }
 }
 
 /** Generic, safe fallback when Claude is unavailable — brand can edit before sending. */
 export function fallbackPitch(input: PitchDraftInput): string {
-  const audienceLine = input.show_categories?.length
-    ? `Your audience around ${input.show_categories.slice(0, 2).join(" and ")} lines up with what we're building.`
-    : `Your audience feels like a strong match for what we're building.`;
+  const topicLine = input.show_categories?.length
+    ? `The show's focus on ${input.show_categories.slice(0, 2).join(" and ")} lines up with what we're building.`
+    : `The topics this show covers look like a fit for what we're building.`;
 
   return [
     `${input.show_name} keeps coming up as a fit for what we're working on, so wanted to reach out directly.`,
-    `${audienceLine} ${
-      input.brand_profile?.brand_identity ?? "We help people get value out of a category we think your listeners care about."
+    `${topicLine} ${
+      input.brand_profile?.brand_identity ?? "We help people get value out of a category this show already talks about."
     }`,
     `We're thinking ${input.proposed_episode_count} ${input.proposed_placement} spot${
       input.proposed_episode_count === 1 ? "" : "s"

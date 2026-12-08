@@ -122,6 +122,25 @@ const PLACEMENTS: { value: Placement; label: string }[] = [
  *  default; 1 is the single-spot test; 2 fills the gap). */
 const SPOT_COUNT_OPTIONS = [1, 2, 3];
 
+function isSourceOutage(message: string): boolean {
+  return /podscan|youtube|timed out|timeout|source|fetch|network|discovery failed/i.test(message);
+}
+
+function discoveryProblemCopy(source: boolean, other: boolean): string {
+  if (source && other) {
+    return "Discovery did not finish. Some sources didn't respond, and the results may not have been saved. Try again.";
+  }
+  if (source) return "Some sources didn't respond. Try again.";
+  return "Discovery could not finish saving. Try again.";
+}
+
+function discoveryProblemTitle(message: string): string {
+  if (message.startsWith("Discovery did not finish")) return "Discovery did not finish";
+  if (message.startsWith("Discovery could not finish saving")) return "Discovery could not finish saving";
+  if (message.startsWith("Some sources didn't respond")) return "Some sources didn't respond";
+  return "Discovery didn't complete";
+}
+
 const DEFAULT_SPOT_COUNT = 3;
 const DEFAULT_PLACEMENT: Placement = "midroll";
 
@@ -263,6 +282,9 @@ export default function ConvictionDiscoveryView({
   // mutex) — distinct from a hard error: nothing is wrong, another tab/run is
   // mid-flight, so we never re-fire (that would just 409 again).
   const [discoverNotice, setDiscoverNotice] = useState<string | null>(null);
+  // Source failures are not the 409 "already running" notice. A run can keep
+  // shows and still save none, and that message must not use the 409 title.
+  const [sourceWarning, setSourceWarning] = useState<string | null>(null);
   // Synchronous concurrent-fire latch — see file header. Reset only after the
   // POST settles, never in an effect cleanup (so a StrictMode remount can't
   // re-fire).
@@ -305,6 +327,7 @@ export default function ConvictionDiscoveryView({
     setDiscovering(true);
     setDiscoverError(null);
     setDiscoverNotice(null);
+    setSourceWarning(null);
     try {
       const res = await fetch(`/api/campaigns/${campaignId}/discover`, {
         method: "POST",
@@ -329,6 +352,33 @@ export default function ConvictionDiscoveryView({
         }
         setDiscoverError(msg);
         return;
+      }
+      let payload: { errors?: unknown; kept_show_count?: unknown } | null = null;
+      try {
+        payload = await res.json();
+      } catch {
+        payload = null;
+      }
+      const runErrors = Array.isArray(payload?.errors)
+        ? payload.errors.filter(
+            (item): item is string => typeof item === "string" && item.trim().length > 0
+          )
+        : [];
+      const sourceErrors = runErrors.filter(isSourceOutage);
+      const otherErrors = runErrors.filter((item) => !isSourceOutage(item));
+      const kept =
+        typeof payload?.kept_show_count === "number" ? payload.kept_show_count : null;
+      const keptShows = kept != null && kept > 0;
+      if (runErrors.length > 0 && !keptShows) {
+        setDiscoverError(discoveryProblemCopy(sourceErrors.length > 0, otherErrors.length > 0));
+        return;
+      }
+      if (runErrors.length > 0) {
+        setSourceWarning(
+          keptShows
+            ? `${discoveryProblemCopy(sourceErrors.length > 0, otherErrors.length > 0)} Shows that were found may not have been saved.`
+            : discoveryProblemCopy(sourceErrors.length > 0, otherErrors.length > 0)
+        );
       }
       // Re-read the server component so the persisted scores render (or the
       // ran-but-empty state shows). router.refresh keeps this component mounted.
@@ -395,11 +445,27 @@ export default function ConvictionDiscoveryView({
           />
         );
       }
-      if (discoverError) {
+      if (sourceWarning) {
         return (
           <CenteredState
-            title="Discovery didn't complete"
-            body={discoverError}
+            title={discoveryProblemTitle(sourceWarning)}
+            body={sourceWarning}
+            action={{ label: "Try again", onClick: runDiscovery }}
+          />
+        );
+      }
+      if (discoverError) {
+        const problem = discoverError.startsWith("Some sources") ||
+          discoverError.startsWith("Discovery could not finish saving") ||
+          discoverError.startsWith("Discovery did not finish");
+        return (
+          <CenteredState
+            title={problem ? discoveryProblemTitle(discoverError) : "Discovery didn't complete"}
+            body={
+              discoverError.startsWith("Some sources didn't respond. Try again.")
+                ? "Try again. Discovery did not finish reading its sources."
+                : discoverError
+            }
             action={{ label: "Try again", onClick: runDiscovery }}
           />
         );
@@ -432,6 +498,9 @@ export default function ConvictionDiscoveryView({
       isAdmin={isAdmin}
       annotationsByShow={annotationsByShow}
     >
+      {sourceWarning ? (
+        <p className={`mb-4 text-sm ${mutedText}`}>{sourceWarning}</p>
+      ) : null}
       <TieredScoredUniverse
         campaignId={campaignId}
         campaignName={campaignName}

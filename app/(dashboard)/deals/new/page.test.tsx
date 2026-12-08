@@ -62,6 +62,8 @@ describe("New Deal", () => {
       fireEvent.change(select, { target: { value: SHOW } });
     }).not.toThrow();
     expect(screen.getByPlaceholderText("25")).toHaveValue(null);
+    expect(screen.getByPlaceholderText("35000")).toHaveValue(null);
+    expect(screen.queryByDisplayValue("12000")).not.toBeInTheDocument();
   });
 
   it("fills the rate when the show includes a rate card", async () => {

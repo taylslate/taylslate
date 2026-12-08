@@ -5,6 +5,7 @@
 
 import ExcelJS from "exceljs";
 import { callLLMWithFallback, loadPrompt } from "@/lib/llm/client";
+import { wrapUntrusted } from "@/lib/llm/untrusted";
 import { buildPartialIO, validateIOData } from "@/lib/validation/io-validation";
 import { dealsFromImportedIO } from "@/lib/deals/import-deals";
 import { parseCSV } from "@/lib/imports/csv";
@@ -505,7 +506,7 @@ async function mapColumnsWithLLM(
   try {
     message = await callLLMWithFallback({
       system: loadPrompt("past-campaign-mapping.md"),
-      userContent: JSON.stringify({ headers, sample_rows: sample }),
+      userContent: wrapUntrusted("rows", JSON.stringify({ headers, sample_rows: sample })),
       maxTokens: 1024,
       maxRetries: 0,
     });

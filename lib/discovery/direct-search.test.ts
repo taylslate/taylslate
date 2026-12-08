@@ -315,8 +315,10 @@ describe("searchShowsByName", () => {
 
     mocks.fullShowIdsForCaller.mockResolvedValue(new Set());
     const pub = await searchShowsByName(USER, "Acquired");
-    expect(pub.results[0].audienceLow).toBe(5_000);
-    expect(pub.results[0].audienceHigh).toBe(25_000);
+    expect(pub.results[0].audienceLow).toBeUndefined();
+    expect(pub.results[0].audienceHigh).toBeUndefined();
+    expect(JSON.stringify(pub)).not.toContain("5000");
+    expect(JSON.stringify(pub)).not.toContain("25000");
     expect(JSON.stringify(pub)).not.toContain("secret-db-text");
 
     mocks.getShowsFiltered.mockResolvedValue([makeShow({ audience_low: null, audience_high: -1 })]);

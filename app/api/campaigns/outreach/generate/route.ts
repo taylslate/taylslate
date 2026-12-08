@@ -1,26 +1,38 @@
 import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
-import type { Campaign, Platform } from "@/lib/data/types";
+import type { Platform, ShowRecommendation, YouTubeRecommendation } from "@/lib/data/types";
+import { getAuthenticatedUser, getCampaignById } from "@/lib/data/queries";
+import { enforceOutreachGenerate } from "@/lib/security/rate-limit";
 import {
   OUTREACH_EMAIL_SYSTEM_PROMPT,
   buildOutreachUserPrompt,
 } from "@/lib/prompts/outreach-email";
 
 export async function POST(request: NextRequest) {
-  let body: { campaign: Campaign };
+  const user = await getAuthenticatedUser();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  let body: { campaign_id?: unknown };
   try {
     body = await request.json();
   } catch {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
 
-  const { campaign } = body;
-  if (!campaign) {
-    return NextResponse.json({ error: "Campaign data is required" }, { status: 400 });
+  const campaignId = typeof body.campaign_id === "string" ? body.campaign_id.trim() : "";
+  if (!campaignId) {
+    return NextResponse.json({ error: "campaign_id is required" }, { status: 400 });
   }
 
-  const recommendations = campaign.recommendations ?? [];
-  const youtubeRecs = campaign.youtube_recommendations ?? [];
+  const campaign = await getCampaignById(campaignId);
+  if (!campaign || campaign.user_id !== user.id) {
+    return NextResponse.json({ error: "Campaign not found" }, { status: 404 });
+  }
+
+  const recommendations = (campaign.recommendations ?? []) as ShowRecommendation[];
+  const youtubeRecs = (campaign.youtube_recommendations ?? []) as YouTubeRecommendation[];
 
   if (recommendations.length === 0 && youtubeRecs.length === 0) {
     return NextResponse.json(
@@ -30,6 +42,9 @@ export async function POST(request: NextRequest) {
   }
 
   const userPrompt = buildOutreachUserPrompt(campaign, recommendations, youtubeRecs);
+
+  const limited = await enforceOutreachGenerate(user.id);
+  if (limited) return limited;
 
   let client: Anthropic;
   try {

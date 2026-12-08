@@ -3,6 +3,7 @@
 
 import type { Campaign, ShowRecommendation, YouTubeRecommendation } from "@/lib/data/types";
 import { isBriefV2 } from "@/lib/data/types";
+import { UNTRUSTED_DATA_RULE, wrapUntrusted } from "@/lib/llm/untrusted";
 
 export const OUTREACH_EMAIL_SYSTEM_PROMPT = `You are an expert podcast and YouTube advertising outreach writer. You write personalized sponsorship inquiry emails from brands to shows/creators. You sound like a real media buyer — conversational, authentic, and straight to the point.
 
@@ -18,7 +19,7 @@ Given a brand brief and a list of recommended shows (podcasts and YouTube channe
 
 ## What to Include
 
-- **Why the brand fits this show** — reference the show's content focus, audience, or vibe. Be specific. "Your audience cares about X and we do Y" is better than generic flattery.
+- **Why the brand fits this show** — reference the show's content, topic, or existing sponsors. Be specific about the show. Do not claim an audience size or who the listeners are.
 - **Campaign structure** — mention the proposed number of episodes (podcast) or videos (YouTube), the placement type, and approximate timeline if relevant.
 - **Social proof** — if the show already works with brands in a similar space, mention it naturally ("We saw you've worked with [Sponsor] — we're in a similar space").
 - **CTA** — ask if they're open to chatting or if the timing works. Keep it low-pressure.
@@ -31,13 +32,13 @@ Given a brand brief and a list of recommended shows (podcasts and YouTube channe
 
 ## Podcast Emails
 
-- Reference the show's categories and why the audience aligns with the brand
+- Reference the show's categories and why the content lines up with the brand
 - Mention the proposed placement (pre-roll, mid-roll, post-roll) and number of episodes
 - Keep it casual — "we're thinking a 3-4 episode run" not "we propose a 4-episode mid-roll campaign"
 
 ## YouTube Emails
 
-- Reference the channel's focus and audience alignment
+- Reference the channel's focus and topic
 - Mention the number of videos and that you're thinking integrated sponsorship
 - YouTube creators respond well to genuine appreciation of their content
 
@@ -70,7 +71,7 @@ export function buildOutreachUserPrompt(
   recommendations: ShowRecommendation[],
   youtubeRecs: YouTubeRecommendation[]
 ) {
-  const parts: string[] = [];
+  const parts: string[] = [UNTRUSTED_DATA_RULE, ""];
 
   parts.push(`## Brand Details`);
   parts.push(`Campaign name: ${campaign.name}`);
@@ -94,11 +95,17 @@ export function buildOutreachUserPrompt(
     parts.push(``);
     parts.push(`## Podcast Recommendations`);
     for (const rec of recommendations) {
-      parts.push(`- Show: ${rec.show_name} (id: ${rec.show_id})`);
-      parts.push(`  Categories: ${rec.categories.join(", ")}`);
-      parts.push(`  Audience: ${(rec.audience_size / 1000).toFixed(0)}K downloads/ep`);
-      parts.push(`  Placement: ${rec.placement}, ${rec.num_episodes} episodes`);
-      parts.push(`  Existing sponsors: ${rec.current_sponsors.join(", ") || "None listed"}`);
+      parts.push(
+        wrapUntrusted(
+          "show",
+          [
+            `Show: ${rec.show_name} (id: ${rec.show_id})`,
+            `Categories: ${rec.categories.join(", ")}`,
+            `Placement: ${rec.placement}, ${rec.num_episodes} episodes`,
+            `Existing sponsors: ${rec.current_sponsors.join(", ") || "None listed"}`,
+          ].join("\n")
+        )
+      );
     }
   }
 
@@ -106,11 +113,17 @@ export function buildOutreachUserPrompt(
     parts.push(``);
     parts.push(`## YouTube Recommendations`);
     for (const rec of youtubeRecs) {
-      parts.push(`- Channel: ${rec.show_name} (id: ${rec.show_id})`);
-      parts.push(`  Categories: ${rec.categories.join(", ")}`);
-      parts.push(`  Audience: ${(rec.audience_size / 1000).toFixed(0)}K views/video`);
-      parts.push(`  Videos: ${rec.num_videos} video(s)`);
-      parts.push(`  Existing sponsors: ${rec.current_sponsors.join(", ") || "None listed"}`);
+      parts.push(
+        wrapUntrusted(
+          "channel",
+          [
+            `Channel: ${rec.show_name} (id: ${rec.show_id})`,
+            `Categories: ${rec.categories.join(", ")}`,
+            `Videos: ${rec.num_videos} video(s)`,
+            `Existing sponsors: ${rec.current_sponsors.join(", ") || "None listed"}`,
+          ].join("\n")
+        )
+      );
     }
   }
 

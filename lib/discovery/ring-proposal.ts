@@ -13,6 +13,7 @@ import type {
   CampaignPatternRow,
   ConvictionBand,
 } from "@/lib/data/types";
+import { UNTRUSTED_DATA_RULE, wrapUntrusted } from "@/lib/llm/untrusted";
 
 export interface ProposedRing {
   ring_label: string;
@@ -35,23 +36,32 @@ export function buildPatternContext(pattern: CampaignPatternRow): string {
   const attrs = pattern.product_attributes ?? {};
   const brief = asRecord(attrs.brief_context) ?? {};
   const lines: string[] = [
+    UNTRUSTED_DATA_RULE,
+    "",
     "## Campaign brief",
     "",
     "Product:",
     `- Brand: ${readString(attrs, "brand_name")}`,
     `- Category: ${readString(attrs, "category")}`,
-    `- Description: ${readString(attrs, "product_description")}`,
+    `- Description: ${wrapUntrusted("product", readString(attrs, "product_description"))}`,
     `- AOV bucket: ${pattern.aov_bucket || readString(attrs, "aov_bucket") || "unknown"}`,
     `- Key attributes: ${readStringArray(attrs.key_attributes).join(", ") || "none provided"}`,
     "",
     "Customer (your read):",
-    readString(attrs, "customer_summary") ||
-      pattern.customer_description ||
-      "(none recorded)",
+    wrapUntrusted(
+      "customer",
+      readString(attrs, "customer_summary") ||
+        pattern.customer_description ||
+        "(none recorded)"
+    ),
   ];
 
   if (pattern.customer_description) {
-    lines.push("", "Customer (brand's own words):", pattern.customer_description);
+    lines.push(
+      "",
+      "Customer (brand's own words):",
+      wrapUntrusted("customer", pattern.customer_description)
+    );
   }
 
   lines.push(
@@ -67,7 +77,7 @@ export function buildPatternContext(pattern: CampaignPatternRow): string {
         ? `$${budget.toLocaleString("en-US")}`
         : "not provided"
     }`,
-    `Exclusions: ${readString(brief, "exclusions_text") || "none provided"}`
+    `Exclusions: ${wrapUntrusted("exclusions", readString(brief, "exclusions_text") || "none provided")}`
   );
 
   lines.push("", "## Rings already proposed", "");
@@ -77,9 +87,10 @@ export function buildPatternContext(pattern: CampaignPatternRow): string {
   } else {
     existing.forEach((ring, i) => {
       lines.push(
-        `${i + 1}. [${ring.kind}] ${ring.ring_label} (${ring.confidence}) — ${
+        `${i + 1}. [${ring.kind}] ${ring.ring_label} (${ring.confidence}) — ${wrapUntrusted(
+          "ring",
           ring.reasoning || "no reasoning recorded"
-        }`
+        )}`
       );
     });
   }

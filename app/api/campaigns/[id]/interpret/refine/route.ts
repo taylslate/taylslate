@@ -26,11 +26,14 @@ import {
   buildPatternContext,
   parseProposedRing,
 } from "@/lib/discovery/ring-proposal";
+import { analogLibraryNames } from "@/lib/discovery/analog-library";
+import { presentCitedRing } from "@/lib/discovery/cited-analogs";
 import {
   callLLMWithFallback,
   createLLMClient,
   loadPrompt,
 } from "@/lib/llm/client";
+import { wrapUntrusted } from "@/lib/llm/untrusted";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { InterpretedRing, RingHypothesisKind } from "@/lib/data/types";
 
@@ -110,7 +113,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     "You proposed this ring:",
     `- Label: ${String(ringRow.label ?? "")}`,
     `- Confidence: ${String(ringRow.confidence ?? "")}`,
-    `- Reasoning: ${String(ringRow.reasoning ?? "")}`,
+    `- Reasoning: ${wrapUntrusted("ring", String(ringRow.reasoning ?? ""))}`,
     "",
     "The brand says this is not quite right. Their correction (their own words):",
     `"${refinementText}"`,
@@ -148,7 +151,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
   if ("error" in parsed) {
     return refinementFailed(id, user.id, "malformed_json");
   }
-  const ring = parsed.ring;
+  const cited = presentCitedRing(parsed.ring, await analogLibraryNames(pattern, id));
+  const ring = { ...parsed.ring, ...cited };
 
   // Atomic persist (migration 025): insert the replacement ring AND mark the
   // old ring 'refined' in one transaction. Either both land or neither does —

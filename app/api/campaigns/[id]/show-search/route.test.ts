@@ -11,6 +11,9 @@ const RESULT_KEYS = [
   "name",
   "platform",
   "audienceSize",
+  "audienceLow",
+  "audienceHigh",
+  "audience_unmeasured",
   "categories",
   "imageUrl",
   "origin",
@@ -275,7 +278,10 @@ describe("GET /api/campaigns/[id]/show-search", () => {
       key: "catalog:42",
       name: "Night Desk",
       origin: "taylslate",
-      audienceSize: 0,
+      audienceSize: null,
+      audienceLow: null,
+      audienceHigh: null,
+      audience_unmeasured: true,
       inPlan: false,
     });
     const text = JSON.stringify(body);
