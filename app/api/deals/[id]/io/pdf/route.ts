@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser, getDealById, getShowById, getIOByDealId, getProfileById, getNextIONumber } from "@/lib/data/queries";
+import { packageLineMoney, packageSharesForDeal } from "@/lib/deals/package-lines";
+import { packagePaymentClause } from "@/lib/pdf/io-terms";
 import { generateIOPdf } from "@/lib/pdf/io-pdf";
-import type { InsertionOrder, IOLineItem } from "@/lib/data";
+import type { Deal, InsertionOrder, IOLineItem } from "@/lib/data";
 import { recordEvent } from "@/lib/data/event-log";
 import { revealAdvertiserContact, revealPublisherContact } from "@/lib/relay/io-contact";
 import { isShowsAdmin } from "@/lib/shows/can-edit-show";
@@ -20,6 +22,32 @@ async function contactFlags(deal: Parameters<typeof revealPublisherContact>[0], 
 }
 
 // Brand, agent, or agency on the deal. Same rule as io/generate.
+function pdfOptions(
+  deal: { ad_type?: string | null },
+  flags: { showContactVisible: boolean; brandContactVisible: boolean }
+) {
+  return {
+    ...flags,
+    ...(deal.ad_type === "package" ? { adType: "package" as const } : {}),
+  };
+}
+
+function withPackageLines(deal: Deal, io: InsertionOrder): InsertionOrder {
+  const shares = packageSharesForDeal(deal);
+  if (!shares || io.line_items.length !== shares.shares.length) return io;
+  return {
+    ...io,
+    line_items: io.line_items.map((line, index) => ({
+      ...line,
+      ...packageLineMoney(shares.shares[index]),
+    })),
+    payment_terms: packagePaymentClause(shares.totalCents, deal.num_episodes),
+    total_gross: shares.totalCents / 100,
+    total_net: shares.totalCents / 100,
+    total_downloads: 0,
+  };
+}
+
 function isDealParty(
   deal: { agent_id?: string | null; brand_id?: string | null; agency_id?: string | null },
   userId: string
@@ -60,7 +88,10 @@ export async function POST(
       return NextResponse.json({ error: "Invalid IO data" }, { status: 400 });
     }
 
-    const pdfBuffer = generateIOPdf(io, await contactFlags(deal, user.id));
+    const pdfBuffer = generateIOPdf(
+      withPackageLines(deal, io),
+      pdfOptions(deal, await contactFlags(deal, user.id))
+    );
     const filename = `${io.io_number.replace(/\s+/g, "_")}.pdf`;
 
     await recordEvent({
@@ -114,7 +145,7 @@ export async function GET(
     let io: InsertionOrder;
 
     if (existingIO) {
-      io = existingIO;
+      io = withPackageLines(deal, existingIO);
     } else {
       // Generate IO from deal (same logic as IOGeneratorForm)
       const startDate = new Date(deal.flight_start);
@@ -126,15 +157,17 @@ export async function GET(
       };
       const spacing = cadenceDays[show.episode_cadence] ?? 7;
 
+      const packageShares = packageSharesForDeal(deal);
       const lineItems: IOLineItem[] = [];
       for (let i = 0; i < deal.num_episodes; i++) {
         const postDate = new Date(startDate);
         postDate.setDate(postDate.getDate() + i * spacing);
+        const money = packageShares ? packageLineMoney(packageShares.shares[i]) : null;
         lineItems.push({
           id: `line-gen-${i + 1}`,
           format: show.platform,
           post_date: postDate.toISOString().split("T")[0],
-          guaranteed_downloads: deal.guaranteed_downloads,
+          guaranteed_downloads: money ? money.guaranteed_downloads : deal.guaranteed_downloads,
           show_name: show.name,
           placement: deal.placement,
           is_scripted: deal.is_scripted,
@@ -142,10 +175,10 @@ export async function GET(
           reader_type: deal.reader_type,
           content_type: deal.content_type,
           pixel_required: deal.pixel_required,
-          gross_rate: deal.gross_per_episode ?? deal.net_per_episode,
-          gross_cpm: deal.gross_cpm ?? deal.cpm_rate,
-          price_type: deal.price_type,
-          net_due: deal.net_per_episode,
+          gross_rate: money ? money.gross_rate : (deal.gross_per_episode ?? deal.net_per_episode),
+          gross_cpm: money ? money.gross_cpm : (deal.gross_cpm ?? deal.cpm_rate),
+          price_type: money ? money.price_type : deal.price_type,
+          net_due: money ? money.net_due : deal.net_per_episode,
           verified: false,
           make_good_triggered: false,
         });
@@ -174,7 +207,9 @@ export async function GET(
         total_downloads: totalDownloads,
         total_gross: totalGross,
         total_net: totalNet,
-        payment_terms: "Net 30 EOM",
+        payment_terms: packageShares
+          ? packagePaymentClause(packageShares.totalCents, deal.num_episodes)
+          : "Net 30 EOM",
         competitor_exclusion: deal.competitor_exclusion,
         exclusivity_days: deal.exclusivity_days,
         rofr_days: deal.rofr_days,
@@ -187,7 +222,7 @@ export async function GET(
       };
     }
 
-    const pdfBuffer = generateIOPdf(io, await contactFlags(deal, user.id));
+    const pdfBuffer = generateIOPdf(io, pdfOptions(deal, await contactFlags(deal, user.id)));
     const filename = `${io.io_number.replace(/\s+/g, "_")}.pdf`;
 
     await recordEvent({

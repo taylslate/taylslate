@@ -57,6 +57,7 @@ describe("GET /api/cron/pooled-priors", () => {
     const vercel = JSON.parse(readFileSync(join(process.cwd(), "vercel.json"), "utf8"));
     expect(vercel.regions).toEqual(["pdx1"]);
     expect(vercel.crons).toEqual([
+      { path: "/api/cron/monthly-statements", schedule: "0 13 1-3 * *" },
       { path: "/api/cron/deal-timeouts", schedule: "0 14 * * *" },
       { path: "/api/cron/conversion-alerts", schedule: "0 15 * * *" },
       { path: "/api/cron/pooled-priors", schedule: "0 16 * * *" },

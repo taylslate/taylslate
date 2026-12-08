@@ -998,6 +998,11 @@ export interface Deal {
   flight_end: string;
 
   notes?: string;
+  /**
+   * How the buy is billed. Server-written. host_read is the default.
+   * Omitted on rows loaded before the column exists.
+   */
+  ad_type?: "host_read" | "package" | "impression";
   created_at: string;
   updated_at: string;
 }

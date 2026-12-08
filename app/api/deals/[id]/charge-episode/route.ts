@@ -22,6 +22,7 @@ import {
 import { isInternalAdmin } from "@/lib/auth/admin";
 import { rejectSwitchedViewMoneyAction } from "@/lib/admin/view-guard";
 import {
+  ChargeAdTypeNotEnabledError,
   ChargeNotDeliveredError,
   ChargeOwnershipError,
   chargeForEpisode,
@@ -96,6 +97,15 @@ export async function POST(
       );
       return NextResponse.json(
         { error: "This line has not been delivered." },
+        { status: 409 }
+      );
+    }
+    if (err instanceof ChargeAdTypeNotEnabledError) {
+      console.error(
+        `[charge-episode] deal ${dealId} line ${body.ioLineItemId}: ad type is not available`
+      );
+      return NextResponse.json(
+        { error: "This ad type is not available." },
         { status: 409 }
       );
     }

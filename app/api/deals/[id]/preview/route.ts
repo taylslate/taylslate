@@ -12,6 +12,8 @@ import {
   getShowProfileByUserId,
   getWave12DealById,
 } from "@/lib/data/queries";
+import { isAdTypeEnabled } from "@/lib/deals/ad-type";
+import { packageIoInput } from "@/lib/deals/package-lines";
 import { generateIoPdfFromDeal } from "@/lib/pdf/io-generator";
 import { ioToSaved } from "@/lib/pdf/io-terms";
 import { revealAdvertiserContact, revealPublisherContact, withProfileParties } from "@/lib/relay/io-contact";
@@ -29,6 +31,22 @@ export async function GET(
   const { id } = await params;
   const deal = await getWave12DealById(id);
   if (!deal) return NextResponse.json({ error: "Deal not found" }, { status: 404 });
+  const dealAdType = (deal as { ad_type?: string | null }).ad_type ?? "host_read";
+  if (!isAdTypeEnabled(dealAdType)) {
+    return NextResponse.json({ error: "This ad type is not available." }, { status: 409 });
+  }
+  const packageDeal = packageIoInput(
+    deal as {
+      ad_type?: string | null;
+      num_episodes?: number | null;
+      total_gross?: number | null;
+      total_net?: number | null;
+      agreed_episode_count?: number | null;
+    }
+  );
+  if (dealAdType === "package" && !packageDeal) {
+    return NextResponse.json({ error: "This package cannot be previewed." }, { status: 409 });
+  }
 
   // Ownership check — match either side.
   const [brandProfile, showProfile] = await Promise.all([
@@ -104,6 +122,7 @@ export async function GET(
     saved: savedIo ? ioToSaved(savedIo) : undefined,
     showContactVisible: revealPublisherContact(viewDeal, user.id, admin),
     brandContactVisible: revealAdvertiserContact(viewDeal, user.id, admin),
+    ...(packageDeal ? { packageDeal } : {}),
   });
 
   return new NextResponse(new Uint8Array(rendered.pdfBuffer), {

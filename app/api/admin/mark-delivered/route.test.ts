@@ -135,6 +135,16 @@ describe("POST /api/admin/mark-delivered", () => {
         };
       }
       if (table === "insertion_orders") return ioBuilder;
+      if (table === "deals") {
+        return {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          single: vi.fn().mockResolvedValue({
+            data: { id: "deal_1", ad_type: "host_read" },
+            error: null,
+          }),
+        };
+      }
       throw new Error(`unexpected from(${table})`);
     });
 
@@ -216,6 +226,16 @@ describe("POST /api/admin/mark-delivered", () => {
         };
       }
       if (table === "insertion_orders") return ioBuilder;
+      if (table === "deals") {
+        return {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          single: vi.fn().mockResolvedValue({
+            data: { id: "deal_1", ad_type: "host_read" },
+            error: null,
+          }),
+        };
+      }
       throw new Error(`unexpected from(${table})`);
     });
 

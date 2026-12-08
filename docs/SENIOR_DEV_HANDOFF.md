@@ -5212,3 +5212,29 @@ Not done by this change:
 1. After this merges and deploys, turn off `PODSCAN_LIVE` in Vercel and redeploy.
 2. Delete `PODSCAN_API_KEY` in Vercel (all environments) and in local `.env.local`.
 3. Cancel Podscan before Dec 23, 2026.
+
+## ADTYPES1
+
+Deals gained `ad_type`: `host_read` (default), `package`, and `impression`. Impression is built and switched off. Nothing in the UI or the create body can set it. `deliverAndChargeLine` returns 409 before writing `verified`, and `chargeForEpisode` throws `ChargeAdTypeNotEnabledError` before Stripe or a payments write. A null `ad_type` is treated as the column default, host read, so a row that does not carry the field still charges.
+
+A package is N flat-rate lines. `splitPackageCents` puts `floor(P / N)` cents on each line and the leftover cents on the last line. The sum equals P. Reads are capped at 104, a chosen cap, and each line must be at least 50 cents. The package price is the IO gross. The show is paid that line rate. The unchanged charge loop adds the platform fee on top of each line, so the fee on the lines can differ from a fee on the package total by a cent. Unverified lines are not charged.
+
+`ad_type` is not on the migration 085 INSERT list, not in `DEAL_UPDATE_KEYS`, and not in the deal PATCH allowlist. `POST /api/deals` inserts without it, then `setDealAdType` writes it with the service role. The private trigger forces authenticated and anon inserts to `host_read` and raises `check_violation` for every role, including service_role, once an IO is sent, a DocuSign envelope exists, or the deal is not `planning`.
+
+Migration **108 is written and not applied**. Chris names and applies it. Do not re-apply 085. `brand_statement_sends` is the statement email ledger (service_role only, RLS on, no policy). `profiles.brand_statement_opt_out_at` is not client-writable. Profiles still has table UPDATE from migration 020, so a column revoke is not enough. A private trigger keeps the stored value for authenticated and anon.
+
+The legacy package IO page (`/deals/[id]/io`, no outreach) has the Send via DocuSign button Chris chose. The second signer is the verified owner: `shows.ownership_status` is verified and a `show_ownership_proofs` row is verified. With no verified owner the button is disabled and says to send the IO by email. Send via Email is unchanged. The show signs from DocuSign's own email. Embedded show signing is not used. Host-read legacy deals do not show the button. Outreach deals stay on the existing send route.
+
+The monthly statement email runs at 13:00 UTC on days 1, 2, and 3 (`0 13 1-3 * *`), for the previous UTC month. `brand_statement_sends` claims before send. A unique `(profile_id, period)` makes a repeat a 23505. A failed row is claimed again and retried. Zero-read brands and opted-out brands are skipped and get no row. The message links to `/statements?month=YYYY-MM`. One-click unsubscribe from the email is a follow-up. It needs its own token secret, and this job cannot add a Vercel env var. The public `/api/statements/unsubscribe` route rejects every token. Opt-out is the signed-in button on the statement page.
+
+Follow-ups: a package IO edit flow beyond the price lock, a PDF of the statement, and ACH or bank debit above a spend threshold.
+
+### Files
+
+- `supabase/migrations/108_deals_ad_type.sql` and its PGlite test
+- `lib/deals/ad-type.ts`, `lib/deals/package-lines.ts`, `lib/statements/monthly.ts`
+- `lib/pdf/io-terms.ts`, `lib/pdf/io-pdf.ts`, `lib/pdf/io-generator.ts`
+- `app/api/deals/[id]/io/docusign/route.ts`
+- `app/(dashboard)/statements/page.tsx`, `app/api/statements/route.ts`, `app/api/statements/opt-out/route.ts`, `app/api/statements/unsubscribe/route.ts`
+- `lib/email/templates/monthly-statement.ts`, `app/api/cron/monthly-statements/route.ts`
+- `docs/jobs/ADTYPES1.md`

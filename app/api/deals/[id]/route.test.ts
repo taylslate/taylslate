@@ -388,6 +388,18 @@ describe("PATCH /api/deals/[id] field allowlist", () => {
     expect(updateDeal).toHaveBeenCalledWith("deal-1", { notes: "Still wrapped." });
   });
 
+  it("returns 400 for ad_type and does not call updateDeal", async () => {
+    getDealById.mockResolvedValue({
+      ...wave12Row,
+      status: "planning",
+      brand_signed_at: null,
+      show_signed_at: null,
+    });
+    const res = await PATCH(patchReq({ ad_type: "package" }) as never, params as never);
+    expect(res.status).toBe(400);
+    expect(updateDeal).not.toHaveBeenCalled();
+  });
+
   it("refuses a changed cpm_rate", async () => {
     getDealById.mockResolvedValue({
       ...wave12Row,

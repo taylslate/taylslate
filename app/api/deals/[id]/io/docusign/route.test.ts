@@ -1,0 +1,211 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NO_VERIFIED_OWNER } from "@/lib/deals/package-lines";
+
+const {
+  getAuthenticatedUser,
+  enforceLegacyIoDocusign,
+  from,
+  getAuthEmail,
+  generateIoPdfFromDeal,
+  persistIoForDeal,
+  createEnvelope,
+  getBrandSigningUrl,
+  updateWave12Deal,
+} = vi.hoisted(() => ({
+  getAuthenticatedUser: vi.fn(),
+  enforceLegacyIoDocusign: vi.fn(),
+  from: vi.fn(),
+  getAuthEmail: vi.fn(),
+  generateIoPdfFromDeal: vi.fn(),
+  persistIoForDeal: vi.fn(),
+  createEnvelope: vi.fn(),
+  getBrandSigningUrl: vi.fn(),
+  updateWave12Deal: vi.fn(),
+}));
+
+vi.mock("@/lib/data/queries", () => ({
+  getAuthenticatedUser: (...args: unknown[]) => getAuthenticatedUser(...args),
+  updateWave12Deal: (...args: unknown[]) => updateWave12Deal(...args),
+}));
+vi.mock("@/lib/security/rate-limit", () => ({
+  enforceLegacyIoDocusign: (...args: unknown[]) => enforceLegacyIoDocusign(...args),
+}));
+vi.mock("@/lib/auth/auth-email", () => ({
+  getAuthEmail: (...args: unknown[]) => getAuthEmail(...args),
+}));
+vi.mock("@/lib/pdf/io-generator", () => ({
+  generateIoPdfFromDeal: (...args: unknown[]) => generateIoPdfFromDeal(...args),
+}));
+vi.mock("@/lib/io/persist-io", () => ({
+  persistIoForDeal: (...args: unknown[]) => persistIoForDeal(...args),
+}));
+vi.mock("@/lib/docusign/envelope", () => ({
+  createEnvelope: (...args: unknown[]) => createEnvelope(...args),
+  getBrandSigningUrl: (...args: unknown[]) => getBrandSigningUrl(...args),
+  verifyEnvelopeTabsPlaced: vi.fn(async () => ({ ok: true, missing: [] })),
+}));
+vi.mock("@/lib/data/events", () => ({ logEvent: vi.fn(async () => null) }));
+vi.mock("@/lib/supabase/admin", () => ({
+  supabaseAdmin: { from: (...args: unknown[]) => from(...args) },
+}));
+vi.mock("next/server", async () => {
+  const actual = await vi.importActual<typeof import("next/server")>("next/server");
+  return { ...actual, after: (work: () => unknown) => work() };
+});
+
+import { POST } from "./route";
+
+const BRAND = "brand-1";
+const DEAL = "deal-1";
+
+function dealRow(over: Record<string, unknown> = {}) {
+  return {
+    id: DEAL,
+    brand_id: BRAND,
+    show_id: "show-1",
+    outreach_id: null,
+    ad_type: "package",
+    status: "planning",
+    docusign_envelope_id: null,
+    num_episodes: 3,
+    placement: "mid-roll",
+    flight_start: "2026-05-01",
+    flight_end: "2026-05-31",
+    total_gross: 3000,
+    total_net: 3000,
+    ...over,
+  };
+}
+
+function table(row: unknown) {
+  const builder: Record<string, unknown> = {};
+  const self = () => builder;
+  builder.select = vi.fn(self);
+  builder.eq = vi.fn(self);
+  builder.maybeSingle = vi.fn(async () => ({ data: row, error: null }));
+  builder.then = (resolve: (value: unknown) => unknown) =>
+    Promise.resolve({ data: Array.isArray(row) ? row : [], error: null }).then(resolve);
+  return builder;
+}
+
+function post() {
+  return new Request(`http://x/api/deals/${DEAL}/io/docusign`, { method: "POST" });
+}
+
+describe("POST /api/deals/[id]/io/docusign", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getAuthenticatedUser.mockResolvedValue({ id: BRAND });
+    enforceLegacyIoDocusign.mockResolvedValue(null);
+    getAuthEmail.mockResolvedValue("brand@example.test");
+    from.mockImplementation((name: string) => {
+      if (name === "deals") return table(dealRow());
+      if (name === "insertion_orders") return table([]);
+      if (name === "shows") {
+        return table({
+          id: "show-1",
+          name: "Harbor",
+          platform: "podcast",
+          episode_cadence: "weekly",
+          ownership_status: "verified",
+        });
+      }
+      if (name === "show_ownership_proofs") return table({ user_id: "owner-1", status: "verified" });
+      if (name === "profiles") return table({ full_name: "Brand", company_name: null, is_managed: false });
+      return table(null);
+    });
+    generateIoPdfFromDeal.mockResolvedValue({
+      pdfBuffer: Buffer.from("pdf"),
+      ioNumber: "IO-DEAL-1",
+      totalGross: 3000,
+      totalNet: 3000,
+      totalDownloads: 0,
+      postDates: [],
+      lineItems: [{ price_type: "flat_rate", gross_rate: 1000, net_due: 1000, gross_cpm: 0, guaranteed_downloads: 0 }],
+    });
+    persistIoForDeal.mockResolvedValue({ created: true });
+    createEnvelope.mockResolvedValue({ envelopeId: "env-1" });
+    getBrandSigningUrl.mockResolvedValue({ url: "https://sign.example/brand" });
+    updateWave12Deal.mockResolvedValue({ id: DEAL });
+  });
+
+  it("returns 401 when signed out", async () => {
+    getAuthenticatedUser.mockResolvedValueOnce(null);
+    const res = await POST(post() as never, { params: Promise.resolve({ id: DEAL }) });
+    expect(res.status).toBe(401);
+  });
+
+  it("returns the same 404 for a missing deal and another brand", async () => {
+    from.mockImplementation((name: string) => (name === "deals" ? table(null) : table(null)));
+    const missing = await POST(post() as never, { params: Promise.resolve({ id: DEAL }) });
+    from.mockImplementation((name: string) =>
+      name === "deals" ? table(dealRow({ brand_id: "someone-else" })) : table(null)
+    );
+    const other = await POST(post() as never, { params: Promise.resolve({ id: DEAL }) });
+    expect(missing.status).toBe(404);
+    expect(other.status).toBe(404);
+    expect(await missing.json()).toEqual(await other.json());
+  });
+
+  it("returns 429 from the limiter", async () => {
+    enforceLegacyIoDocusign.mockResolvedValueOnce(new Response("{}", { status: 429 }));
+    const res = await POST(post() as never, { params: Promise.resolve({ id: DEAL }) });
+    expect(res.status).toBe(429);
+  });
+
+  it("returns 409 for impression, a non-package, outreach, a sent IO, and no owner", async () => {
+    async function statusFor(row: Record<string, unknown>, owner: unknown = { user_id: "owner-1", status: "verified" }) {
+      from.mockImplementation((name: string) => {
+        if (name === "deals") return table(dealRow(row));
+        if (name === "insertion_orders") return table(row.orders ?? []);
+        if (name === "shows") {
+          return table({ id: "show-1", name: "Harbor", platform: "podcast", ownership_status: owner ? "verified" : "unclaimed" });
+        }
+        if (name === "show_ownership_proofs") return table(owner);
+        if (name === "profiles") return table({ is_managed: false, full_name: "Brand" });
+        return table(null);
+      });
+      const res = await POST(post() as never, { params: Promise.resolve({ id: DEAL }) });
+      return res.status;
+    }
+    expect(await statusFor({ ad_type: "impression" })).toBe(409);
+    expect(await statusFor({ ad_type: "host_read" })).toBe(409);
+    expect(await statusFor({ outreach_id: "out-1" })).toBe(409);
+    expect(await statusFor({ orders: [{ sent_at: "2026-05-01", status: "sent" }] })).toBe(409);
+    const noOwner = await statusFor({}, null);
+    expect(noOwner).toBe(409);
+  });
+
+  it("creates the package envelope and does not create one when persist fails", async () => {
+    const res = await POST(post() as never, { params: Promise.resolve({ id: DEAL }) });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ signing_url: "https://sign.example/brand", envelope_id: "env-1" });
+    expect(persistIoForDeal).toHaveBeenCalled();
+    const rendered = generateIoPdfFromDeal.mock.calls[0][0];
+    expect(rendered.packageDeal).toMatchObject({ adType: "package", totalCents: 300000, reads: 3 });
+    expect(createEnvelope).toHaveBeenCalled();
+
+    persistIoForDeal.mockRejectedValueOnce(new Error("no"));
+    createEnvelope.mockClear();
+    const failed = await POST(post() as never, { params: Promise.resolve({ id: DEAL }) });
+    expect(failed.status).toBe(500);
+    expect(createEnvelope).not.toHaveBeenCalled();
+    expect(NO_VERIFIED_OWNER.length).toBeGreaterThan(10);
+  });
+
+  it("refreshes a signing url when the envelope already exists", async () => {
+    from.mockImplementation((name: string) => {
+      if (name === "deals") return table(dealRow({ docusign_envelope_id: "env-old", status: "io_sent" }));
+      if (name === "shows") {
+        return table({ id: "show-1", name: "Harbor", ownership_status: "verified", platform: "podcast" });
+      }
+      if (name === "show_ownership_proofs") return table({ user_id: "owner-1", status: "verified" });
+      if (name === "profiles") return table({ is_managed: false, full_name: "Brand" });
+      return table([]);
+    });
+    const res = await POST(post() as never, { params: Promise.resolve({ id: DEAL }) });
+    expect(res.status).toBe(200);
+    expect(createEnvelope).not.toHaveBeenCalled();
+    expect(getBrandSigningUrl).toHaveBeenCalledWith(expect.objectContaining({ envelopeId: "env-old" }));
+  });
+});

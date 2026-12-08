@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuthenticatedUser, getIOByDealId, getDealById, getNextIONumber } from "@/lib/data/queries";
 import { createClient } from "@/lib/supabase/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { packageLineMoney, packageSharesForDeal } from "@/lib/deals/package-lines";
+import { packagePaymentClause } from "@/lib/pdf/io-terms";
 import { persistIoForDeal } from "@/lib/io/persist-io";
 import type { IoLineItemDraft } from "@/lib/pdf/io-generator";
 import type { Deal } from "@/lib/data/types";
@@ -70,6 +72,28 @@ const LINE_FIELDS = [
   "make_good_triggered",
   "make_good_reason",
 ] as const;
+
+const PACKAGE_MONEY_KEYS = ["gross_rate", "net_due", "price_type", "gross_cpm"] as const;
+
+function packageIsFrozen(deal: Deal): boolean {
+  const envelope = (deal as Deal & { docusign_envelope_id?: string | null }).docusign_envelope_id;
+  return Boolean(envelope) || deal.status !== "planning";
+}
+
+function packageMoneyChanged(
+  existing: { gross_rate?: number | null; net_due?: number | null; price_type?: string | null; gross_cpm?: number | null },
+  fields: Record<string, unknown>
+): boolean {
+  for (const key of PACKAGE_MONEY_KEYS) {
+    if (fields[key] === undefined) continue;
+    if (key === "price_type") {
+      if (fields.price_type !== existing.price_type) return true;
+      continue;
+    }
+    if (Number(fields[key]) !== Number(existing[key])) return true;
+  }
+  return false;
+}
 
 const LINE_NUMBERS = new Set([
   "guaranteed_downloads",
@@ -316,6 +340,15 @@ export async function POST(
     if (rawItems.length === 0) {
       return NextResponse.json({ error: "At least one line item is required" }, { status: 400 });
     }
+    const packageShares = packageSharesForDeal(loaded.deal);
+    if (loaded.deal.ad_type === "package") {
+      if (packageIsFrozen(loaded.deal)) {
+        return NextResponse.json({ error: "This package IO can no longer be changed." }, { status: 400 });
+      }
+      if (!packageShares || rawItems.length !== loaded.deal.num_episodes) {
+        return NextResponse.json({ error: "A package IO needs one line per read." }, { status: 400 });
+      }
+    }
 
     const surfaceError = await rejectInvalidSurfaces(loaded.deal.show_id, rawItems);
     if (surfaceError) return surfaceError;
@@ -323,7 +356,9 @@ export async function POST(
     const drafts: IoLineItemDraft[] = [];
     for (let i = 0; i < rawItems.length; i++) {
       const raw = rawItems[i] as Record<string, unknown>;
-      const fields = lineFields(raw);
+      const fields = packageShares
+        ? { ...lineFields(raw), ...packageLineMoney(packageShares.shares[i]) }
+        : lineFields(raw);
       const postDate = typeof fields.post_date === "string" ? fields.post_date : "";
       const gross = Number(fields.gross_rate);
       if (!postDate) {
@@ -400,6 +435,9 @@ export async function POST(
           ...headerUpdate,
           advertiser_name: advertiserName,
           publisher_name: publisherName,
+          ...(packageShares
+            ? { payment_terms: packagePaymentClause(packageShares.totalCents, loaded.deal.num_episodes) }
+            : {}),
           status: "draft",
           sent_at: null,
           updated_at: new Date().toISOString(),
@@ -462,6 +500,42 @@ export async function PATCH(
     }
 
     const lineItemUpdates = Array.isArray(body.line_items) ? body.line_items : null;
+    const syncingLines = body.sync_line_items === true;
+    if (loaded.deal.ad_type === "package" && lineItemUpdates) {
+      const existingLines = io.line_items ?? [];
+      if (syncingLines) {
+        const existingIds = new Set(existingLines.map((line) => line.id));
+        const named = lineItemUpdates.filter(
+          (raw) => raw && typeof raw === "object" && UUID_RE.test(String((raw as { id?: unknown }).id ?? ""))
+        );
+        const namedIds = named.map((raw) => String((raw as { id: unknown }).id));
+        const adds = lineItemUpdates.some(
+          (raw) => raw && typeof raw === "object" && !UUID_RE.test(String((raw as { id?: unknown }).id ?? ""))
+        );
+        const same =
+          !adds &&
+          namedIds.length === existingIds.size &&
+          namedIds.every((id) => existingIds.has(id));
+        if (!same) {
+          return NextResponse.json(
+            { error: "Package reads cannot be added or removed." },
+            { status: 400 }
+          );
+        }
+      }
+      for (const raw of lineItemUpdates) {
+        if (!raw || typeof raw !== "object") continue;
+        const item = raw as Record<string, unknown>;
+        const existing = existingLines.find((line) => line.id === String(item.id ?? ""));
+        if (!existing) continue;
+        if (packageMoneyChanged(existing, lineFields(item))) {
+          return NextResponse.json(
+            { error: "Package read prices cannot be changed." },
+            { status: 400 }
+          );
+        }
+      }
+    }
     const surfaceError = await rejectInvalidSurfaces(loaded.deal.show_id, lineItemUpdates);
     if (surfaceError) return surfaceError;
 

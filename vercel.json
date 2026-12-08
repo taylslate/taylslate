@@ -2,6 +2,10 @@
   "regions": ["pdx1"],
   "crons": [
     {
+      "path": "/api/cron/monthly-statements",
+      "schedule": "0 13 1-3 * *"
+    },
+    {
       "path": "/api/cron/deal-timeouts",
       "schedule": "0 14 * * *"
     },

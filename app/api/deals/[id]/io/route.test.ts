@@ -999,3 +999,78 @@ describe("IO line verified is not client-writable", () => {
     expect(second.rendered.lineItems[0].verified).toBe(false);
   });
 });
+
+describe("package IO money", () => {
+  const packageDeal = {
+    ...dealOwnedBy(USER_ID),
+    ad_type: "package",
+    status: "planning",
+    num_episodes: 3,
+    total_gross: 3000,
+    total_net: 3000,
+  };
+
+  it("overwrites client money on create", async () => {
+    getDealById.mockResolvedValue(packageDeal);
+    getIOByDealId.mockResolvedValueOnce(null);
+    const res = await POST(
+      jsonReq("POST", {
+        advertiser_name: "Brand",
+        publisher_name: "Show",
+        line_items: [1, 2, 3].map((day) => ({
+          ...lineItem,
+          id: undefined,
+          post_date: `2026-11-0${day}`,
+          gross_rate: 1,
+          net_due: 1,
+          price_type: "cpm",
+          gross_cpm: 99,
+          guaranteed_downloads: 5000,
+        })),
+      }) as never,
+      params as never
+    );
+    expect(res.status).toBe(201);
+    const lines = persistIoForDeal.mock.calls.at(-1)?.[0].rendered.lineItems as Array<{
+      gross_rate: number;
+      price_type: string;
+      guaranteed_downloads: number;
+    }>;
+    expect(lines.map((line) => line.gross_rate)).toEqual([1000, 1000, 1000]);
+    expect(lines.every((line) => line.price_type === "flat_rate" && line.guaranteed_downloads === 0)).toBe(true);
+  });
+
+  it("refuses a price change and adding or removing a line", async () => {
+    getDealById.mockResolvedValue(packageDeal);
+    getIOByDealId.mockResolvedValue({
+      id: "io-1",
+      line_items: [1, 2, 3].map((day) => ({
+        ...lineItem,
+        id: `11111111-1111-4111-8111-11111111111${day}`,
+        gross_rate: 1000,
+        net_due: 1000,
+        price_type: "flat_rate",
+        gross_cpm: 0,
+      })),
+    });
+    const money = await PATCH(
+      jsonReq("PATCH", {
+        line_items: [{ id: "11111111-1111-4111-8111-111111111111", gross_rate: 1 }],
+      }) as never,
+      params as never
+    );
+    expect(money.status).toBe(400);
+    const added = await PATCH(
+      jsonReq("PATCH", {
+        sync_line_items: true,
+        line_items: [
+          { id: "11111111-1111-4111-8111-111111111111" },
+          { id: "11111111-1111-4111-8111-111111111112" },
+          { id: "new-line", post_date: "2026-12-01" },
+        ],
+      }) as never,
+      params as never
+    );
+    expect(added.status).toBe(400);
+  });
+});

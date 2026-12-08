@@ -98,6 +98,7 @@ vi.mock("@/lib/data/events", () => ({ logEvent }));
 import {
   computeApplicationFeeCents,
   chargeForEpisode,
+  ChargeAdTypeNotEnabledError,
   ChargeNotDeliveredError,
   ChargeOwnershipError,
 } from "./payment-intent";
@@ -159,6 +160,7 @@ describe("chargeForEpisode", () => {
         brand_id: "user_brand_1",
         brand_profile_id: null,
         payment_method_id: "pm_deal_card",
+        ad_type: "host_read",
       },
       error: null,
     };
@@ -189,6 +191,21 @@ describe("chargeForEpisode", () => {
       status: "succeeded",
       amount: 27500,
     });
+  });
+
+  it("throws before Stripe or a payments write when the ad type is not enabled", async () => {
+    supabaseTables.deals.row = {
+      id: "deal_1",
+      brand_id: "user_brand_1",
+      brand_profile_id: null,
+      payment_method_id: "pm_deal_card",
+      ad_type: "impression",
+    };
+    await expect(chargeForEpisode({ dealId: "deal_1", ioLineItemId: "li_1" })).rejects.toBeInstanceOf(
+      ChargeAdTypeNotEnabledError
+    );
+    expect(stripe.paymentIntents.create).not.toHaveBeenCalled();
+    expect(supabaseAdmin._builders.payments_insert).toBeUndefined();
   });
 
   it("charges a $250 line at 10% as $275, snapshots a $25 fee, and keeps the $250 gross", async () => {
@@ -321,6 +338,7 @@ describe("chargeForEpisode", () => {
       brand_id: "user_brand_1",
       brand_profile_id: null,
       payment_method_id: null,
+      ad_type: "host_read",
     };
 
     await chargeForEpisode({ dealId: "deal_1", ioLineItemId: "li_1" });
@@ -336,6 +354,7 @@ describe("chargeForEpisode", () => {
       brand_id: "user_brand_1",
       brand_profile_id: null,
       payment_method_id: null,
+      ad_type: "host_read",
     };
     stripe.customers.retrieve.mockResolvedValueOnce({
       id: "cus_brand_1",

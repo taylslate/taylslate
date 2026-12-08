@@ -52,6 +52,7 @@ beforeEach(() => {
         actual_downloads: null,
       });
     }
+    if (table === "deals") return chain({ id: "deal-1", ad_type: "host_read" });
     return chain({ id: "io-1", deal_id: "deal-1" });
   });
   chargeForEpisode.mockResolvedValue({ status: "succeeded" });
@@ -97,6 +98,7 @@ describe("deliverAndChargeLine price record hook", () => {
         });
         return builder;
       }
+      if (table === "deals") return chain({ id: "deal-1", ad_type: "host_read" });
       return chain({ id: "io-1", deal_id: "deal-1" });
     });
     chargeForEpisode.mockRejectedValue(new Error("card declined"));
@@ -125,6 +127,32 @@ describe("deliverAndChargeLine price record hook", () => {
     } finally {
       logged.mockRestore();
     }
+  });
+
+  it("does not verify or log when the ad type is not enabled", async () => {
+    from.mockImplementation((table: string) => {
+      if (table === "io_line_items") {
+        return chain({
+          id: "line-1",
+          io_id: "io-1",
+          verified: false,
+          actual_post_date: null,
+          actual_downloads: null,
+        });
+      }
+      if (table === "deals") return chain({ id: "deal-1", ad_type: "impression" });
+      return chain({ id: "io-1", deal_id: "deal-1" });
+    });
+    const result = await deliverAndChargeLine({ ioLineItemId: "line-1" });
+    expect(result).toEqual({
+      ok: false,
+      status: 409,
+      error: "This ad type is not available.",
+    });
+    expect(chargeForEpisode).not.toHaveBeenCalled();
+    expect(logEvent).not.toHaveBeenCalled();
+    const lineBuilder = from.mock.results.find((call) => call.value)?.value;
+    expect(lineBuilder).toBeTruthy();
   });
 
   it("still returns the charge when the outcome write throws", async () => {

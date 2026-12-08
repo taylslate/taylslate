@@ -1,10 +1,12 @@
 import { jsPDF } from "jspdf";
 import type { InsertionOrder } from "@/lib/data/types";
 import { formatDateOnly } from "@/lib/format/date-only";
+import type { AdType } from "@/lib/deals/ad-type";
 import {
   agencyContactLine,
   flatPerSpotLabel,
   isFlatRate,
+  packagePaymentClause,
   payerLabel,
   storedTermRows,
   visibleDownloadTotal,
@@ -61,7 +63,7 @@ function maskedEmailPart(email: string | null | undefined): string | null | unde
 
 export function generateIOPdf(
   io: InsertionOrder,
-  opts?: { showContactVisible?: boolean; brandContactVisible?: boolean }
+  opts?: { showContactVisible?: boolean; brandContactVisible?: boolean; adType?: AdType }
 ): Buffer {
   const doc = new jsPDF({ unit: "pt", format: "letter" });
   let y = MARGIN;
@@ -340,7 +342,14 @@ export function generateIOPdf(
   doc.setFont("helvetica", "normal");
   doc.setTextColor(...TEXT);
 
-  const terms = storedTermRows(io);
+  const packageClause =
+    opts?.adType === "package" && io.line_items.length > 0
+      ? packagePaymentClause(
+          io.line_items.reduce((sum, line) => sum + Math.round(Number(line.gross_rate) * 100), 0),
+          io.line_items.length
+        )
+      : null;
+  const terms = storedTermRows(io, packageClause);
 
   for (const [label, value] of terms) {
     checkPage(30);

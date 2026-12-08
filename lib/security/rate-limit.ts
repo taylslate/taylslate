@@ -25,6 +25,14 @@ export const IO_SEND_USER_HOUR_MAX = 10;
 export const IO_SEND_USER_HOUR_WINDOW_SEC = 60 * 60;
 export const IO_SEND_USER_DAY_MAX = 30;
 export const IO_SEND_USER_DAY_WINDOW_SEC = 24 * 60 * 60;
+export const LEGACY_IO_DOCUSIGN_USER_HOUR_MAX = IO_SEND_USER_HOUR_MAX;
+export const LEGACY_IO_DOCUSIGN_USER_HOUR_WINDOW_SEC = IO_SEND_USER_HOUR_WINDOW_SEC;
+export const LEGACY_IO_DOCUSIGN_USER_DAY_MAX = IO_SEND_USER_DAY_MAX;
+export const LEGACY_IO_DOCUSIGN_USER_DAY_WINDOW_SEC = IO_SEND_USER_DAY_WINDOW_SEC;
+export const STATEMENT_READ_USER_HOUR_MAX = IO_SEND_USER_HOUR_MAX;
+export const STATEMENT_READ_USER_HOUR_WINDOW_SEC = IO_SEND_USER_HOUR_WINDOW_SEC;
+export const STATEMENT_OPT_OUT_USER_HOUR_MAX = 10;
+export const STATEMENT_OPT_OUT_USER_HOUR_WINDOW_SEC = 60 * 60;
 export const UPLOAD_USER_HOUR_MAX = 20;
 export const UPLOAD_USER_HOUR_WINDOW_SEC = 60 * 60;
 // B1 roster import keeps its 500-row and 1 MB caps. 10 requests
@@ -45,6 +53,10 @@ const OUTREACH_SEND_HOUR_BUCKET = "outreach_send_user_hour";
 const OUTREACH_SEND_DAY_BUCKET = "outreach_send_user_day";
 const IO_SEND_HOUR_BUCKET = "io_send_user_hour";
 const IO_SEND_DAY_BUCKET = "io_send_user_day";
+const LEGACY_IO_DOCUSIGN_HOUR_BUCKET = "legacy_io_docusign_user_hour";
+const LEGACY_IO_DOCUSIGN_DAY_BUCKET = "legacy_io_docusign_user_day";
+const STATEMENT_READ_HOUR_BUCKET = "statement_read_user_hour";
+const STATEMENT_OPT_OUT_HOUR_BUCKET = "statement_opt_out_user_hour";
 const UPLOAD_USER_HOUR_BUCKET = "upload_user_hour";
 const ROSTER_IMPORT_HOUR_BUCKET = "roster_import_user_hour";
 const ROSTER_DISPUTE_HOUR_BUCKET = "roster_dispute_user_hour";
@@ -259,6 +271,63 @@ export function enforceIoSend(userId: string): Promise<NextResponse | null> {
         key,
         max: IO_SEND_USER_DAY_MAX,
         windowSeconds: IO_SEND_USER_DAY_WINDOW_SEC,
+      },
+    ],
+  });
+}
+
+/** POST /api/deals/[id]/io/docusign. Same caps as enforceIoSend. Fail closed. */
+export function enforceLegacyIoDocusign(userId: string): Promise<NextResponse | null> {
+  const key = userId.trim();
+  if (!key) return Promise.resolve(rateLimitUnavailable());
+  return enforceRules({
+    failureMode: "closed",
+    rules: [
+      {
+        bucket: LEGACY_IO_DOCUSIGN_HOUR_BUCKET,
+        key,
+        max: LEGACY_IO_DOCUSIGN_USER_HOUR_MAX,
+        windowSeconds: LEGACY_IO_DOCUSIGN_USER_HOUR_WINDOW_SEC,
+      },
+      {
+        bucket: LEGACY_IO_DOCUSIGN_DAY_BUCKET,
+        key,
+        max: LEGACY_IO_DOCUSIGN_USER_DAY_MAX,
+        windowSeconds: LEGACY_IO_DOCUSIGN_USER_DAY_WINDOW_SEC,
+      },
+    ],
+  });
+}
+
+/** GET /api/statements. Fail closed, per user, hourly. */
+export function enforceStatementRead(userId: string): Promise<NextResponse | null> {
+  const key = userId.trim();
+  if (!key) return Promise.resolve(rateLimitUnavailable());
+  return enforceRules({
+    failureMode: "closed",
+    rules: [
+      {
+        bucket: STATEMENT_READ_HOUR_BUCKET,
+        key,
+        max: STATEMENT_READ_USER_HOUR_MAX,
+        windowSeconds: STATEMENT_READ_USER_HOUR_WINDOW_SEC,
+      },
+    ],
+  });
+}
+
+/** POST /api/statements/opt-out. Fail closed, per user. */
+export function enforceStatementOptOut(userId: string): Promise<NextResponse | null> {
+  const key = userId.trim();
+  if (!key) return Promise.resolve(rateLimitUnavailable());
+  return enforceRules({
+    failureMode: "closed",
+    rules: [
+      {
+        bucket: STATEMENT_OPT_OUT_HOUR_BUCKET,
+        key,
+        max: STATEMENT_OPT_OUT_USER_HOUR_MAX,
+        windowSeconds: STATEMENT_OPT_OUT_USER_HOUR_WINDOW_SEC,
       },
     ],
   });

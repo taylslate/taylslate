@@ -46,6 +46,7 @@
 
 import type Stripe from "stripe";
 import { stripe } from "./server";
+import { isAdTypeEnabled } from "@/lib/deals/ad-type";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { logEvent } from "@/lib/data/events";
 
@@ -95,6 +96,18 @@ export class ChargeNotDeliveredError extends Error {
 }
 
 /**
+ * The deal's ad type is not one the charge loop bills. Thrown after the
+ * line is confirmed to belong to the deal, and before the verified check,
+ * any Stripe call, or any payments write.
+ */
+export class ChargeAdTypeNotEnabledError extends Error {
+  constructor() {
+    super("This ad type is not available.");
+    this.name = "ChargeAdTypeNotEnabledError";
+  }
+}
+
+/**
  * Computes the platform fee for a gross amount in cents. Pure function —
  * exported so the test suite can hammer it without a Stripe mock.
  *
@@ -122,6 +135,7 @@ interface DealRow {
   brand_id: string | null;
   brand_profile_id: string | null;
   payment_method_id: string | null;
+  ad_type: string | null;
 }
 
 interface BrandProfileRow {
@@ -251,7 +265,7 @@ export async function chargeForEpisode(
   // ---- Load the deal ----
   const { data: deal, error: dealErr } = await supabaseAdmin
     .from("deals")
-    .select("id,brand_id,brand_profile_id,payment_method_id")
+    .select("id,brand_id,brand_profile_id,payment_method_id,ad_type")
     .eq("id", input.dealId)
     .single<DealRow>();
   if (dealErr || !deal) {
@@ -290,6 +304,12 @@ export async function chargeForEpisode(
   }
   if (!io || io.deal_id !== deal.id) {
     throw new ChargeOwnershipError();
+  }
+
+  // Null is the column default, host_read. Only a stored type that is
+  // switched off (impression) stops the charge.
+  if (deal.ad_type != null && deal.ad_type !== "" && !isAdTypeEnabled(deal.ad_type)) {
+    throw new ChargeAdTypeNotEnabledError();
   }
 
   // Delivery is `verified`. False, null, and a missing flag all refuse.

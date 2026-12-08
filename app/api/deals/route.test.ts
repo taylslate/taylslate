@@ -8,6 +8,8 @@ const {
   getShowById,
   getDealsFiltered,
   createClient,
+  setDealAdType,
+  adminDelete,
 } = vi.hoisted(() => ({
   getAuthenticatedUser: vi.fn(),
   createDeal: vi.fn(),
@@ -16,6 +18,8 @@ const {
   getShowById: vi.fn(),
   getDealsFiltered: vi.fn(),
   createClient: vi.fn(),
+  setDealAdType: vi.fn(),
+  adminDelete: vi.fn(async (_id?: string) => ({ error: null })),
 }));
 
 vi.mock("@/lib/data/queries", () => ({
@@ -29,6 +33,14 @@ vi.mock("@/lib/data/queries", () => ({
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: (...a: unknown[]) => createClient(...a),
+}));
+vi.mock("@/lib/deals/ad-type", () => ({
+  setDealAdType: (...a: unknown[]) => setDealAdType(...a),
+}));
+vi.mock("@/lib/supabase/admin", () => ({
+  supabaseAdmin: {
+    from: () => ({ delete: () => ({ eq: (id: string) => adminDelete(id) }) }),
+  },
 }));
 
 import { GET, POST } from "./route";
@@ -94,6 +106,7 @@ beforeEach(() => {
   getUserProfile.mockResolvedValue({ id: USER_ID, role: "brand", email: "brand@taylslate.com" });
   getShowById.mockResolvedValue({ id: SHOW_ID, name: "Oddvice" });
   createDeal.mockImplementation(async (row: { id?: string }) => ({ id: "deal-new", ...row }));
+  setDealAdType.mockResolvedValue({ ok: true });
 });
 
 describe("POST /api/deals", () => {
@@ -206,6 +219,47 @@ describe("POST /api/deals", () => {
     expect(showLookupCalls).toEqual([{ method: "eq", column: "name", value: "Show*" }]);
     expect(showLookupCalls.some((call) => call.method === "ilike")).toBe(false);
     expect(createDeal.mock.calls[0][0].show_id).toBe(SHOW_ID);
+  });
+});
+
+describe("POST /api/deals package", () => {
+  it("never puts ad_type on the createDeal payload", async () => {
+    const res = await POST(
+      postReq(
+        validBody({
+          ad_type: "package",
+          package_price: 3000,
+          price_type: undefined,
+          cpm_rate: undefined,
+          guaranteed_downloads: undefined,
+          num_episodes: 3,
+        })
+      ) as never
+    );
+    expect(res.status).toBe(201);
+    const inserted = createDeal.mock.calls[0][0];
+    expect(inserted.ad_type).toBeUndefined();
+    expect(inserted.price_type).toBe("flat_rate");
+    expect(inserted.total_gross).toBe(3000);
+    expect(inserted.guaranteed_downloads).toBe(0);
+    expect(setDealAdType).toHaveBeenCalledWith("deal-new", "package");
+  });
+
+  it("returns 400 for impression and does not insert", async () => {
+    const res = await POST(postReq(validBody({ ad_type: "impression" })) as never);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ error: "not available" });
+    expect(createDeal).not.toHaveBeenCalled();
+  });
+
+  it("deletes the deal when the ad type write fails", async () => {
+    setDealAdType.mockResolvedValueOnce({ ok: false, error: "db says secret" });
+    const res = await POST(
+      postReq(validBody({ ad_type: "package", package_price: 300, num_episodes: 3 })) as never
+    );
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "Could not save this deal." });
+    expect(adminDelete).toHaveBeenCalled();
   });
 });
 

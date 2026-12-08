@@ -22,6 +22,7 @@ import { formatDateOnly } from "@/lib/format/date-only";
 import { CADENCE_DAYS, DEFAULT_CADENCE_DAYS } from "@/lib/io/cadence-days";
 import { dealIoNumber } from "@/lib/io/io-number";
 import { normalizePromoCode } from "@/lib/io/promo-code";
+import { packageLineMoney, packageLinesMatchSplit, splitPackageCents } from "@/lib/deals/package-lines";
 import { SIGNATURE_ANCHORS } from "@/lib/docusign/anchors";
 import { brandNameFromProfile } from "@/lib/brand/display-name";
 import {
@@ -29,6 +30,7 @@ import {
   dealTermRows,
   flatPerSpotLabel,
   isFlatRate,
+  packagePaymentClause,
   payerLabel,
   visibleDownloadTotal,
   type IoPdfSaved,
@@ -141,11 +143,20 @@ function readerTypeLabel(types: ShowAdReadType[] | undefined): string {
   return "Host-read";
 }
 
+export interface PackageIoInput {
+  adType: "package";
+  totalCents: number;
+  reads: number;
+}
+
 export interface IoPdfInput {
   deal: Wave12Deal;
   brandProfile: BrandProfile;
   showProfile: ShowProfile;
-  outreach: Outreach;
+  /** Host-read documents pass the outreach row. A legacy package may omit it. */
+  outreach?: Outreach;
+  /** Package documents bill N flat reads. Host-read documents omit this. */
+  packageDeal?: PackageIoInput;
   /** Email for the brand owner (from auth.users / profiles). */
   brandSigningEmail: string;
   /** Email for the show owner (from auth.users / profiles). */
@@ -210,19 +221,20 @@ export async function generateIoPdfFromDeal(input: IoPdfInput): Promise<Rendered
   const offPlatform = saved?.payment_off_platform === true;
   const ioNumber = input.ioNumber ?? dealIoNumber(deal.id);
   const advertiserName = brandDisplayName(brandProfile);
-  const publisherName = showProfile.show_name ?? outreach.show_name ?? "Publisher";
-  const audience = await audienceForIoPdf(showProfile);
+  const publisherName = showProfile.show_name ?? outreach?.show_name ?? "Publisher";
+  const packageDeal = input.packageDeal?.adType === "package" ? input.packageDeal : null;
+  const audience = packageDeal ? 0 : await audienceForIoPdf(showProfile);
   const cpm = deal.agreed_cpm;
   // Rounded to cents at the per-episode level: gross_rate persists into a
   // DECIMAL(10,2) column and is the IO rate chargeForEpisode bills the fee
   // on top of. The PDF table, the DB row, and that gross must quote the
   // same figure. The brand's card is charged this rate plus the fee.
-  const grossPerEp = Math.round((audience / 1000) * cpm * 100) / 100;
+  const grossPerEp = packageDeal ? 0 : Math.round((audience / 1000) * cpm * 100) / 100;
 
   const derivedDates = derivePostDates(
     deal.agreed_flight_start,
     deal.agreed_flight_end,
-    deal.agreed_episode_count,
+    packageDeal ? packageDeal.reads : deal.agreed_episode_count,
     showProfile.episode_cadence
   );
 
@@ -233,8 +245,29 @@ export async function generateIoPdfFromDeal(input: IoPdfInput): Promise<Rendered
   // rows so a flat rate, a placement, or a format edited on the IO is the
   // document that gets signed.
   const adReadTypes = showProfile.ad_read_types ?? [];
-  const lineItems: IoLineItemDraft[] =
-    saved?.lineItems && saved.lineItems.length > 0
+  const packageSplit = packageDeal ? splitPackageCents(packageDeal.totalCents, packageDeal.reads) : null;
+  const packageDrafts: IoLineItemDraft[] | null = packageSplit
+    ? packageSplit.map((cents, i) => ({
+        format: showProfile.platform === "youtube" ? "youtube" : "podcast",
+        post_date: derivedDates[i] ?? null,
+        show_name: publisherName,
+        placement: deal.agreed_placement,
+        is_scripted: adReadTypes.includes("scripted"),
+        is_personal_experience: adReadTypes.includes("personal_experience"),
+        reader_type: "host_read" as const,
+        content_type: "evergreen" as const,
+        pixel_required: false,
+        make_good_triggered: false,
+        ...packageLineMoney(cents),
+      }))
+    : null;
+  const savedPackage =
+    packageSplit && saved?.lineItems && packageLinesMatchSplit(saved.lineItems, packageSplit)
+      ? saved.lineItems
+      : null;
+  const lineItems: IoLineItemDraft[] = packageDrafts
+    ? (savedPackage ?? packageDrafts)
+    : saved?.lineItems && saved.lineItems.length > 0
       ? saved.lineItems
       : Array.from({ length: deal.agreed_episode_count }, (_, i) => ({
           format: showProfile.platform === "youtube" ? "youtube" : "podcast",
@@ -555,7 +588,12 @@ export async function generateIoPdfFromDeal(input: IoPdfInput): Promise<Rendered
   doc.setFont("helvetica", "normal");
   doc.setTextColor(...TEXT);
 
-  const terms = dealTermRows(saved ?? {});
+  const terms = dealTermRows(
+    saved ?? {},
+    packageDeal
+      ? { packageClause: packagePaymentClause(packageDeal.totalCents, packageDeal.reads) }
+      : undefined
+  );
   for (const [label, value] of terms) {
     checkPage(36);
     doc.setFont("helvetica", "bold");

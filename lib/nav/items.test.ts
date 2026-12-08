@@ -18,6 +18,7 @@ const TODAY_BRAND = [
   "CRM",
   "Search",
   "Invoices",
+  "Statements",
   "Settings",
 ];
 
@@ -27,7 +28,16 @@ describe("getNavItemsForRole", () => {
   it("brand sees Dashboard, Campaigns, Deals, CRM, Search, Invoices, Settings (no Shows)", () => {
     const items = getNavItemsForRole("brand");
     const labels = items.map((i) => i.label);
-    expect(labels).toEqual(["Dashboard", "Campaigns", "Deals", "CRM", "Search", "Invoices", "Settings"]);
+    expect(labels).toEqual([
+      "Dashboard",
+      "Campaigns",
+      "Deals",
+      "CRM",
+      "Search",
+      "Invoices",
+      "Statements",
+      "Settings",
+    ]);
     expect(labels).not.toContain("Shows");
     expect(items.find((i) => i.label === "Search")).toEqual({
       label: "Search",
@@ -65,6 +75,7 @@ describe("getNavItemsForRole", () => {
       "Search",
       "Tay",
       "Invoices",
+      "Statements",
       "Settings",
     ]);
     expect(getNavItemsForRole("brand", { assistant: true }).find((item) => item.label === "Tay")).toEqual({

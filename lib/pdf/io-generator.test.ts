@@ -4,6 +4,7 @@ import { clearLivePodscanCache } from "@/lib/podscan/live";
 import type { IoPdfSaved } from "./io-terms";
 import { formatDateOnly } from "@/lib/format/date-only";
 import { SIGNATURE_ANCHORS } from "@/lib/docusign/anchors";
+import { packagePaymentClause } from "./io-terms";
 import type {
   Wave12Deal,
   BrandProfile,
@@ -175,6 +176,45 @@ describe("generateIoPdfFromDeal", () => {
     expect(out.lineItems[0].guaranteed_downloads).toBe(0);
     expect(out.totalDownloads).toBe(0);
     expect(out.totalGross).toBe(0);
+  });
+
+  it("builds package lines from the split and keeps the signature anchors", async () => {
+    const clause = packagePaymentClause(10000, 3);
+    const out = await generateIoPdfFromDeal({
+      deal: { ...baseDeal, agreed_episode_count: 3 },
+      brandProfile: baseBrand,
+      showProfile: baseShow,
+      outreach: baseOutreach,
+      brandSigningEmail: "brand@example.test",
+      showSigningEmail: "host@example.test",
+      packageDeal: { adType: "package", totalCents: 10000, reads: 3 },
+    });
+    expect(out.lineItems).toHaveLength(3);
+    expect(out.lineItems.map((line) => Math.round(line.gross_rate * 100))).toEqual([3333, 3333, 3334]);
+    expect(out.lineItems.every((line) => line.price_type === "flat_rate" && line.guaranteed_downloads === 0)).toBe(
+      true
+    );
+    const text = out.pdfBuffer.toString("latin1");
+    expect(text).toContain("Package: 3 reads for $100.00");
+    expect(text).toContain("Reads that do not air are not billed");
+    expect(text).toContain("The platform fee is added to each billed read.");
+    expect(clause).toContain("Package: 3 reads for $100.00");
+    for (const anchor of Object.values(SIGNATURE_ANCHORS)) {
+      expect(text).toContain(anchor);
+    }
+  });
+
+  it("keeps a host-read document on CPM lines", async () => {
+    const out = await generateIoPdfFromDeal({
+      deal: baseDeal,
+      brandProfile: baseBrand,
+      showProfile: baseShow,
+      outreach: baseOutreach,
+      brandSigningEmail: "x",
+      showSigningEmail: "y",
+    });
+    expect(out.lineItems.every((line) => line.price_type === "cpm")).toBe(true);
+    expect(out.pdfBuffer.toString("latin1")).not.toContain("Package:");
   });
 
   it("falls back when audience size is missing", async () => {
