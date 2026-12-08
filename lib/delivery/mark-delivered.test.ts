@@ -129,6 +129,40 @@ describe("deliverAndChargeLine price record hook", () => {
     }
   });
 
+  it("delivers when the ad_type column is missing and the retry finds the deal", async () => {
+    let dealReads = 0;
+    from.mockImplementation((table: string) => {
+      if (table === "io_line_items") {
+        return chain({
+          id: "line-1",
+          io_id: "io-1",
+          verified: false,
+          actual_post_date: null,
+          actual_downloads: null,
+        });
+      }
+      if (table === "deals") {
+        const builder = chain({ id: "deal-1", ad_type: "host_read" });
+        builder.single = vi.fn(async () => {
+          dealReads += 1;
+          if (dealReads === 1) {
+            return {
+              data: null,
+              error: { code: "42703", message: "column deals.ad_type does not exist" },
+            };
+          }
+          return { data: { id: "deal-1" }, error: null };
+        });
+        return builder;
+      }
+      return chain({ id: "io-1", deal_id: "deal-1" });
+    });
+    const result = await deliverAndChargeLine({ ioLineItemId: "line-1" });
+    expect(result.ok).toBe(true);
+    expect(dealReads).toBe(2);
+    expect(chargeForEpisode).toHaveBeenCalledTimes(1);
+  });
+
   it("does not verify or log when the ad type is not enabled", async () => {
     from.mockImplementation((table: string) => {
       if (table === "io_line_items") {

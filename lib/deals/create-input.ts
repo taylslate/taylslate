@@ -3,7 +3,12 @@
 // user onto brand_id or agent_id (see partiesForRole) so the insert satisfies
 // RLS and later IO party checks.
 
-import { packagePriceToCents, splitPackageCents } from "@/lib/deals/package-lines";
+import {
+  PACKAGE_READ_CAP,
+  PackageSplitError,
+  packagePriceToCents,
+  splitPackageCents,
+} from "@/lib/deals/package-lines";
 import type {
   AdFormat,
   Deal,
@@ -116,11 +121,14 @@ function parsePackageBody(body: Record<string, unknown>): ParseDealResult {
   const packageCents = packagePriceToCents(packageDollars);
   if (packageCents == null) {
     fields.package_price = "Enter a package price above zero";
+  } else if (Number.isInteger(numEpisodes) && numEpisodes > PACKAGE_READ_CAP) {
+    fields.num_episodes = `A package can have at most ${PACKAGE_READ_CAP} reads.`;
   } else if (Number.isInteger(numEpisodes) && numEpisodes >= 1) {
     try {
       splitPackageCents(packageCents, numEpisodes);
-    } catch {
-      fields.package_price = "Each read must be at least $0.50";
+    } catch (err) {
+      fields.package_price =
+        err instanceof PackageSplitError ? err.message : "Each read must be at least $0.50";
     }
   }
 

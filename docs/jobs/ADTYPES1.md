@@ -19,13 +19,13 @@ Package buys, a read-only monthly brand statement, and DocuSign for a legacy pac
 - Legacy DocuSign: `app/api/deals/[id]/io/docusign/route.ts`
 - Statement: `lib/statements/monthly.ts`, `app/(dashboard)/statements/page.tsx`, `app/api/statements/route.ts`, `app/api/statements/opt-out/route.ts`
 - Email: `lib/email/templates/monthly-statement.ts`, `app/api/cron/monthly-statements/route.ts`
-- Public unsubscribe route rejects every token. One-click unsubscribe from the email needs its own signing secret, which would be a Vercel env change. Follow-up.
+- One-click unsubscribe from the email needs its own signing secret, which would be a Vercel env change. There is no public unsubscribe route. Opt-out is the signed-in button.
 
 ## Tests
 
 `npx tsc --noEmit --incremental false` is clean.
 
-`npx vitest run --maxWorkers=4`: 582 files, 4747 passed, 41 skipped.
+`npx vitest run --maxWorkers=4`: 581 files, 4750 passed, 41 skipped.
 
 `npx eslint --max-warnings 0` on the changed and new TypeScript files: 0 errors.
 
@@ -44,4 +44,4 @@ Host-read DocuSign text for the shared fixture matches main (`pdftotext` diff em
 - Package IO edit flow beyond the price lock
 - A PDF of the statement
 - ACH or bank debit above a spend threshold
-- One-click unsubscribe from the email itself
+- One-click unsubscribe from the email itself (no public route until it has its own secret)

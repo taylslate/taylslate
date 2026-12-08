@@ -111,6 +111,14 @@ describe("parseDealBody", () => {
     expect("ad_type" in parsed.deal).toBe(false);
   });
 
+  it("says a package above 104 reads is too many reads", () => {
+    const parsed = parseDealBody(validBody({ ad_type: "package", package_price: 3000, num_episodes: 105 }));
+    expect(parsed.ok).toBe(false);
+    if (parsed.ok) return;
+    expect(parsed.fields.num_episodes).toBe("A package can have at most 104 reads.");
+    expect(parsed.fields.package_price).toBeUndefined();
+  });
+
   it("rejects impression as not available", () => {
     const parsed = parseDealBody(validBody({ ad_type: "impression" }));
     expect(parsed.ok).toBe(false);

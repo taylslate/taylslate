@@ -5225,7 +5225,7 @@ Migration **108 is written and not applied**. Chris names and applies it. Do not
 
 The legacy package IO page (`/deals/[id]/io`, no outreach) has the Send via DocuSign button Chris chose. The second signer is the verified owner: `shows.ownership_status` is verified and a `show_ownership_proofs` row is verified. With no verified owner the button is disabled and says to send the IO by email. Send via Email is unchanged. The show signs from DocuSign's own email. Embedded show signing is not used. Host-read legacy deals do not show the button. Outreach deals stay on the existing send route.
 
-The monthly statement email runs at 13:00 UTC on days 1, 2, and 3 (`0 13 1-3 * *`), for the previous UTC month. `brand_statement_sends` claims before send. A unique `(profile_id, period)` makes a repeat a 23505. A failed row is claimed again and retried. Zero-read brands and opted-out brands are skipped and get no row. The message links to `/statements?month=YYYY-MM`. One-click unsubscribe from the email is a follow-up. It needs its own token secret, and this job cannot add a Vercel env var. The public `/api/statements/unsubscribe` route rejects every token. Opt-out is the signed-in button on the statement page.
+The monthly statement email runs at 13:00 UTC on days 1, 2, and 3 (`0 13 1-3 * *`), for the previous UTC month. `brand_statement_sends` claims before send. A unique `(profile_id, period)` makes a repeat a 23505. A failed row is claimed again and retried. Zero-read brands and opted-out brands are skipped and get no row. Only payments with status `succeeded` are counted. The message links to `/statements?month=YYYY-MM`. One-click unsubscribe from the email is a follow-up. It needs its own token secret, and this job cannot add a Vercel env var. Opt-out is the signed-in button on the statement page.
 
 Follow-ups: a package IO edit flow beyond the price lock, a PDF of the statement, and ACH or bank debit above a spend threshold.
 
@@ -5235,6 +5235,6 @@ Follow-ups: a package IO edit flow beyond the price lock, a PDF of the statement
 - `lib/deals/ad-type.ts`, `lib/deals/package-lines.ts`, `lib/statements/monthly.ts`
 - `lib/pdf/io-terms.ts`, `lib/pdf/io-pdf.ts`, `lib/pdf/io-generator.ts`
 - `app/api/deals/[id]/io/docusign/route.ts`
-- `app/(dashboard)/statements/page.tsx`, `app/api/statements/route.ts`, `app/api/statements/opt-out/route.ts`, `app/api/statements/unsubscribe/route.ts`
+- `app/(dashboard)/statements/page.tsx`, `app/api/statements/route.ts`, `app/api/statements/opt-out/route.ts`
 - `lib/email/templates/monthly-statement.ts`, `app/api/cron/monthly-statements/route.ts`
 - `docs/jobs/ADTYPES1.md`

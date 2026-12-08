@@ -88,6 +88,38 @@ function table(row: unknown) {
   return builder;
 }
 
+function rowsOf(rows: Array<Record<string, unknown>>, removed: string[]) {
+  const filters: Array<(row: Record<string, unknown>) => boolean> = [];
+  let deleting = false;
+  const builder = {
+    select: () => builder,
+    eq: (column: string, value: unknown) => {
+      filters.push((row) => row[column] === value);
+      return builder;
+    },
+    in: (column: string, values: unknown[]) => {
+      filters.push((row) => values.includes(row[column]));
+      return builder;
+    },
+    limit: () => builder,
+    delete: () => {
+      deleting = true;
+      return builder;
+    },
+    maybeSingle: async () => ({ data: null, error: null }),
+    then: (resolve: (value: { data: unknown; error: null }) => unknown) => {
+      const matched = rows.filter((row) => filters.every((keep) => keep(row)));
+      if (deleting) {
+        for (const row of matched) {
+          if (typeof row.id === "string") removed.push(row.id);
+        }
+      }
+      return Promise.resolve({ data: deleting ? null : matched, error: null }).then(resolve);
+    },
+  };
+  return builder;
+}
+
 function post() {
   return new Request(`http://x/api/deals/${DEAL}/io/docusign`, { method: "POST" });
 }
@@ -191,6 +223,61 @@ describe("POST /api/deals/[id]/io/docusign", () => {
     expect(failed.status).toBe(500);
     expect(createEnvelope).not.toHaveBeenCalled();
     expect(NO_VERIFIED_OWNER.length).toBeGreaterThan(10);
+  });
+
+  it("deletes an unsent draft with no verified lines before creating the envelope", async () => {
+    const removed: string[] = [];
+    const draft = { id: "io-draft", deal_id: DEAL, sent_at: null, status: "draft" };
+    const lines = [{ id: "line-draft", io_id: "io-draft", verified: false }];
+    from.mockImplementation((name: string) => {
+      if (name === "deals") return table(dealRow());
+      if (name === "shows") {
+        return table({
+          id: "show-1",
+          name: "Harbor",
+          platform: "podcast",
+          episode_cadence: "weekly",
+          ownership_status: "verified",
+        });
+      }
+      if (name === "show_ownership_proofs") return table({ user_id: "owner-1", status: "verified" });
+      if (name === "profiles") return table({ full_name: "Brand", is_managed: false });
+      if (name === "insertion_orders") return rowsOf([draft], removed);
+      if (name === "io_line_items") return rowsOf(lines, removed);
+      if (name === "payments") return rowsOf([], removed);
+      return table(null);
+    });
+    const res = await POST(post() as never, { params: Promise.resolve({ id: DEAL }) });
+    expect(res.status).toBe(200);
+    expect(removed).toContain("line-draft");
+    expect(removed).toContain("io-draft");
+    expect(persistIoForDeal).toHaveBeenCalled();
+  });
+
+  it("returns 409 and does not persist when the draft has a verified line", async () => {
+    const draft = { id: "io-draft", deal_id: DEAL, sent_at: null, status: "draft" };
+    const lines = [{ id: "line-draft", io_id: "io-draft", verified: true }];
+    from.mockImplementation((name: string) => {
+      if (name === "deals") return table(dealRow());
+      if (name === "shows") {
+        return table({
+          id: "show-1",
+          name: "Harbor",
+          platform: "podcast",
+          ownership_status: "verified",
+        });
+      }
+      if (name === "show_ownership_proofs") return table({ user_id: "owner-1", status: "verified" });
+      if (name === "profiles") return table({ full_name: "Brand", is_managed: false });
+      if (name === "insertion_orders") return rowsOf([draft], []);
+      if (name === "io_line_items") return rowsOf(lines, []);
+      if (name === "payments") return rowsOf([], []);
+      return table(null);
+    });
+    const res = await POST(post() as never, { params: Promise.resolve({ id: DEAL }) });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "A draft IO for this deal cannot be replaced." });
+    expect(persistIoForDeal).not.toHaveBeenCalled();
   });
 
   it("refreshes a signing url when the envelope already exists", async () => {

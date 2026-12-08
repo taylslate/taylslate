@@ -58,13 +58,13 @@ describe("monthly statement assembly", () => {
     expect(WINDOW.end).toBe("2026-04-01T00:00:00.000Z");
   });
 
-  it("includes an agency deal and a pending charge", () => {
-    const statement = assembleStatement({
+  it("includes an agency deal and skips a pending charge", () => {
+    const shared = {
       month: "2026-03",
       monthLabel: WINDOW.label,
       emailsStopped: false,
       userId: "agency-1",
-      brandProfileIds: [],
+      brandProfileIds: [] as string[],
       windowStart: WINDOW.start,
       windowEnd: WINDOW.end,
       deals: [
@@ -72,9 +72,11 @@ describe("monthly statement assembly", () => {
       ],
       orders: [{ id: "io-a", deal_id: "deal-a", io_number: "IO-A" }],
       lines: [{ id: "line-1", io_id: "io-a", show_name: "Show A", gross_rate: 100, verified: true, post_date: "2026-03-01" }],
-      payments: [payment({ status: "pending" })],
-    });
-    expect(statement.readCount).toBe(1);
-    expect(statement.deals[0].totalChargedCents).toBe(11000);
+    };
+    const pending = assembleStatement({ ...shared, payments: [payment({ status: "pending" })] });
+    expect(pending.readCount).toBe(0);
+    const charged = assembleStatement({ ...shared, payments: [payment({ status: "succeeded" })] });
+    expect(charged.readCount).toBe(1);
+    expect(charged.deals[0].totalChargedCents).toBe(11000);
   });
 });

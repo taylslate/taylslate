@@ -1,7 +1,7 @@
 // Read-only monthly brand statement. Not an invoice and not a charge.
 // Months are UTC. Rows are verified IO lines with a charged payment
 // whose charged_at falls in the month. chargeForEpisode writes
-// status succeeded or pending for a charge that happened.
+// status succeeded is a charge that landed. pending is not counted.
 
 import { adTypeLabel, isAdType, type AdType } from "@/lib/deals/ad-type";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -9,7 +9,7 @@ import { supabaseAdmin } from "@/lib/supabase/admin";
 export const STATEMENT_FOOTER =
   "This statement summarizes charges already made to your card on file when each read was verified. It is not an invoice and nothing is due.";
 
-export const CHARGED_PAYMENT_STATUSES = ["succeeded", "pending"] as const;
+export const CHARGED_PAYMENT_STATUSES = ["succeeded"] as const;
 
 const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
 

@@ -31,6 +31,7 @@ export const maxDuration = 30;
 export const runtime = "nodejs";
 
 const NOT_FOUND = "Not found";
+const DRAFT_BLOCKED = "A draft IO for this deal cannot be replaced.";
 const NOT_AVAILABLE = "This ad type is not available.";
 const NOT_PACKAGE = "DocuSign from this page is only for a package buy.";
 const ALREADY_SENT = "This IO was already sent.";
@@ -164,6 +165,47 @@ async function verifiedOwner(showId: string): Promise<{ userId: string; email: s
   return { userId: proof.user_id, email, name };
 }
 
+async function deleteReplaceableDrafts(dealId: string): Promise<NextResponse | null> {
+  const { data: orders, error } = await supabaseAdmin
+    .from("insertion_orders")
+    .select("id,sent_at,status")
+    .eq("deal_id", dealId);
+  if (error) return NextResponse.json({ error: DRAFT_BLOCKED }, { status: 409 });
+
+  const drafts = (orders ?? []).filter(
+    (row) => row.sent_at == null && (row.status == null || row.status === "draft")
+  );
+  for (const draft of drafts) {
+    const { data: lines, error: lineError } = await supabaseAdmin
+      .from("io_line_items")
+      .select("id,verified")
+      .eq("io_id", draft.id);
+    if (lineError) return NextResponse.json({ error: DRAFT_BLOCKED }, { status: 409 });
+    const rows = lines ?? [];
+    if (rows.some((line) => line.verified === true)) {
+      return NextResponse.json({ error: DRAFT_BLOCKED }, { status: 409 });
+    }
+    const lineIds = rows
+      .map((line) => line.id)
+      .filter((id): id is string => typeof id === "string" && id.length > 0);
+    if (lineIds.length > 0) {
+      const { data: payments, error: payError } = await supabaseAdmin
+        .from("payments")
+        .select("id")
+        .in("io_line_item_id", lineIds)
+        .limit(1);
+      if (payError || (payments ?? []).length > 0) {
+        return NextResponse.json({ error: DRAFT_BLOCKED }, { status: 409 });
+      }
+      const { error: lineDelete } = await supabaseAdmin.from("io_line_items").delete().eq("io_id", draft.id);
+      if (lineDelete) return NextResponse.json({ error: DRAFT_BLOCKED }, { status: 409 });
+    }
+    const { error: ioDelete } = await supabaseAdmin.from("insertion_orders").delete().eq("id", draft.id);
+    if (ioDelete) return NextResponse.json({ error: DRAFT_BLOCKED }, { status: 409 });
+  }
+  return null;
+}
+
 async function brandIsManaged(brandId: string): Promise<boolean> {
   const { data, error } = await supabaseAdmin
     .from("profiles")
@@ -279,6 +321,9 @@ export async function POST(
     created_at: "",
     updated_at: "",
   };
+
+  const draftBlock = await deleteReplaceableDrafts(deal.id);
+  if (draftBlock) return draftBlock;
 
   let rendered;
   try {

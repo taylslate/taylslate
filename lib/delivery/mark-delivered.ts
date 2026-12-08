@@ -8,7 +8,7 @@
 // snapshot. Callers that own an aircheck row record the error there
 // and must not treat the line as confirmed.
 
-import { isAdTypeEnabled } from "@/lib/deals/ad-type";
+import { isAdTypeEnabled, isMissingAdTypeColumn } from "@/lib/deals/ad-type";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { chargeForEpisode, type ChargeForEpisodeResult } from "@/lib/stripe/payment-intent";
 import { logEvent } from "@/lib/data/events";
@@ -77,11 +77,22 @@ export async function deliverAndChargeLine(
     };
   }
 
-  const { data: dealRow, error: dealErr } = await supabaseAdmin
+  let { data: dealRow, error: dealErr } = await supabaseAdmin
     .from("deals")
     .select("id,ad_type")
     .eq("id", io.deal_id)
     .single<{ id: string; ad_type: string | null }>();
+  if (isMissingAdTypeColumn(dealErr)) {
+    const retry = await supabaseAdmin
+      .from("deals")
+      .select("id")
+      .eq("id", io.deal_id)
+      .single<{ id: string }>();
+    if (!retry.error && retry.data) {
+      dealRow = { id: retry.data.id, ad_type: "host_read" };
+      dealErr = null;
+    }
+  }
   if (dealErr || !dealRow) {
     return {
       ok: false,

@@ -19,8 +19,11 @@ export function splitPackageCents(totalCents: number, reads: number): number[] {
   if (!Number.isInteger(totalCents) || !Number.isInteger(reads)) {
     throw new PackageSplitError("Package price and reads must be whole numbers.");
   }
-  if (reads < 1 || reads > PACKAGE_READ_CAP) {
-    throw new PackageSplitError(`Package reads must be between 1 and ${PACKAGE_READ_CAP}.`);
+  if (reads < 1) {
+    throw new PackageSplitError("Add at least one read.");
+  }
+  if (reads > PACKAGE_READ_CAP) {
+    throw new PackageSplitError(`A package can have at most ${PACKAGE_READ_CAP} reads.`);
   }
   const base = Math.floor(totalCents / reads);
   if (base < PACKAGE_MIN_LINE_CENTS) {

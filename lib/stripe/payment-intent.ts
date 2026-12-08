@@ -46,7 +46,7 @@
 
 import type Stripe from "stripe";
 import { stripe } from "./server";
-import { isAdTypeEnabled } from "@/lib/deals/ad-type";
+import { isAdTypeEnabled, isMissingAdTypeColumn } from "@/lib/deals/ad-type";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { logEvent } from "@/lib/data/events";
 
@@ -263,11 +263,22 @@ export async function chargeForEpisode(
   input: ChargeForEpisodeInput
 ): Promise<ChargeForEpisodeResult> {
   // ---- Load the deal ----
-  const { data: deal, error: dealErr } = await supabaseAdmin
+  let { data: deal, error: dealErr } = await supabaseAdmin
     .from("deals")
     .select("id,brand_id,brand_profile_id,payment_method_id,ad_type")
     .eq("id", input.dealId)
     .single<DealRow>();
+  if (isMissingAdTypeColumn(dealErr)) {
+    const retry = await supabaseAdmin
+      .from("deals")
+      .select("id,brand_id,brand_profile_id,payment_method_id")
+      .eq("id", input.dealId)
+      .single<Omit<DealRow, "ad_type">>();
+    if (!retry.error && retry.data) {
+      deal = { ...retry.data, ad_type: "host_read" };
+      dealErr = null;
+    }
+  }
   if (dealErr || !deal) {
     throw new Error(`Deal ${input.dealId} not found: ${dealErr?.message ?? "missing"}`);
   }

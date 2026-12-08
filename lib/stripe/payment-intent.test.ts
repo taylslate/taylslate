@@ -30,8 +30,12 @@ const { stripe, supabaseAdmin, logEvent, supabaseTables } = vi.hoisted(() => {
   const tables: Record<string, { row?: unknown; error?: unknown }> = {};
   function makeBuilder(table: string): MockQueryBuilder {
     let inserted: unknown = null;
+    let selected = "";
     const builder: MockQueryBuilder = {
-      select: vi.fn().mockReturnThis(),
+      select: vi.fn((cols?: string) => {
+        if (typeof cols === "string") selected = cols;
+        return builder;
+      }),
       eq: vi.fn().mockReturnThis(),
       neq: vi.fn().mockReturnThis(),
       not: vi.fn().mockReturnThis(),
@@ -49,6 +53,15 @@ const { stripe, supabaseAdmin, logEvent, supabaseTables } = vi.hoisted(() => {
         };
       }),
       single: vi.fn().mockImplementation(async () => {
+        if (table === "deals") {
+          const staged = tables.deals as { row?: unknown; error?: unknown; missingAdType?: boolean } | undefined;
+          if (staged?.missingAdType && selected.includes("ad_type")) {
+            return {
+              data: null,
+              error: { code: "42703", message: "column deals.ad_type does not exist" },
+            };
+          }
+        }
         if (table === "payments_insert") {
           if (inserted !== null) {
             const staged = tables["payments_insert"];
@@ -191,6 +204,21 @@ describe("chargeForEpisode", () => {
       status: "succeeded",
       amount: 27500,
     });
+  });
+
+  it("charges as host_read when the ad_type column is not on deals yet", async () => {
+    supabaseTables.deals = {
+      row: {
+        id: "deal_1",
+        brand_id: "user_brand_1",
+        brand_profile_id: null,
+        payment_method_id: "pm_deal_card",
+      },
+      missingAdType: true,
+    } as typeof supabaseTables.deals;
+    const result = await chargeForEpisode({ dealId: "deal_1", ioLineItemId: "li_1" });
+    expect(result.status).toBe("succeeded");
+    expect(stripe.paymentIntents.create).toHaveBeenCalledTimes(1);
   });
 
   it("throws before Stripe or a payments write when the ad type is not enabled", async () => {

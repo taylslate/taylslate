@@ -26,6 +26,17 @@ export function isAdTypeEnabled(value: unknown): value is EnabledAdType {
   return typeof value === "string" && (ENABLED_AD_TYPES as readonly string[]).includes(value);
 }
 
+/** True when a deals select failed because ad_type is not on the table yet. */
+export function isMissingAdTypeColumn(
+  error: { code?: string; message?: string } | null | undefined
+): boolean {
+  if (!error) return false;
+  const message = error.message ?? "";
+  if (error.code === "42703") return /ad_type/i.test(message) || message.length === 0;
+  if (error.code === "PGRST204") return /ad_type/i.test(message);
+  return /ad_type/i.test(message) && /does not exist|schema cache/i.test(message);
+}
+
 export function adTypeLabel(adType: AdType): string {
   if (adType === "package") return "Package";
   if (adType === "impression") return "Impression";

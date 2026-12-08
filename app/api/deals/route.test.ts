@@ -19,7 +19,7 @@ const {
   getDealsFiltered: vi.fn(),
   createClient: vi.fn(),
   setDealAdType: vi.fn(),
-  adminDelete: vi.fn(async (_id?: string) => ({ error: null })),
+  adminDelete: vi.fn(async () => ({ error: null })),
 }));
 
 vi.mock("@/lib/data/queries", () => ({
@@ -39,7 +39,7 @@ vi.mock("@/lib/deals/ad-type", () => ({
 }));
 vi.mock("@/lib/supabase/admin", () => ({
   supabaseAdmin: {
-    from: () => ({ delete: () => ({ eq: (id: string) => adminDelete(id) }) }),
+    from: () => ({ delete: () => ({ eq: () => adminDelete() }) }),
   },
 }));
 
