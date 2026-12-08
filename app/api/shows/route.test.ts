@@ -53,6 +53,7 @@ vi.mock("@/lib/ownership/edit-rights", () => ({
   showEditGrantIds: (...args: unknown[]) => grantIds(...args),
 }));
 
+import { findAudienceLeaks } from "@/lib/shows/audience-visibility";
 import { GET, POST } from "./route";
 
 function call(extra: Record<string, unknown> = {}) {
@@ -121,6 +122,7 @@ function admin(opts: {
     brand_signed_at?: string | null;
     status?: string;
   }>;
+  roster?: Array<{ show_id: string; status: string }>;
   ownership?: Array<{ id: string; ownership_status: string }>;
   proofs?: Array<{ show_id: string; status: string }>;
   showsError?: { code: string } | null;
@@ -137,6 +139,9 @@ function admin(opts: {
     }
     if (table === "deals") {
       return chain({ data: opts.deals ?? [], error: null });
+    }
+    if (table === "agent_show_relationships") {
+      return chain({ data: opts.roster ?? [], error: null });
     }
     return chain({ data: null, error: null });
   });
@@ -206,6 +211,9 @@ describe("GET /api/shows", () => {
     expect(encoded).not.toContain("rate_card");
     expect(encoded).not.toContain("midroll_cpm");
     expect(encoded).not.toContain("pd_secret");
+    expect(encoded).not.toContain("12000");
+    expect(encoded).not.toContain("800");
+    expect(findAudienceLeaks(body)).toEqual([]);
     expect(grantIds).toHaveBeenCalledWith("brand-1", [SHOW, OTHER]);
     expect(JSON.stringify(grantIds.mock.calls)).not.toContain("pd_secret");
     expect(ties).not.toHaveBeenCalled();
@@ -223,6 +231,7 @@ describe("GET /api/shows", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body[0]).toEqual({ ...owned, verified: false });
+    expect(body[0].audience_size).toBe(12000);
     expect(body[0].contact.email).toBe("host@show.test");
     expect(body[0].rate_card).toEqual({ midroll_cpm: 25 });
     expect(body[1]).not.toHaveProperty("contact");
@@ -240,8 +249,14 @@ describe("GET /api/shows", () => {
     const locked = await GET(new NextRequest("http://x/api/shows"));
     const lockedBody = await locked.json();
     expect(lockedBody[0].rate_card).toEqual({ midroll_cpm: 25 });
+    expect(lockedBody[0].audience_size).toBeNull();
+    expect(lockedBody[0].audience_low).toBeNull();
+    expect(lockedBody[0].audience_high).toBeNull();
+    expect(lockedBody[0].audience_unmeasured).toBe(true);
     expect(lockedBody[0].contact.email).toBe("");
     expect(JSON.stringify(lockedBody)).not.toContain("host@show.test");
+    expect(JSON.stringify(lockedBody)).not.toContain("12000");
+    expect(findAudienceLeaks(lockedBody)).toEqual([]);
 
     admin({
       deals: [
@@ -290,7 +305,9 @@ describe("GET /api/shows", () => {
 
     const res = await GET(new NextRequest("http://x/api/shows?limit=50"));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual(roster);
+    const body = await res.json();
+    expect(body).toEqual(roster);
+    expect(body[0].audience_size).toBe(12000);
     expect(getShowsFiltered).toHaveBeenCalledWith(
       expect.objectContaining({ agent_id: "rep-1", limit: 50 })
     );
@@ -345,9 +362,31 @@ describe("GET /api/shows", () => {
     const res = await GET(new NextRequest("http://x/api/shows"));
     const body = await res.json();
     expect(body[0].rate_card).toEqual(tied.rate_card);
+    expect(body[0].audience_size).toBeNull();
+    expect(body[0].audience_low).toBeNull();
+    expect(body[0].audience_high).toBeNull();
+    expect(body[0].audience_unmeasured).toBe(true);
     expect(body[0]).not.toHaveProperty("ownership_status");
+    expect(findAudienceLeaks(body)).toEqual([]);
     expect(body[1]).not.toHaveProperty("rate_card");
     expect(body[1]).not.toHaveProperty("contact");
+  });
+
+  it("returns audience numbers for an approved roster link that is not an agent role", async () => {
+    getUser.mockResolvedValueOnce({ data: { user: { id: "rep-1" } } });
+    getUserProfile.mockResolvedValueOnce({ role: "brand" });
+    const rosterShow = catalogShow(SHOW, "host@show.test");
+    const open = catalogShow(OTHER, "other@show.test");
+    getAllShows.mockResolvedValueOnce([rosterShow, open]);
+    admin({
+      roster: [{ show_id: SHOW, status: "approved" }],
+    });
+
+    const body = await (await GET(new NextRequest("http://x/api/shows"))).json();
+    expect(body[0].audience_size).toBe(12000);
+    expect(body[0].rate_card).toEqual({ midroll_cpm: 25 });
+    expect(body[1].audience_size).toBeNull();
+    expect(findAudienceLeaks([body[1]])).toEqual([]);
   });
 
   it("sets verified only when ownership_status and a proof are both verified", async () => {

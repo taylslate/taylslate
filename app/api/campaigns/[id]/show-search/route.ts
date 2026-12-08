@@ -13,6 +13,7 @@ import {
   searchShowsByName,
   type DirectSearchHit,
 } from "@/lib/discovery/direct-search";
+import { audienceForViewer } from "@/lib/shows/audience-visibility";
 import { enforceRules } from "@/lib/security/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -81,19 +82,29 @@ export async function GET(
       (access.campaign.selected_show_ids ?? []).map((showId) => showId.toLowerCase())
     );
     return json({
-      results: found.results.map((hit) => ({
-        key: hit.key,
-        name: hit.name,
-        platform: hit.platform,
-        audienceSize: null,
-        audienceLow: null,
-        audienceHigh: null,
-        audience_unmeasured: true,
-        categories: hit.categories,
-        imageUrl: hit.imageUrl,
-        origin: hit.origin,
-        inPlan: inPlan(hit, selected),
-      })),
+      results: found.results.map((hit) => {
+        const hiddenAudience = audienceForViewer(
+          {
+            audienceSize: hit.audienceSize,
+            audienceLow: hit.audienceLow,
+            audienceHigh: hit.audienceHigh,
+          },
+          "brand"
+        );
+        return {
+          key: hit.key,
+          name: hit.name,
+          platform: hit.platform,
+          audienceSize: hiddenAudience.audienceSize as unknown as null,
+          audienceLow: hiddenAudience.audienceLow as unknown as null,
+          audienceHigh: hiddenAudience.audienceHigh as unknown as null,
+          audience_unmeasured: true,
+          categories: hit.categories,
+          imageUrl: hit.imageUrl,
+          origin: hit.origin,
+          inPlan: inPlan(hit, selected),
+        };
+      }),
       podscanAvailable: found.podscanAvailable,
     });
   } catch {

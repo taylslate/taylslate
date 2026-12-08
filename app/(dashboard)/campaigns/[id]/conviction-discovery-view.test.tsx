@@ -13,14 +13,12 @@ import userEvent from "@testing-library/user-event";
 import "@testing-library/jest-dom/vitest";
 import type {
   RingHypothesisRow,
-  ConvictionScoreRow,
   FounderAnnotationRow,
   Show,
 } from "@/lib/data/types";
 import type {
   ConvictionUniverse,
   ConvictionUniverseGroup,
-  ConvictionUniverseShow,
 } from "@/lib/data/reasoning-log";
 import type { TieredShow, TieredUniverse } from "@/lib/discovery/tiered-universe";
 import type { MarketSignal } from "@/lib/discovery/market-signals";
@@ -135,41 +133,6 @@ function renderTiered(
 
 // ---- not-yet-scored fixtures (unchanged behavior) ----
 
-function score(over: Partial<ConvictionScoreRow> = {}): ConvictionScoreRow {
-  return {
-    id: "cs-1",
-    campaign_pattern_id: "pat-1",
-    show_id: "show-1",
-    ring_hypothesis_id: "ring-1",
-    created_at: "2026-06-01T00:00:00Z",
-    audience_fit_score: 50,
-    topical_relevance_score: 85,
-    purchase_power_score: 70,
-    composite_score: 67,
-    conviction_band: "medium",
-    reasoning: "Probable fit.",
-    tier: null,
-    per_spot_cents: null,
-    three_spot_cents: null,
-    cpm_used_cents: null,
-    cost_basis: null,
-    cost_is_estimate: null,
-    needs_quote: null,
-    brand_saved: null,
-    brand_dismissed: null,
-    cpm_override_cents: null,
-    placement_override: null,
-    ...over,
-  };
-}
-
-function entry(
-  s: ConvictionScoreRow,
-  sh: Show | null = show()
-): ConvictionUniverseShow {
-  return { score: s, show: sh };
-}
-
 function legacyUniverse(
   groups: ConvictionUniverseGroup[],
   hasScores = true
@@ -248,7 +211,7 @@ describe("ConvictionDiscoveryView — tiered dual output", () => {
     expect(screen.queryByTestId("audience-range")).not.toBeInTheDocument();
   });
 
-  it("shows a stored audience range on a card and hides it when the range is absent", async () => {
+  it("hides a stored audience range on a brand card", async () => {
     renderTiered({
       test: [
         tieredShow({
@@ -268,9 +231,9 @@ describe("ConvictionDiscoveryView — tiered dual output", () => {
       ],
     });
 
-    expect(screen.getByText("5k\u201325k / ep")).toBeInTheDocument();
-    const plain = screen.getByText("Plain Show").closest("[data-testid='test-show-card']");
-    expect(plain?.querySelector("[data-testid='audience-range']")).toBeNull();
+    expect(screen.queryByTestId("audience-range")).not.toBeInTheDocument();
+    expect(screen.getByText("Ranged Show")).toBeInTheDocument();
+    expect(screen.getByText("Plain Show")).toBeInTheDocument();
   });
 
   it("shows a Verified badge only on shows the server marked verified", async () => {

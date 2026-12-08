@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { from, ties, grantIds } = vi.hoisted(() => ({
+const { from, ties, grantIds, isShowsAdmin } = vi.hoisted(() => ({
   from: vi.fn(),
   ties: vi.fn(),
   grantIds: vi.fn(),
+  isShowsAdmin: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({
@@ -18,7 +19,13 @@ vi.mock("@/lib/ownership/edit-rights", () => ({
   showEditGrantIds: (...args: unknown[]) => grantIds(...args),
 }));
 
+vi.mock("@/lib/shows/can-edit-show", () => ({
+  isShowsAdmin: (...args: unknown[]) => isShowsAdmin(...args),
+}));
+
+import { findAudienceLeaks } from "./audience-visibility";
 import {
+  audienceOwnerIdsForCaller,
   fullShowIdsForCaller,
   ownershipVisibleIds,
   projectShows,
@@ -89,6 +96,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   ties.mockResolvedValue([]);
   grantIds.mockResolvedValue(new Set());
+  isShowsAdmin.mockResolvedValue(false);
   admin({});
 });
 
@@ -182,9 +190,9 @@ describe("toPublicShowFields", () => {
 });
 
 describe("projectShows", () => {
-  it("returns the original show only for ids in the full set", () => {
+  it("returns the original show only for an owner id", () => {
     const other = { ...secretShow, id: OTHER, name: "Bare", image_url: "", description: "" };
-    const projected = projectShows([secretShow, other], new Set([SHOW]));
+    const projected = projectShows([secretShow, other], new Set([SHOW]), new Set([SHOW]));
     expect(projected[0]).toBe(secretShow);
     expect(projected[1]).toEqual({
       id: OTHER,
@@ -198,11 +206,41 @@ describe("projectShows", () => {
     });
   });
 
+  it("strips audience on a full row when owner ids are omitted", () => {
+    const projected = projectShows([secretShow], new Set([SHOW]));
+    expect(projected[0]).not.toBe(secretShow);
+    expect(projected[0]).toMatchObject({
+      id: SHOW,
+      name: "Night Desk",
+      audience_size: null,
+      audience_low: null,
+      audience_high: null,
+      audience_unmeasured: true,
+      rate_card: secretShow.rate_card,
+      contact: secretShow.contact,
+    });
+    expect(findAudienceLeaks(projected[0])).toEqual([]);
+  });
+
   it("keeps a full show and blanks contact email until the id is visible", () => {
-    const projected = projectShowsForViewer([secretShow], new Set([SHOW]), new Set());
-    expect(projected[0]).toMatchObject({ id: SHOW, contact: { email: "" } });
-    const opened = projectShowsForViewer([secretShow], new Set([SHOW]), new Set([SHOW]));
+    const owners = new Set([SHOW]);
+    const projected = projectShowsForViewer([secretShow], new Set([SHOW]), new Set(), owners);
+    expect(projected[0]).toMatchObject({ id: SHOW, contact: { email: "" }, audience_size: 12000 });
+    const opened = projectShowsForViewer([secretShow], new Set([SHOW]), new Set([SHOW]), owners);
     expect(opened[0]).toBe(secretShow);
+  });
+
+  it("nulls audience for a full row that is not an owner", () => {
+    const projected = projectShowsForViewer([secretShow], new Set([SHOW]), new Set([SHOW]));
+    expect(projected[0]).toMatchObject({
+      audience_size: null,
+      audience_low: null,
+      audience_high: null,
+      audience_unmeasured: true,
+      contact: secretShow.contact,
+      rate_card: secretShow.rate_card,
+    });
+    expect(findAudienceLeaks(projected[0])).toEqual([]);
   });
 });
 
@@ -219,6 +257,33 @@ describe("ownershipVisibleIds", () => {
 
   it("returns every id for an admin without asking the grant", async () => {
     expect(await ownershipVisibleIds(USER, [secretShow], true)).toEqual(new Set([SHOW]));
+    expect(grantIds).not.toHaveBeenCalled();
+  });
+});
+
+describe("audienceOwnerIdsForCaller", () => {
+  it("includes an edit grant and an approved roster link, not a deal", async () => {
+    grantIds.mockResolvedValue(new Set([SHOW]));
+    expect(await audienceOwnerIdsForCaller(USER, [secretShow])).toEqual(new Set([SHOW]));
+
+    grantIds.mockResolvedValue(new Set());
+    admin({
+      deals: [{ show_id: SHOW, brand_id: USER }],
+      roster: [
+        { show_id: SHOW, status: "approved" },
+        { show_id: OTHER, status: "pending" },
+      ],
+    });
+    expect(
+      await audienceOwnerIdsForCaller(USER, [secretShow, { id: OTHER }])
+    ).toEqual(new Set([SHOW]));
+  });
+
+  it("returns every id for an internal admin", async () => {
+    isShowsAdmin.mockResolvedValue(true);
+    expect(await audienceOwnerIdsForCaller(USER, [secretShow, { id: OTHER }])).toEqual(
+      new Set([SHOW, OTHER])
+    );
     expect(grantIds).not.toHaveBeenCalled();
   });
 });

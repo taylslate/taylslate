@@ -232,7 +232,7 @@ describe("MediaPlanBuilder — paper/ink", () => {
     expect(calls.some((c) => String(c[0]).includes("generate-ios"))).toBe(false);
   });
 
-  it("shows a stored audience range and leaves the priced line on audienceSize", () => {
+  it("hides the audience and leaves the priced line on audienceSize", () => {
     renderPlan({
       shows: [
         show({
@@ -243,9 +243,39 @@ describe("MediaPlanBuilder — paper/ink", () => {
         }),
       ],
     });
-    expect(screen.getByText("5k\u201325k")).toBeInTheDocument();
+    expect(screen.getAllByText("Unmeasured").length).toBeGreaterThan(0);
     expect(screen.queryByText("100K")).not.toBeInTheDocument();
+    expect(screen.queryByText("5k\u201325k")).not.toBeInTheDocument();
     expect(screen.getAllByText(money(7500)).length).toBeGreaterThan(0);
+  });
+
+  it("writes an empty Audience cell in the CSV and keeps the spot price", () => {
+    const parts: string[] = [];
+    const original = globalThis.Blob;
+    vi.stubGlobal(
+      "Blob",
+      class extends original {
+        constructor(blobParts?: BlobPart[], options?: BlobPropertyBag) {
+          super(blobParts, options);
+          parts.push(String(blobParts?.[0] ?? ""));
+        }
+      }
+    );
+    vi.stubGlobal("URL", {
+      ...URL,
+      createObjectURL: () => "blob:plan",
+      revokeObjectURL: () => undefined,
+    });
+    renderPlan({
+      shows: [show({ audienceSize: 100_000, estimatedCpm: 25, audienceIsEstimate: false })],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    const csv = parts.join("");
+    expect(csv.startsWith("Show,Audience,")).toBe(true);
+    expect(csv).toContain('"The Recovery Lab",,25,');
+    expect(csv).not.toContain("100000");
+    expect(csv).toContain("7500");
+    vi.unstubAllGlobals();
   });
 
   it("keeps Unknown and the single-number audience when no range is stored", () => {
@@ -265,9 +295,8 @@ describe("MediaPlanBuilder — paper/ink", () => {
         }),
       ],
     });
-    expect(screen.getByText("100K")).toBeInTheDocument();
-    expect(screen.getAllByText("Unknown").length).toBeGreaterThan(0);
-    expect(screen.queryByText("5k\u201325k")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Unmeasured").length).toBeGreaterThan(0);
+    expect(screen.queryByText("100K")).not.toBeInTheDocument();
   });
 
   it("adds a surface onto the show without removing the show when the minimum is high", async () => {

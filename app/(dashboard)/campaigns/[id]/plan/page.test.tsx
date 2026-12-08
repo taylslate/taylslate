@@ -6,7 +6,7 @@ const CAMP = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const mocks = vi.hoisted(() => ({
   getCampaignById: vi.fn(),
   getAuthenticatedUser: vi.fn(),
-  listPublishedSurfacesForShows: vi.fn(),
+  listPublishedSurfacesForViewer: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -25,8 +25,8 @@ vi.mock("@/lib/data/queries", () => ({
 }));
 
 vi.mock("@/lib/data/show-surfaces", () => ({
-  listPublishedSurfacesForShows: (...args: unknown[]) =>
-    mocks.listPublishedSurfacesForShows(...args),
+  listPublishedSurfacesForViewer: (...args: unknown[]) =>
+    mocks.listPublishedSurfacesForViewer(...args),
 }));
 
 vi.mock("./media-plan-builder", () => ({
@@ -59,7 +59,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.getCampaignById.mockResolvedValue(campaign());
   mocks.getAuthenticatedUser.mockResolvedValue(null);
-  mocks.listPublishedSurfacesForShows.mockResolvedValue({});
+  mocks.listPublishedSurfacesForViewer.mockResolvedValue({});
 });
 
 describe("PlanBuilderPage", () => {
@@ -68,7 +68,7 @@ describe("PlanBuilderPage", () => {
     await expect(PlanBuilderPage({ params: Promise.resolve({ id: CAMP }) })).rejects.toThrow(
       `REDIRECT:/campaigns/${CAMP}`
     );
-    expect(mocks.listPublishedSurfacesForShows).not.toHaveBeenCalled();
+    expect(mocks.listPublishedSurfacesForViewer).not.toHaveBeenCalled();
   });
 
   it("returns not found when the campaign is missing", async () => {
@@ -76,7 +76,7 @@ describe("PlanBuilderPage", () => {
     await expect(PlanBuilderPage({ params: Promise.resolve({ id: CAMP }) })).rejects.toThrow(
       "NEXT_NOT_FOUND"
     );
-    expect(mocks.listPublishedSurfacesForShows).not.toHaveBeenCalled();
+    expect(mocks.listPublishedSurfacesForViewer).not.toHaveBeenCalled();
   });
 
   it("renders search above the builder and remounts on the selected show ids", async () => {
@@ -91,6 +91,6 @@ describe("PlanBuilderPage", () => {
       children[1].props as { selectedShows: Array<{ podcastId: string }> }
     ).selectedShows;
     expect(selected.map((show) => show.podcastId)).toEqual(["show-a", "show-c"]);
-    expect(mocks.listPublishedSurfacesForShows).toHaveBeenCalledWith(["show-a", "show-c"], null);
+    expect(mocks.listPublishedSurfacesForViewer).toHaveBeenCalledWith(["show-a", "show-c"], null);
   });
 });

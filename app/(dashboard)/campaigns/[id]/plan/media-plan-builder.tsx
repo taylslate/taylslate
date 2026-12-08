@@ -19,7 +19,7 @@ import {
   spotPrice,
   totalImpressions,
 } from "@/lib/utils/pricing";
-import { formatAudienceRange } from "@/lib/catalog/format-audience-range";
+import { audienceDisplay, audienceTotalDisplay } from "@/lib/shows/audience-visibility";
 import { tokens } from "@/lib/brand/tokens";
 import {
   addonSpend,
@@ -322,9 +322,10 @@ export default function MediaPlanBuilder({
         .filter((surface) => selected.has(surface.id))
         .map((surface) => surfaceTypeLabel(surface.type))
         .join("; ");
+      const audienceLabel = audienceDisplay(show, "brand");
       return [
         `"${show.name.replace(/"/g, '""')}"`,
-        audience ?? "",
+        audienceLabel.hidden ? "" : (audienceLabel.text ?? ""),
         show.estimatedCpm,
         li.placement,
         adj.toFixed(2),
@@ -446,7 +447,11 @@ export default function MediaPlanBuilder({
           />
           <SummaryCard
             label="Total impressions"
-            value={formatImpressions(summary.totalImpressions)}
+            value={
+              audienceTotalDisplay(summary.totalImpressions, "brand").hidden
+                ? "Unmeasured"
+                : formatImpressions(summary.totalImpressions)
+            }
             sub={`${visibleItems.length} show${visibleItems.length === 1 ? "" : "s"}`}
           />
           <SummaryCard
@@ -540,7 +545,7 @@ export default function MediaPlanBuilder({
                   const show = showById.get(li.podcast_id)!;
                   const audience = knownPlanAudience(show);
                   // Display only. Spot price and line total stay on audienceSize.
-                  const audienceRange = formatAudienceRange(show.audienceLow, show.audienceHigh);
+                  const audienceLabel = audienceDisplay(show, "brand");
                   const adj = adjustedCpm(show.estimatedCpm, li.placement);
                   const spot =
                     audience == null ? null : spotPrice(audience, show.estimatedCpm, li.placement);
@@ -570,8 +575,10 @@ export default function MediaPlanBuilder({
                       </td>
                       <td className={`px-4 py-3 text-right tabular-nums ${mutedText}`}>
                         <span className="inline-flex items-center justify-end gap-1.5">
-                          {audienceRange ?? (audience == null ? "Unknown" : formatImpressions(audience))}
-                          {show.audienceIsEstimate && <EstTag />}
+                          {audienceLabel.hidden
+                            ? "Unmeasured"
+                            : (audienceLabel.text ?? (audience == null ? "Unknown" : formatImpressions(audience)))}
+                          {!audienceLabel.hidden && show.audienceIsEstimate && <EstTag />}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right tabular-nums">

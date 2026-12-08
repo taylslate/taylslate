@@ -2,7 +2,7 @@
 
 import { apiJson, withApiRead } from "@/lib/api/v1/handler";
 import { getShow } from "@/lib/api/v1/reads";
-import { fullShowIdsForCaller, projectShows } from "@/lib/shows/public-fields";
+import { audienceOwnerIdsForCaller, fullShowIdsForCaller, projectShows } from "@/lib/shows/public-fields";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -13,6 +13,7 @@ export const GET = withApiRead<ShowRoute>(async ({ brandId }, _req, route) => {
   const { id } = await route.params;
   const show = await getShow(brandId, id);
   const fullIds = await fullShowIdsForCaller(brandId, [show]);
-  const [projected] = projectShows([show], fullIds);
+  const ownerIds = await audienceOwnerIdsForCaller(brandId, [show]);
+  const [projected] = projectShows([show], fullIds, ownerIds);
   return apiJson({ data: projected }, 200);
 });

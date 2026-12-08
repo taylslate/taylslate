@@ -58,7 +58,7 @@ import VerifiedBadge from "@/components/shows/VerifiedBadge";
 import type { SellableSurface } from "@/lib/shows/surfaces";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { formatAudienceRange } from "@/lib/catalog/format-audience-range";
+import { audienceDisplay } from "@/lib/shows/audience-visibility";
 import type {
   ConvictionBand,
   FounderAnnotationRow,
@@ -1374,12 +1374,12 @@ function BenchSection({
 // ============================================================
 
 function AudienceRangeNote({ show }: { show: Show | null | undefined }) {
-  const range = formatAudienceRange(show?.audience_low, show?.audience_high);
-  if (!range) return null;
+  const display = audienceDisplay(show, "brand");
+  if (display.hidden || !display.text) return null;
   const unit = show?.platform === "youtube" ? "avg views" : "/ ep";
   return (
     <div data-testid="audience-range" className={`mt-0.5 text-xs ${mutedText}`}>
-      {range} {unit}
+      {display.text} {unit}
     </div>
   );
 }
@@ -1714,7 +1714,6 @@ function signalsForShow(
     perSpotCents: entry.perSpotCents,
     costBasis: entry.costBasis,
     isEstimate: entry.isEstimate,
-    audienceSize: show?.audience_size,
   });
   return computeMarketSignals({
     advertisers: [
@@ -1723,7 +1722,7 @@ function signalsForShow(
     ],
     recordedCpms: pricing.cpms,
     recordedFlatDollars: pricing.flats,
-    audienceSize: pricing.audienceSize,
+    audienceViewer: "brand",
   });
 }
 

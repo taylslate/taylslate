@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { findAudienceLeaks } from "@/lib/shows/audience-visibility";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MemoryAdmin } from "@/lib/api/memory-admin";
 import type { DomainAdmin } from "@/app/api/v1/test-admin";
@@ -423,9 +424,11 @@ describe("callTool", () => {
     expect(JSON.stringify(shows.content[0].text)).not.toContain("ada@owned.example");
     expect(JSON.stringify(shows.content[0].text)).not.toContain("hidden-contact@example.com");
     expect(JSON.stringify(pub)).not.toContain("4242");
+    expect(findAudienceLeaks(shows.structuredContent)).toEqual([]);
 
     const show = await callTool(ctx, "get_show", { id: SHOW_OWNED });
     expectKeys((show.structuredContent as { data: unknown }).data, SHOW_FIELDS);
+    expect(findAudienceLeaks(show.structuredContent)).toEqual([]);
     expect(JSON.stringify(show.content[0].text)).not.toContain("ada@owned.example");
 
     const campaigns = await callTool(ctx, "list_campaigns", {});

@@ -21,7 +21,8 @@ import { notFound } from "next/navigation";
 import CampaignDetail from "./campaign-detail";
 import DiscoveryList from "./discovery-list";
 import ConvictionDiscoveryView from "./conviction-discovery-view";
-import { listPublishedSurfacesForShows } from "@/lib/data/show-surfaces";
+import { listPublishedSurfacesForViewer } from "@/lib/data/show-surfaces";
+import { audienceForViewer } from "@/lib/shows/audience-visibility";
 import { verifiedShowIds } from "@/lib/shows/verified-flag";
 import {
   contactVisibleShowIds,
@@ -43,6 +44,32 @@ function discoveryShowIds(universe: ConvictionUniverse, tiered: TieredUniverse |
     if (row.show?.id) ids.push(row.show.id);
   }
   return ids;
+}
+
+function hideTieredAudience(tiered: TieredUniverse): TieredUniverse {
+  const hide = (rows: TieredUniverse["test"]) =>
+    rows.map((row) =>
+      row.show ? { ...row, show: audienceForViewer(row.show, "brand") } : row
+    );
+  return {
+    ...tiered,
+    test: hide(tiered.test),
+    scale: hide(tiered.scale),
+    bench: hide(tiered.bench),
+  };
+}
+
+function hideUniverseAudience(universe: ConvictionUniverse): ConvictionUniverse {
+  return {
+    ...universe,
+    groups: universe.groups.map((group) => ({
+      ...group,
+      shows: group.shows.map((entry) => ({
+        ...entry,
+        show: entry.show ? audienceForViewer(entry.show, "brand") : entry.show,
+      })),
+    })),
+  };
 }
 
 function stampVerified(tiered: TieredUniverse, verified: ReadonlySet<string>): TieredUniverse {
@@ -129,13 +156,15 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
     const surfaceIds = tiered
       ? [...tiered.test, ...tiered.scale, ...tiered.bench].map((show) => show.showId)
       : [];
-    const surfacesByShowId = await listPublishedSurfacesForShows(surfaceIds, user?.id ?? null);
+    const surfacesByShowId = await listPublishedSurfacesForViewer(surfaceIds, user?.id ?? null);
 
     const visibleIds = isAdmin
       ? null
       : await contactVisibleShowIds(user?.id ?? "", discoveryShowIds(universe, tiered));
-    const universeForClient = visibleIds ? redactConvictionUniverse(universe, visibleIds) : universe;
-    const tieredForClient = tiered && visibleIds ? redactTieredUniverse(tiered, visibleIds) : tiered;
+    const universeVisible = visibleIds ? redactConvictionUniverse(universe, visibleIds) : universe;
+    const tieredVisible = tiered && visibleIds ? redactTieredUniverse(tiered, visibleIds) : tiered;
+    const universeForClient = hideUniverseAudience(universeVisible);
+    const tieredForClient = tieredVisible ? hideTieredAudience(tieredVisible) : tieredVisible;
 
     return (
       <ConvictionDiscoveryView
@@ -165,7 +194,7 @@ export default async function CampaignDetailPage({ params }: { params: Promise<{
     Array.isArray(campaign.scored_shows) &&
     campaign.scored_shows.length > 0;
   if (hasScoredShows) {
-    const surfacesByShowId = await listPublishedSurfacesForShows(
+    const surfacesByShowId = await listPublishedSurfacesForViewer(
       (campaign.scored_shows ?? []).map((show) => show.podcastId),
       legacyUser?.id ?? null
     );

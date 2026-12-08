@@ -6,6 +6,7 @@ import { getAuthenticatedUser, getEffectiveRole } from "@/lib/data/queries";
 import { isBrandSide } from "@/lib/nav/items";
 import { enforceRules } from "@/lib/security/rate-limit";
 import { OWN_SIGNAL_DISCLOSURE } from "@/lib/youtube/policy";
+import { audienceForViewer } from "@/lib/shows/audience-visibility";
 import {
   searchLibraryCreators,
   type LibraryCreator,
@@ -31,24 +32,25 @@ function json(body: unknown, status = 200): NextResponse {
   });
 }
 
-function toBody(row: LibraryCreator): LibraryCreator {
+type PublicLibraryCreator = Omit<LibraryCreator, "subscriberCount" | "averageViews">;
+
+function toBody(row: LibraryCreator): PublicLibraryCreator {
+  const hidden = audienceForViewer(row, "brand");
   return {
-    channelId: row.channelId,
-    title: row.title,
-    thumbnailUrl: row.thumbnailUrl ?? null,
-    country: row.country ?? null,
-    subscriberCount: row.subscriberCount ?? null,
-    videoCount: row.videoCount ?? null,
-    averageViews: row.averageViews ?? null,
-    averageViewsLabel: row.averageViewsLabel === "recent" ? "recent" : "average",
-    nicheTags: Array.isArray(row.nicheTags)
-      ? row.nicheTags.filter((tag): tag is string => typeof tag === "string")
+    channelId: hidden.channelId,
+    title: hidden.title,
+    thumbnailUrl: hidden.thumbnailUrl ?? null,
+    country: hidden.country ?? null,
+    videoCount: hidden.videoCount ?? null,
+    averageViewsLabel: hidden.averageViewsLabel === "recent" ? "recent" : "average",
+    nicheTags: Array.isArray(hidden.nicheTags)
+      ? hidden.nicheTags.filter((tag): tag is string => typeof tag === "string")
       : [],
     ownSignalDisclosure:
-      typeof row.ownSignalDisclosure === "string" && row.ownSignalDisclosure.trim()
-        ? row.ownSignalDisclosure.trim()
+      typeof hidden.ownSignalDisclosure === "string" && hidden.ownSignalDisclosure.trim()
+        ? hidden.ownSignalDisclosure.trim()
         : OWN_SIGNAL_DISCLOSURE,
-    youtubeUrl: `https://www.youtube.com/channel/${row.channelId}`,
+    youtubeUrl: `https://www.youtube.com/channel/${hidden.channelId}`,
   };
 }
 

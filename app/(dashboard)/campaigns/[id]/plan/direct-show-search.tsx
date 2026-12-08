@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { formatAudienceRange } from "@/lib/catalog/format-audience-range";
+import { audienceDisplay } from "@/lib/shows/audience-visibility";
 import { tokens } from "@/lib/brand/tokens";
 
 const radiusStyle = { borderRadius: tokens.radius };
@@ -182,7 +182,13 @@ export default function DirectShowSearch({ campaignId }: { campaignId: string })
           )}
           {status === "ready" && results.length > 0 && (
             <ul className="mt-3 flex flex-col gap-2">
-              {results.map((row) => (
+              {results.map((row) => {
+                const audienceLabel = audienceDisplay(row, "brand");
+                const audienceText =
+                  audienceLabel.hidden || !audienceLabel.text
+                    ? "Audience not yet known"
+                    : audienceLabel.text;
+                return (
                 <li
                   key={row.key}
                   className={`${hairline} flex items-center gap-3 bg-[var(--ts-paper)] px-3 py-2`}
@@ -202,10 +208,7 @@ export default function DirectShowSearch({ campaignId }: { campaignId: string })
                     <div className={`mt-0.5 text-xs ${mutedText}`}>
                       {platformLabel(row.platform)}
                       {", "}
-                      {formatAudienceRange(row.audienceLow, row.audienceHigh) ??
-                        (typeof row.audienceSize === "number" && row.audienceSize > 0
-                          ? row.audienceSize.toLocaleString("en-US")
-                          : "Audience not yet known")}
+                      {audienceText}
                       {row.origin === "podscan" ? " est." : ""}
                       {row.categories.length > 0 ? `, ${row.categories.join(", ")}` : ""}
                     </div>
@@ -223,7 +226,8 @@ export default function DirectShowSearch({ campaignId }: { campaignId: string })
                     {row.inPlan ? "In plan" : "Add to plan"}
                   </button>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
         </div>

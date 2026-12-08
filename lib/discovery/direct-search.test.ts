@@ -31,6 +31,7 @@ const mocks = vi.hoisted(() => ({
   getCampaignById: vi.fn(),
   getUserProfile: vi.fn(),
   fullShowIdsForCaller: vi.fn(),
+  audienceOwnerIdsForCaller: vi.fn(),
   getPodscanClientSafe: vi.fn(),
   searchPodcasts: vi.fn(),
   from: vi.fn(),
@@ -57,6 +58,7 @@ vi.mock("@/lib/shows/public-fields", async () => {
   return {
     ...actual,
     fullShowIdsForCaller: (...args: unknown[]) => mocks.fullShowIdsForCaller(...args),
+    audienceOwnerIdsForCaller: (...args: unknown[]) => mocks.audienceOwnerIdsForCaller(...args),
   };
 });
 
@@ -207,6 +209,7 @@ beforeEach(() => {
   mocks.searchPodcasts.mockResolvedValue({ podcasts: [] });
   mocks.getShowsFiltered.mockResolvedValue([]);
   mocks.fullShowIdsForCaller.mockResolvedValue(new Set());
+  mocks.audienceOwnerIdsForCaller.mockResolvedValue(new Set());
   mocks.queryOpenCatalog.mockResolvedValue({ ok: false, rows: [] });
   mocks.getOpenCatalogRow.mockResolvedValue(null);
   installPlan();
@@ -281,10 +284,11 @@ describe("searchShowsByName", () => {
       key: `show:${SHOW_ID}`,
       name: "Acquired",
       platform: "podcast",
-      audienceSize: 200000,
+      audienceSize: null,
       origin: "taylslate",
       imageUrl: "https://img.example/acquired.jpg",
     });
+    expect(JSON.stringify(found)).not.toContain("200000");
     expect(found.results[0].categories).toEqual([
       "Business",
       "Tech",
@@ -304,7 +308,17 @@ describe("searchShowsByName", () => {
     const ranged = makeShow({ audience_low: 5_000, audience_high: 25_000 });
     mocks.getShowsFiltered.mockResolvedValue([ranged]);
     mocks.fullShowIdsForCaller.mockResolvedValue(new Set([ranged.id]));
+    const tied = await searchShowsByName(USER, "Acquired");
+    expect(tied.results[0].audienceSize).toBeNull();
+    expect(tied.results[0].audienceLow).toBeUndefined();
+    expect(tied.results[0].audienceHigh).toBeUndefined();
+    expect(JSON.stringify(tied)).not.toContain("5000");
+    expect(JSON.stringify(tied)).not.toContain("25000");
+    expect(JSON.stringify(tied)).not.toContain("200000");
+
+    mocks.audienceOwnerIdsForCaller.mockResolvedValue(new Set([ranged.id]));
     const found = await searchShowsByName(USER, "Acquired");
+    expect(found.results[0].audienceSize).toBe(200000);
     expect(found.results[0].audienceLow).toBe(5_000);
     expect(found.results[0].audienceHigh).toBe(25_000);
     expect(Object.keys(found.results[0])).toEqual([
@@ -314,6 +328,7 @@ describe("searchShowsByName", () => {
     ]);
 
     mocks.fullShowIdsForCaller.mockResolvedValue(new Set());
+    mocks.audienceOwnerIdsForCaller.mockResolvedValue(new Set());
     const pub = await searchShowsByName(USER, "Acquired");
     expect(pub.results[0].audienceLow).toBeUndefined();
     expect(pub.results[0].audienceHigh).toBeUndefined();
@@ -395,7 +410,7 @@ describe("searchShowsByName", () => {
     expect(found.results[1]).toMatchObject({
       origin: "taylslate",
       platform: "podcast",
-      audienceSize: 0,
+      audienceSize: null,
       imageUrl: null,
       categories: ["A", "B", "C", "D", "E"],
     });

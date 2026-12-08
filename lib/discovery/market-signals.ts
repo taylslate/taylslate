@@ -6,6 +6,7 @@
 // drops a show — the card renders the same five lines either way.
 
 import type { CostBasis, ShowBrandHistoryEntry, ShowRateCard } from "@/lib/data/types";
+import type { AudienceViewer } from "@/lib/shows/audience-visibility";
 import { dollarsToCents } from "./spot-cost";
 import { parseExclusions } from "@/lib/utils/parse-exclusions";
 
@@ -68,6 +69,8 @@ export interface MarketSignalInput {
   /** Recorded flat dollars per integration. Not a default YouTube fee. */
   recordedFlatDollars?: number[] | null;
   audienceSize?: number | null;
+  /** Who may see the download count on the pricing line. Defaults to brand. */
+  audienceViewer?: AudienceViewer;
 }
 
 const UNKNOWN = "unknown";
@@ -368,7 +371,10 @@ function pricingSignal(input: MarketSignalInput): MarketSignal {
         spends.length === 1
           ? formatCents(spends[0])
           : `${formatCents(spends[0])}–${formatCents(spends[spends.length - 1])}`;
-      line += ` · ${spend} per spot at ${Math.round(audience).toLocaleString("en-US")} downloads`;
+      line += ` · ${spend} per spot`;
+      if ((input.audienceViewer ?? "brand") === "owner") {
+        line += ` at ${Math.round(audience).toLocaleString("en-US")} downloads`;
+      }
     }
     parts.push(line);
   }
