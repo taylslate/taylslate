@@ -10,6 +10,8 @@
 >
 > Anything load-bearing should be confirmed by introspection (Supabase SQL Editor) or by reading the repo before you act on it.
 
+> **2026-12-09.** Podscan was cancelled and purged in #163 and migration 109 (applied). It is not a data source. Audience and catalog data come from Apple (`apple_rss`) plus owner-entered data and seeds. The open catalog (Podcast Index) and YouTube remain. Rows below that still say Podscan is primary or live are corrected in place. `PODSCAN_API_KEY` and `PODSCAN_LIVE` are deleted from Vercel.
+
 ---
 
 ## Table of contents
@@ -218,7 +220,7 @@ Any code crossing that boundary must convert explicitly. Do **not** add a `test_
 | Payments | **Stripe Connect** (Express) | SetupIntent card-on-file, pay-as-delivers per episode |
 | E-signature | **DocuSign** | Production on `na4`, Developer Starter $75/mo month-to-month |
 | Email | **Resend** | `taylslate.com` verified |
-| Podcast data | **Podscan** | Category Leaders, Podcast Search, Discover (vector similarity) |
+| Podcast data | **Apple (`apple_rss`), owner-entered data, and seeds** | Open catalog (Podcast Index) and YouTube remain. Podscan was cancelled and purged in #163 and migration 109. |
 | YouTube data | **YouTube Data API v3** | |
 | Verification | **Podscribe** (planned) | RSS/transcript fallback |
 
@@ -289,8 +291,8 @@ lib/
   data/reasoning-log.ts               # Pattern-library write helpers (fail-soft)
   data/event-log.ts                   # Domain events (fail-soft)
   discovery/discover-shows.ts          # Multi-platform discovery orchestrator
-  enrichment/podscan.ts                # LIVE Podscan client
-  podscan/                             # Wave 5 scorer only — DEAD CODE
+  enrichment/                          # YouTube enrichment. The Podscan client was removed in #163.
+  # podscan/ removed in #163. Do not restore.
   scoring/weights.ts                   # getEffectiveWeights() + AOV tilt
   scoring/index.ts                     # Wave 5 scorer — DEAD CODE
   prompts/derive-product.md
@@ -312,7 +314,7 @@ Brand brief (URL + budget + demographics)
    ↓ LLM: interpret-brief.md         → 1 primary ring + 2-4 lateral rings, confidence
    ↓ Brand confirms / refines rings  ← THE INTERPRETATION CHECKPOINT
    ↓ persist_interpretation (RPC, one transaction)
-   ↓ runConvictionDiscovery          → Podscan candidates, three-dimensional scoring
+   ↓ runConvictionDiscovery          → open catalog and YouTube candidates, three-dimensional scoring
    ↓ Deterministic tiering (2C)      → test portfolio / scale tier / bench
    ↓ Brand selects test-tier shows   → adapter writes to Wave 7 plan path
    ↓ Media plan builder              → per-show CPM, episodes, placement, flight, line total
@@ -421,7 +423,7 @@ The wedge sentence: **"the deal a brand already chose, executed transparently."*
 | **LiveRead.io** | Operations | IO/invoice management, real integrations. No AI, no discovery, no planning. |
 | **Gumball.fm (Headgum)** | Network marketplace | Own inventory only, 10K download minimum. |
 | **Podscribe** | Verification/attribution | IAB-certified. **Integrate, don't compete.** |
-| **Podscan / Rephonic** | Data providers | Podscan is the current primary; Rephonic the backup. |
+| **Open catalog (Podcast Index)** | Show directory | Podscan was the former primary. Cancelled and purged in #163 and migration 109. Rephonic was the evaluated backup and is not a live integration. |
 
 **The open question that decides differentiation:** does SpotsNow own the *settlement* rail — IO, e-sign, pay-as-delivered, payout, verified delivery — or stop at booking + attribution? Evidence leans "stops short." **Confirmable in an hour by running their booking flow to the pay step.**
 
@@ -477,15 +479,15 @@ Two entirely separate programs that are easy to conflate. Keep them separate.
 
 This is the documented method and it is deliberately manual. Rationale: *you don't need many. You need ten good ones, then three you actually call. A list of 200 is procrastination; the hard part is hitting send.*
 
-**Explicitly not used for sourcing:** Podscan's sponsor-detection endpoint. The wedge-tier list above was built from show notes and promo codes, not from Podscan sponsor detection.
+**Explicitly not used for sourcing:** Podscan's sponsor-detection endpoint. The wedge-tier list above was built from show notes and promo codes, not from Podscan sponsor detection. **2026-12-09:** that endpoint is gone. Podscan cancelled; removed in #163/109.
 
-**The one automated GTM signal:** **Podscan Sponsor Alerts** configured on the wedge-tier brand list — fires when a target brand appears in a new episode, giving a live buying-signal trigger for timely outreach.
+**Dropped (2026-12-09).** Podscan Sponsor Alerts are not a GTM signal. Podscan cancelled; removed in #163/109. Historical plan: Sponsor Alerts configured on the wedge-tier brand list, firing when a target brand appears in a new episode.
 
 #### (b) Platform supply data — licensed APIs, never crawled
 
 | Source | Status | Terms posture |
 |---|---|---|
-| **Podscan** | **Primary, live.** 4.4M podcasts, 51M episodes, real-time firehose. Used via Category Leaders (pool building, 500 shows/category), Podcast Search (filters), Discover (vector similarity). Founder publicly encourages building on the API. | ToS page returned 403 during evaluation — **direct conversation with founder still owed to verify terms.** |
+| **Podscan** | **Cancelled (2026-12-09).** Purged in #163 and migration 109. Not a data source. Historical use was Category Leaders, Podcast Search, and Discover. The terms conversation is dropped. | Cancelled |
 | **YouTube Data API v3** | Live, for YouTube channel enrichment. | Standard |
 | **Rephonic** | Evaluated, backup. Most permissive commercial terms of any provider; agency use explicitly permitted; light competitive clause. | Clean |
 | **ChannelCrawler** | YouTube expansion candidate. **Negotiate a custom MSA before building any data dependency** — a B2B license is likely required for commercial use. | Blocked pending contract |
@@ -593,11 +595,11 @@ Production cutovers — **all four closed Sep 3, 2026** (production host is **`w
 |---|---|---|
 | **Promo-code cleared-state ambiguity** | Medium (Codex-flagged, accepted) | With a single nullable `deals.promo_code`, "explicitly cleared" and "never touched" are indistinguishable on reload — a brand who clears a code sees the derived show-name default re-seed on next mount. **Display-only; the DB correctly stays `null`.** Accepted because ~99% of codes match the show name. Fix if it bites: add a `promo_code_confirmed_at` marker column. |
 | **`promo_code` missing from the signed IO PDF** | Real gap, not cosmetic | The promo code is part of what brand and show agree to, so it belongs on the signed document. Deferred from 2D Layer 3. File: `lib/pdf/io-generator.ts`. |
-| **`shows.demographics` is always `{}` in prod** | **Biggest discovery-quality gap** | The live conviction path never fetches demographics. The only code that does (`lib/podscan/demographics.ts`) feeds the dead Wave 5 scorer. **We already pay Podscan for this data — it's wiring, not integration.** ~1 day. The real cost question is fetch strategy: per-candidate on discovery vs. on select vs. cache-and-backfill (API cost / rate-limit budget). |
-| **Two parallel Podscan clients** | Debt, not demo-blocking | `lib/enrichment/podscan.ts` (LIVE) vs. `lib/podscan/` (Wave 5 scorer only, dead). Two clients invite wiring a new fetch into the wrong one. Consolidate: 1–2 days. |
+| **`shows.demographics` is always `{}` in prod** | **Dropped (2026-12-09)** | The Podscan demographics wiring is cancelled. Podscan cancelled; removed in #163/109. Historical gap: the live conviction path never fetched demographics, and the only code that did (`lib/podscan/demographics.ts`) fed the dead Wave 5 scorer. |
+| **Two parallel Podscan clients** | **Dropped (2026-12-09)** | Podscan cancelled; removed in #163/109. Historical debt: `lib/enrichment/podscan.ts` (then live) vs. `lib/podscan/` (Wave 5 scorer only). Both paths were removed in #163. |
 | **Wave 5 scorer is dead code** | Debt | `lib/scoring/index.ts` + `scoring/dimensions/audience-fit.ts` — orphaned, nothing imports them; live discovery is `runConvictionDiscovery`. **Delete-vs-keep is coupled to the demographics decision** — that audience-fit logic is the natural home for a revived scorer. Don't delete then rebuild. |
 | **`shows.past_sponsors` is dead schema** | Debt | Never written by prod code (test seed only), never read. Drop it, or document why it stays. |
-| **`shows.rss_url` is store-only** | Note | Written from Podscan; the feed is never fetched or parsed anywhere. |
+| **`shows.rss_url` is store-only** | Aug 2026 note | The Podscan writer was removed in #163/109. This row records the Aug 2026 observation that the feed was not fetched or parsed. |
 | **`shows.current_sponsors`** | Note | Written only by the admin enrich route, empty from automated discovery; surfaced in the outreach prompt and campaign UI, **never scored**. |
 | **Stale conviction scores on re-confirm** | Correctness, small | A brand who refines a ring and re-confirms lands on discovery with stale `conviction_scores`, so `hasScores=true` and the view doesn't auto-fire — the refined ring renders empty until "Re-run discovery" is clicked. Fix: call `clearConvictionScores(pattern.id)` in the confirm route. ~3 lines. Non-corrupting today. |
 | **Non-English shows surface unfiltered** | Small | Add a language filter to the discovery query. Few hours. |
@@ -605,22 +607,22 @@ Production cutovers — **all four closed Sep 3, 2026** (production host is **`w
 | **Scale-watchlist tier validation / non-atomic plan double-write** | Degrade safely | Logged 2C deferrals. |
 | **Migration 032 CHECK-drop breadth** | Low (accepted) | Drops "any CHECK referencing `episode_cadence`" via introspection; could over-drop a hypothetical future cross-field constraint. Kept as-is — already applied in prod, and safer than guessing the unnamed original constraint's name. |
 | **Q5 stale-tier invariant** | Standing | Safety relies on "only composite ≥ MEDIUM_FLOOR rows persist." If below-floor rows ever persist, the confirmed-ring stale-tier case reopens. |
-| **Test-show injection into discovery** | Open workaround | Discovery returns real Podscan shows whose email you don't control. The impersonation + seed-deal tools cover option (b); injecting a fabricated test show into discovery results (option a) remains unbuilt. |
+| **Test-show injection into discovery** | Open workaround | **Dropped (2026-12-09):** "Discovery returns real Podscan shows." Podscan cancelled; removed in #163/109. Discovery can still return catalog shows whose email you don't control. The impersonation + seed-deal tools cover option (b); injecting a fabricated test show into discovery results (option a) remains unbuilt. |
 
 ### 5.5 Pending features by trigger
 
 **Wave 15+ (post-launch, sequenced):**
 - **Agent/rep accounts** — multi-show portfolio UX. High-leverage GTM; data model exists, UX doesn't.
 - **Scale mode UX** — ongoing monthly ops, portfolio rebalancing, annual commitments, weekly cadence. Distinct from the current diagnostic/test mode. Aligns with the Operator conversion moment. 3–4 weeks.
-- **Direct show search** — brands arriving with a specific target list have no way to search by name. Hits Podscan search, coexists with AI discovery. 2–3 days.
+- **Direct show search** — shipped on the plan page against the Taylslate catalog (DISC-SEARCH1). **Dropped (2026-12-09):** the Podscan search leg. Podscan cancelled; removed in #163/109.
 - **Saved show lists / favorites** — "my known performers" for repeat campaigns.
 - **Podscribe verification integration** — replaces the internal admin "mark delivered" stub.
 - **MCP server** — **ship the rail first, then expose it.** Do not pull forward to match SpotsNow.
 - **DocuSign embedded signing upgrade** — moves from hosted to embedded so shows never leave `taylslate.com`. Requires the Intermediate API tier (~$300/mo). Deferred to post-funding.
 
 **Customer-triggered (build only when a real customer asks):**
-- "Expand my horizons" slider — tight fit ↔ broad exploration; drops audience weight, raises engagement, pulls adjacent Podscan vector categories. Prerequisite already shipped.
-- "Find shows like this one" as a first-class button on every show card (Podscan Discover already wrapped in `lib/podscan/discover.ts`).
+- **Dropped (2026-12-09).** "Expand my horizons" slider that pulls adjacent Podscan vector categories. Podscan cancelled; removed in #163/109.
+- **Dropped (2026-12-09).** "Find shows like this one" via Podscan Discover (`lib/podscan/discover.ts`). Podscan cancelled; removed in #163/109.
 - Sponsor competition tracking — detect newly-mentioned brands before metadata sources update.
 - Auth unification to magic-link + OTP for all roles.
 

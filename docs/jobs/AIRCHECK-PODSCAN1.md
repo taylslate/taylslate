@@ -1,5 +1,8 @@
 # AIRCHECK-PODSCAN1
 
+> **2026-12-09.** Historical job record. Podscan was cancelled and purged in #163 and migration 109. Do not run it or treat it as a current data source. Audience and catalog data come from Apple (`apple_rss`) plus owner-entered data and seeds.
+
+
 Admin and manual airchecks honor `podscanLiveEnabled()`. A skipped enclosure lookup does not fetch and does not record provider `podscan`. When the episode audio URL is known, the manual path uses the same provider choice as cron: Deepgram, otherwise Whisper before the existing shutdown date, otherwise the generic `AIRCHECK_TRANSCRIPTION_PROVIDER` endpoint.
 
 No UI change. No screenshots. No migration. No Vercel env change. No deploy.

@@ -1,15 +1,18 @@
-# Podscan was removed on Dec 8, 2026
+# Podscan was cancelled and purged
 
-Podscan is no longer a data source. The client, the archived scripts, and every live call were removed. The app does not read `PODSCAN_API_KEY` or `PODSCAN_LIVE`.
+Podscan is not a data source, an env var, or an integration. PR #163 (`f76b4527902351ac195afa1419f69bee868d2a5a`) removed the client and every live call. `PODSCAN_API_KEY` and `PODSCAN_LIVE` are deleted from Vercel. The app does not read them.
 
-Migration `109_podscan_purge.sql` is written and not applied. After Chris applies it:
+Migration `109_podscan_purge.sql` is applied. It:
 
-- Audience size, purchase power, and tier CPM keys that came from discovery or Podscan are cleared on shows that are not show-owned.
-- `podscan` is removed from `shows.data_sources`.
-- Every `podscan_id` column is dropped.
-- `public.podscan_catalog` is dropped.
-- One outreach with a null `show_id` is backfilled from the matching show.
+- Dropped `public.podscan_catalog`.
+- Dropped every `podscan_id` column (`shows`, `show_profiles`, `outreaches`, `show_contacts`).
+- Removed `podscan` from `shows.data_sources`.
+- Deleted `show_contacts` rows with `source = 'podscan'`.
+- Limited the `show_contacts` source check to `apple_rss` only.
+- Narrowed `private.show_edit_grant` to `apple_rss` contacts.
 
-A number the show provided stays, and the app can label it "from the show". An empty audience renders "Downloads not shared yet". IOs are priced only from show-provided numbers.
+Audience and catalog data come from Apple (`apple_rss`) plus owner-entered data and seeds. The open catalog (Podcast Index) and YouTube remain. A number the show provided stays. An empty audience renders "Downloads not shared yet". IOs are priced only from show-provided numbers.
 
 Apple and Spotify rating estimates are a separate later job. This removal does not add them.
+
+The comment on `public.cleanup_test_data` may still say Podscan. Leave it.

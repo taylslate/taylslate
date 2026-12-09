@@ -1,5 +1,8 @@
 # LG1: Terms of Service and Privacy Policy
 
+> **2026-12-09.** Historical job record. Podscan was cancelled and purged in #163 and migration 109. Do not run it or treat it as a current data source. Audience and catalog data come from Apple (`apple_rss`) plus owner-entered data and seeds.
+
+
 No migration. Nothing was applied to `ldtmhafewfifdizgfrnn`. No payment code was edited.
 
 The copy is a draft. The draft banner stays until Chris removes it. `PUBLIC_PAGES` marks `/terms` and `/privacy` with `marketing: false`, so they are `noindex` and they are not in the sitemap.

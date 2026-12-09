@@ -899,7 +899,7 @@ At $49/mo for 5 campaigns = $1.30 AI cost. Healthy margin.
 - 3M+ podcasts with demographics, reach estimates, sponsor history, contacts
 - Most permissive commercial terms
 
-**Podscan — removed Dec 8, 2026.** The app does not call it. Show data is the open catalog and YouTube. See `docs/PODSCAN_DATA_POLICY.md`.
+**Podscan — cancelled and purged.** The app does not call it. PR #163 removed the client. Migration 109 is applied. Audience and catalog data come from Apple (`apple_rss`) plus owner-entered data and seeds. The open catalog (Podcast Index) and YouTube remain. `PODSCAN_API_KEY` and `PODSCAN_LIVE` are not used. See `docs/PODSCAN_DATA_POLICY.md`.
 
 ### Enrichment Logic
 

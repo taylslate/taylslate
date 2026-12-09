@@ -1,5 +1,8 @@
 # PODSCAN-IMPORT2
 
+> **2026-12-09.** Historical job record. Podscan was cancelled and purged in #163 and migration 109. Do not run it or treat it as a current data source. Audience and catalog data come from Apple (`apple_rss`) plus owner-entered data and seeds.
+
+
 Same local command as PODSCAN-IMPORT1. The checkpoint already on disk resumes without `--fresh`. Search params, slicing, and the queue are unchanged.
 
 Migration `097_podscan_catalog_scoring_fields.sql` is NOT applied. The CEO must name 097 before anyone applies it. A commit prints `Migration 097 is not applied.` and writes nothing until those columns exist.

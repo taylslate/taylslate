@@ -27,6 +27,8 @@ Entries are tagged by how the decision originated. Overclaiming here would be wo
 
 Supporting evidence: git history (single committer, continuous, dated), the wave-by-wave document trail (`WAVE_HISTORY.md`, `STATUS.md`, per-phase specs), and `SCORING_CALIBRATION.md`, which is a running record of the founder red-penning the system's own output.
 
+> **2026-12-09.** Podscan was cancelled and purged in #163 and migration 109. Decisions below that name it (including D-08, D-32, and D-36) record what was chosen at the time. They are not a current vendor. The open Podscan terms conversation and the unwired-demographics item are dropped.
+
 ---
 
 ## Part I — Discovery and scoring
@@ -162,6 +164,8 @@ The audience overlap is real. The conversion is not. No amount of demographic ma
 The empirical trigger: the network sent 60+ shows for the SaunaBox brief. Fewer would have been worse, not better. The brand does the narrowing.
 
 **Lives in:** threshold configuration, pagination and filter UI, aggressive use of Podscan's vector-similarity endpoint for adjacency
+
+> **2026-12-09.** The breadth decision stays. The Podscan vector endpoint does not. Podscan cancelled; removed in #163/109.
 
 ---
 
@@ -530,6 +534,8 @@ The same rule blocks **ChannelCrawler** today: negotiate a custom MSA *before* b
 
 **Open item, tracked honestly:** Podscan's ToS page returned 403 during evaluation. A direct conversation with the founder to verify terms is still owed.
 
+> **Superseded 2026-12-09.** That conversation is dropped. Podscan was cancelled and purged in #163 and migration 109. This entry records the August 2026 vendor choice only.
+
 ---
 
 ### D-33 · Every strategic partner contract carries the same five protections
@@ -585,6 +591,8 @@ The contract is fail-soft: these writes **never throw and never block the main f
 Recorded as: *decide keep-vs-rewrite together; don't delete then rebuild.*
 
 **Included here because it documents restraint** — a known-degraded path left in place because the fix has an unresolved cost tradeoff, with the reasoning written down rather than the fix rushed.
+
+> **Superseded 2026-12-09.** The unwired Podscan demographics item is dropped. Podscan cancelled; removed in #163/109.
 
 ---
 

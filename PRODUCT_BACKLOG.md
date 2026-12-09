@@ -1,8 +1,8 @@
 # Taylslate Product Backlog
 
-*Last updated: December 8, 2026*
+*Last updated: December 9, 2026*
 
-Podscan was removed on Dec 8, 2026. Items below that name it as a current source or a future integration are cancelled. See `docs/PODSCAN_DATA_POLICY.md`. Migration 109 is written and not applied. Apple and Spotify rating estimates are a separate later job.
+Podscan was cancelled and purged in #163 and migration 109 (applied). It is not a data source. Audience and catalog data come from Apple (`apple_rss`) plus owner-entered data and seeds. The open catalog (Podcast Index) and YouTube remain. Open items below that depend on Podscan are marked dropped. The item text is kept. See `docs/PODSCAN_DATA_POLICY.md`. Apple and Spotify rating estimates were not added.
 
 This document captures everything that's been identified as worth building. Three parts:
 
@@ -146,16 +146,18 @@ Things that must finish before GTM. The launch bar.
 
 ### Direct show search
 - Catalog search at `/shows/search` shipped earlier (U1). A result links to that show's CRM page (`/crm/[showId]`). The YouTube library group on that page shipped in U1b. Neither one adds a show to a media plan.
-- **Shipped by DISC-SEARCH1.** On `/campaigns/[id]/plan`, a brand or agency searches the Taylslate catalog and Podscan by name and adds the show to that media plan in one click. The new line is priced by the existing media plan builder.
+- **Shipped by DISC-SEARCH1.** On `/campaigns/[id]/plan`, a brand or agency searches the Taylslate catalog by name and adds the show to that media plan in one click. The new line is priced by the existing media plan builder.
+- **Dropped (2026-12-09).** The Podscan name-search leg. Podscan cancelled; removed in #163/109. Historical wording: a brand or agency searches the Taylslate catalog and Podscan by name.
 - The discovery list was not given a second search bar. Discovery stays AI-generative. This search lives on the plan page.
-- Known gaps: the copy is the DISC-SEARCH1 default, and Chris can change it. There is no plan gate. Every brand and agency account gets the search, the same as `/shows/search`. Podscan cost is bounded by the rate limits. `lib/billing/plans.ts` was not read or changed. `getShowsFiltered` still swallows a catalog database error as an empty list. If `GET /podcasts/:id` is not on the plan, the fallback name search queries the podcast id and can miss.
+- Known gaps: the copy is the DISC-SEARCH1 default, and Chris can change it. There is no plan gate. Every brand and agency account gets the search, the same as `/shows/search`. `lib/billing/plans.ts` was not read or changed. `getShowsFiltered` still swallows a catalog database error as an empty list.
+- **Dropped (2026-12-09).** Podscan cost bounded by the rate limits, and the fallback that queries `GET /podcasts/:id` when that call is not on the plan. Podscan cancelled; removed in #163/109.
 - **Why:** Real brands sometimes know what they want. Forcing them through AI discovery when they want to search for "Acquired" specifically is unnecessary friction.
 
 ### Test mode for full transaction loop
 - Currently no clean way to test full brand-side discovery → outreach → deal → IO → payment flow with two accounts you control
-- Discovery returns real Podscan shows whose email you don't control — can't simulate show acceptance
+- **Dropped (2026-12-09).** "Discovery returns real Podscan shows whose email you don't control." Podscan cancelled; removed in #163/109.
 - Add either: (a) ability to fabricate a "test show" entity and inject it into discovery results, OR (b) admin tool to manually create deal between two existing user accounts bypassing discovery
-- **Partial unblock (June 28, 2026):** the "log in as test user" tool (SHIPPED) now lets you switch between two controlled accounts on demand, and the show magic-link path works end-to-end — so brand↔show flows are testable. Still open: discovery returns real Podscan shows whose email you don't control, so injecting a test show into discovery results (option a) or an admin deal-create bypass (option b) remains the gap.
+- **Partial unblock (June 28, 2026):** the "log in as test user" tool (SHIPPED) now lets you switch between two controlled accounts on demand, and the show magic-link path works end-to-end — so brand↔show flows are testable. Still open as a test-loop gap: discovery can return catalog shows whose email you don't control, so injecting a test show into discovery results (option a) or an admin deal-create bypass (option b) remains the gap. The Podscan-specific wording of that gap is dropped (see above).
 - **Effort:** 1-2 days
 - **Why:** Real-user testing is preferred but not always available. Internal testing currently requires manual SQL or workarounds.
 
@@ -324,10 +326,13 @@ Built in the repo. Migration **076 is applied** on `ldtmhafewfifdizgfrnn` (Nov 2
 - 076 was applied together with the deploy. The migration drops `youtube_pull_queue_kind_value_uidx`. The previous pull upserts on `(kind, value)` and fails once that index is gone.
 
 ### Podscan data-layer audit follow-ups (surfaced July 23, 2026)
+
+**Dropped (2026-12-09) for the two Podscan items below.** Podscan cancelled; removed in #163/109. Those notes are kept. The Wave 5 scorer item and the `past_sponsors` item are not Podscan integrations and stay as written. The scorer item's sequence with Podscan demographics is dropped with that item.
+
 From the read-only Podscan consumption audit (see STATUS.md → "Podscan data audit"; verification script `378698a`). Four items, in rough priority:
 
-- **Wire Podscan demographics into the live conviction path.** `shows.demographics` is always `{}` in prod — the live discovery path never fetches it, and the only code that does (`lib/podscan/demographics.ts` → `getPodcastDemographics`) feeds the dead Wave 5 scorer. The client + types already exist and **we already pay Podscan for this data**, so this is *wiring, not integration*: fetch per candidate, persist to `shows.demographics`, have the conviction audience-fit dimension consume it. **Effort:** ~1 day. **Design question (the real cost, not the wiring):** demographics is a per-podcast endpoint call, so fetching for every discovery candidate has an API-cost / rate-limit budget — decide fetch-on-discovery vs. fetch-on-select vs. cache-and-backfill. **Why:** audience fit is scored blind today; this is the single biggest discovery-quality unlock from the audit.
-- **Consolidate the two Podscan clients.** `lib/enrichment/podscan.ts` (live) and `lib/podscan/` (Wave 5 scorer only) are parallel clients with duplicate types. Debt, **not demo-blocking**. **Effort:** ~1-2 days. **Why:** two clients invite wiring a new fetch into the wrong (dead) one.
+- **Dropped (2026-12-09).** Podscan cancelled; removed in #163/109. **Wire Podscan demographics into the live conviction path.** `shows.demographics` is always `{}` in prod — the live discovery path never fetches it, and the only code that does (`lib/podscan/demographics.ts` → `getPodcastDemographics`) feeds the dead Wave 5 scorer. The client + types already exist and **we already pay Podscan for this data**, so this is *wiring, not integration*: fetch per candidate, persist to `shows.demographics`, have the conviction audience-fit dimension consume it. **Effort:** ~1 day. **Design question (the real cost, not the wiring):** demographics is a per-podcast endpoint call, so fetching for every discovery candidate has an API-cost / rate-limit budget — decide fetch-on-discovery vs. fetch-on-select vs. cache-and-backfill. **Why:** audience fit is scored blind today; this is the single biggest discovery-quality unlock from the audit.
+- **Dropped (2026-12-09).** Podscan cancelled; removed in #163/109. **Consolidate the two Podscan clients.** `lib/enrichment/podscan.ts` (live) and `lib/podscan/` (Wave 5 scorer only) are parallel clients with duplicate types. Debt, **not demo-blocking**. **Effort:** ~1-2 days. **Why:** two clients invite wiring a new fetch into the wrong (dead) one.
 - **Delete or quarantine the dead Wave 5 scorer** (`lib/scoring/index.ts` + `lib/scoring/dimensions/audience-fit.ts` — orphaned; nothing imports them, live discovery is `runConvictionDiscovery`). Either delete, or add a header comment marking them dead. **Effort:** ~half day. **Sequence with the demographics item** — that audience-fit logic is the natural home for a revived scorer, so decide keep-vs-rewrite together (don't delete then rebuild).
 - **Remove `past_sponsors` dead schema, or document why it stays.** `shows.past_sponsors` is never written (test seed only) and never read. Drop the column (idempotent migration), or add an explicit "reserved for X" note so the next audit doesn't re-flag it. **Effort:** ~half day.
 
@@ -335,7 +340,8 @@ From the read-only Podscan consumption audit (see STATUS.md → "Podscan data au
 - A real discovery run — high-AOV product, $10k budget — returned a **single show with no topical relevance**, not a usable test portfolio.
 - **`transformShow` null hypothesis ruled out** — the conviction join-site transform (commit `ea12e61`) was not dropping candidates, so this is a **genuine scoring issue**, not a data-plumbing / materialization bug.
 - **Likely the demographics gap:** `shows.demographics` is always `{}` in prod, so the audience-fit dimension scores blind (see "Wire Podscan demographics into the live conviction path" above). With no demographics signal and thin topical relevance, the composite collapses toward empty at this budget/AOV.
-- **Effort:** investigate alongside the demographics-wiring item (that fix is the natural first thing to re-test against this case). **Why:** One irrelevant show at $10k is a discovery-quality failure a real brand would immediately distrust — discovery is the wedge.
+- **Dropped (2026-12-09).** The Podscan demographics wiring named above. Podscan cancelled; removed in #163/109.
+- **Effort:** the July note was to investigate alongside the Podscan demographics-wiring item. **Dropped (2026-12-09):** that wiring. Podscan cancelled; removed in #163/109. This item does not open a replacement data source. **Why:** One irrelevant show at $10k is a discovery-quality failure a real brand would immediately distrust — discovery is the wedge.
 
 ### English language filter
 - Non-English shows currently surface in results without filtering
@@ -409,7 +415,7 @@ Things that respond to real customer signal once the product is live.
 ## Post-Launch Hardening
 
 - Cleanup cron for `interpretation_locks` rows older than ~10 minutes — handles orphaned locks from crashed Node processes (the interpret endpoint releases on failure paths, but a hard crash mid-run leaves the sentinel until the brief is resubmitted).
-- **Measured purchase power from Podscan demographics** (deferred Sep 8, 2026, audience-fit-live build): the demographics payload includes `purchasing_power` (`low|medium|high`) — a measured signal that beats the category proxy currently feeding `shows.audience_purchase_power` (anchors 25/50/80). Deliberately NOT shipped alongside the demographics work so only one scoring dimension changed at a time (attribution). When taken up: map via `tierToPurchasePowerScore`, overwrite proxy values, and report the per-show before/after diff. The field is already typed on `PodscanDemographics` (`lib/enrichment/podscan.ts`) but unread.
+- **Dropped (2026-12-09).** Measured purchase power from Podscan demographics. Podscan cancelled; removed in #163/109. Historical item (deferred Sep 8, 2026, audience-fit-live build): the demographics payload includes `purchasing_power` (`low|medium|high`) — a measured signal that beats the category proxy currently feeding `shows.audience_purchase_power` (anchors 25/50/80). Deliberately NOT shipped alongside the demographics work so only one scoring dimension changed at a time (attribution). When taken up: map via `tierToPurchasePowerScore`, overwrite proxy values, and report the per-show before/after diff. The field is already typed on `PodscanDemographics` (`lib/enrichment/podscan.ts`) but unread.
 
 ## Customer-Driven
 
@@ -457,13 +463,19 @@ These are real product capabilities, but building them before customers ask is s
 - **Trigger:** When brands ask "who else has run on this show recently"
 
 ### "Expand my horizons" slider
+
+**Dropped (2026-12-09).** Podscan cancelled; removed in #163/109. The historical slider is kept below.
+
 - Discovery slider: Tight fit ← → Broad exploration
-- Drops audience weight, raises engagement, pulls from adjacent Podscan vector categories
+- **Dropped (2026-12-09).** The Podscan vector-category pull. Podscan cancelled; removed in #163/109. Historical mechanism: drops audience weight, raises engagement, pulls from adjacent Podscan vector categories.
 - **Effort:** 1 week
 - **Prerequisite:** ~~Scoring weight tunability refactor~~ (shipped Wave 14 Phase 1)
 - **Trigger:** When customers consistently ask for "more options"
 
 ### "Find shows like this one" primitive
+
+**Dropped (2026-12-09).** Podscan cancelled; removed in #163/109. The historical plan is kept below.
+
 - First-class UI button on every show card in discovery results
 - Calls Podscan Discover endpoint (vector similarity) — already wrapped in `lib/podscan/discover.ts`
 - Captures preference signal to `BrandProfile` (which shows the brand finds appealing)

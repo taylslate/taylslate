@@ -49,9 +49,9 @@ Competitor research exists for SpotsNow, agencies, LiveRead, Gumball, RedCircle,
 
 ## Operations and tools
 
-The documented product stack includes Next.js, Supabase, Vercel, Claude API, the open catalog, YouTube Data API, DocuSign, Stripe, and Resend. Podscan was removed Dec 8, 2026. Engineering has a comparatively mature process: conventions, tests, independent review, migration introspection, and live-proof records. Source: [CLAUDE.md](../CLAUDE.md), master architecture §3.
+The documented product stack includes Next.js, Supabase, Vercel, Claude API, the open catalog, YouTube Data API, DocuSign, Stripe, and Resend. Podscan was cancelled and purged in #163 and migration 109 (applied). It is not in the stack. Audience and catalog data come from Apple (`apple_rss`) plus owner-entered data and seeds. Engineering has a comparatively mature process: conventions, tests, independent review, migration introspection, and live-proof records. Source: [CLAUDE.md](../CLAUDE.md), master architecture §3.
 
-Earlier strategy names Monaco and Okara for GTM; later strategy emphasizes manual founder sourcing. Podscan was removed Dec 8, 2026. An actual account inventory, current subscriptions, integrations, and monitor status were not checked. Do not interpret a named tool as installed, paid, or actively operating.
+Earlier strategy names Monaco and Okara for GTM; later strategy emphasizes manual founder sourcing. Podscan was cancelled and purged in #163 and migration 109 (applied). An actual account inventory, current subscriptions, integrations, and monitor status were not checked. Do not interpret a named tool as installed, paid, or actively operating.
 
 No consolidated support SOP, incident/customer communication process, recurring operations calendar, or vendor renewal register was located. Existing code and transaction runbooks can seed those records later.
 

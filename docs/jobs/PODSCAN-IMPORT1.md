@@ -1,5 +1,8 @@
 # PODSCAN-IMPORT1: Local Podscan catalog import
 
+> **2026-12-09.** Historical job record. Podscan was cancelled and purged in #163 and migration 109. Do not run it or treat it as a current data source. Audience and catalog data come from Apple (`apple_rss`) plus owner-entered data and seeds.
+
+
 One local command pulls Podscan shows worth keeping into two internal tables. Brands cannot read those tables. This lane does not write `public.shows`, does not add columns to `shows`, and does not set `shows.contact_email`.
 
 Migration `093_podscan_import.sql` was applied on 2026-11-20 by apply_migration. Migration `096_podscan_catalog_show_id_idx.sql` is in the repo only. It is not applied. Apply 096 only after merge and Chris's OK.

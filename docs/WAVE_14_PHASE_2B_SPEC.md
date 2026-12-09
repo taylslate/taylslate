@@ -1,6 +1,8 @@
 # Wave 14 Phase 2B — Three-Dimensional Conviction Scoring + Reasoning Surface
 
-**Spec status:** Ready to build.
+> **2026-12-09.** Historical build spec. Instructions below that call Podscan, `lib/podscan/discover.ts`, or Podscan demographics are not current. Podscan was cancelled and purged in #163 and migration 109. Do not implement those calls.
+
+**Spec status:** Ready to build. This status is historical. The Podscan parts are dropped.
 **Build time estimate:** 4-5 days, Claude Code session(s).
 **Build model:** Claude Opus 4.8 (extra-high mode) in Claude Code. *(Fable 5 was the 2A build model; suspended worldwide June 12 under the US export-control directive, no restoration date. Build on Opus 4.8.)*
 **Runtime model:** Claude Opus 4.8 (`process.env.LLM_MODEL || 'claude-opus-4-8'`). Reasoning generation only — scoring itself is LLM-free.

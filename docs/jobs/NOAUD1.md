@@ -1,5 +1,8 @@
 # NOAUD1: one audience-visibility helper
 
+> **2026-12-09.** Historical job record. Podscan was cancelled and purged in #163 and migration 109. Do not run it or treat it as a current data source. Audience and catalog data come from Apple (`apple_rss`) plus owner-entered data and seeds.
+
+
 Brand-facing audience fields now go through `lib/shows/audience-visibility.ts`. The answer for a brand is hidden. Show owners, approved roster agents, and internal admins still see their numbers. A deal on a show is not an owner grant.
 
 No migration. No env change. No claim flow. The range switch ships off.
