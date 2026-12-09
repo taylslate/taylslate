@@ -579,7 +579,7 @@ describe("addShowFromSearch open catalog", () => {
       throw new Error(`unexpected ${String(input)}`);
     });
     vi.stubGlobal("fetch", fetchMock);
-    const retiredKey = ["pod", "scan", ":pd_Other999"].join("");
+    const retiredKey = "podscan:pd_Other999";
     expect(await addShowFromSearch({ id: CAMP, user_id: USER }, "catalog:01")).toEqual({
       ok: false,
       status: 400,

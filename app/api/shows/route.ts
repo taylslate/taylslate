@@ -154,7 +154,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // is_verified, is_claimed, and catalog_id are ignored. A non-admin
+    // is_verified and is_claimed are ignored. A non-admin
     // create forces is_discoverable false and sets agent_id to the caller.
     // That row stays out of the catalog until approveRosterLink publishes
     // it, which happens only when the link's agent_id is the show's

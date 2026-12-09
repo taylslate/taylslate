@@ -28,7 +28,7 @@ function grantList(table: string): string[] {
 
 const withheld = ["contact_email", "sent_to_email", "publisher_contact_email"];
 
-const retiredColumn = ["pod", "scan_id"].join("");
+const retiredColumn = "podscan_id";
 
 function withRetired(list: readonly string[], before: string): string[] {
   const out = [...list];

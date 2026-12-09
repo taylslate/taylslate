@@ -1,5 +1,5 @@
 #!/usr/bin/env npx tsx
-// Quick seed: just shows from seed data (no catalog, no FK dependencies)
+// Quick seed: just shows from seed data (no external fetch, no FK dependencies)
 
 import { createClient } from "@supabase/supabase-js";
 import { createHash } from "crypto";

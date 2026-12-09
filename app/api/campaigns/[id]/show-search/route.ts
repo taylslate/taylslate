@@ -1,5 +1,5 @@
 // GET /api/campaigns/[id]/show-search?q=
-// Brand or agency name search over the catalog and catalog.
+// Brand or agency name search over Taylslate shows and the open catalog.
 // The body is a fixed public shape. Contact, rates, and descriptions stay off it.
 // Audience size and range keys are always null. Taylslate does not ship audience numbers.
 

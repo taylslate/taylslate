@@ -1,6 +1,6 @@
 // Market signals for a discovery card.
 //
-// Every value is read from data the caller already has: catalog sponsor
+// Every value is read from data the caller already has: stored sponsor
 // names, host-reported brand history, a recorded rate, or a Taylslate deal.
 // A missing input is the literal "unknown". Nothing here scores, hides, or
 // drops a show — the card renders the same five lines either way.

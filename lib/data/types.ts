@@ -154,7 +154,7 @@ export interface Show {
    * Discovery visibility (migration 031). FALSE excludes the show from all
    * shared brand-facing discovery/catalog reads (getAllShows / getShowsFiltered).
    * Written FALSE for accept-materialized non-catalog shows and seeded ([SEED])
-   * test shows; TRUE (the DB default) for catalog and YouTube-discovered
+   * test shows; TRUE (the DB default) for open-catalog and YouTube-discovered
    * shows. Optional in the type — undefined is treated as discoverable.
    */
   is_discoverable?: boolean;

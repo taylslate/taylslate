@@ -11,8 +11,7 @@
 // The full show object is returned when showEditGrantIds grants the show,
 // when a deals row names this caller as brand_id, agency_id, or
 // brand_profile_id, or when an approved roster link does. A deal
-// show_profile_id is not a full-row grant. show_profiles.catalog_id is
-// not read. GET /api/shows still returns an agent's roster before this
+// show_profile_id is not a full-row grant. GET /api/shows still returns an agent's roster before this
 // helper runs. Audience numbers stay on that full row only for an edit
 // grant, an approved roster link, or an internal admin. A deal brand
 // gets the full row with audience fields nulled.
@@ -216,7 +215,7 @@ export async function audienceOwnerIdsForCaller(
 
 /**
  * Show ids this caller may see in full. Fail-soft: a read error yields
- * whatever ids were already collected, or none. Never consults catalog_id.
+ * whatever ids were already collected, or none.
  */
 export async function fullShowIdsForCaller(
   userId: string,

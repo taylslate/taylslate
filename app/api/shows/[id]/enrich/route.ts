@@ -1,7 +1,7 @@
 // ============================================================
 // POST /api/shows/[id]/enrich
 // Enriches a show record with data from external APIs:
-//   - Podcasts: catalog (primary), Rephonic (fallback)
+//   - Podcasts: open catalog, then the Rephonic stub
 //   - YouTube: YouTube Data API v3
 //
 // Agent-provided CPMs, rate_card, and audience_size (if set)

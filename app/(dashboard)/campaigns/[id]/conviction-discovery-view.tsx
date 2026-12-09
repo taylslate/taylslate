@@ -27,7 +27,8 @@
 // mid-run in a second tab — is out of this latch's reach; see runDiscovery.)
 //
 // HONEST-LAUNCH RENDER (matches the Layer 2/4 reality, not the score numbers):
-//   - Audience fit is rendered "Unmeasured" GLOBALLY for 2B. Every discovered
+//   - Audience fit is rendered "Downloads not shared yet" while
+//     AUDIENCE_MEASURED is false. Every discovered
 //     show has empty demographics and every ring carries no structured target,
 //     so Layer 2 scores audience a neutral degraded 50 for all of them. The
 //     conviction_scores row persists only the number, not the degraded flag, so
@@ -123,11 +124,10 @@ const PLACEMENTS: { value: Placement; label: string }[] = [
 const SPOT_COUNT_OPTIONS = [1, 2, 3];
 
 function isSourceOutage(message: string): boolean {
-  const retiredVendor = ["pod", "scan"].join("");
-  return new RegExp(
-    `${retiredVendor}|youtube|timed out|timeout|source|fetch|network|discovery failed`,
-    "i"
-  ).test(message);
+  // Old error text still names this vendor. Hide it with the other outage words.
+  return /podscan|youtube|timed out|timeout|source|fetch|network|discovery failed/i.test(
+    message
+  );
 }
 
 function discoveryProblemCopy(source: boolean, other: boolean): string {

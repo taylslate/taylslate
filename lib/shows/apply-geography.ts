@@ -7,8 +7,8 @@
 // does not. A show_owner contact email without the server owner slug
 // does not. A profile with no user_id writes nothing.
 //
-// A self-reported catalog id is not a tie. A profile that stores another
-// show's id does not read or write that show.
+// A name or slug match is not a tie. The profile does not write a show
+// it is not granted.
 //
 // show_slug / generateSlug(show_name) is display-only. A profile
 // named after a catalog show must not write that show's demographics.
@@ -93,7 +93,7 @@ export async function applyAudienceGeographyToShow(profile: GeoProfile): Promise
 
 /**
  * Country shares from show_profiles that have a verified tie to one of
- * these catalog identities. A shared name, slug, or catalog id is not a tie.
+ * these catalog identities. A shared name or slug is not a tie.
  */
 export async function getVerifiedAudienceGeography(
   identities: ShowGeoIdentity[]
@@ -136,8 +136,8 @@ export async function getVerifiedAudienceGeography(
 
 /**
  * Profile ids tied to these catalog shows. A deal link, a show_owner
- * contact email, or a verified ownership proof counts. A catalog id
- * on the profile does not. Fail-soft: a read error yields whatever
+ * contact email, or a verified ownership proof counts. A name match
+ * does not. Fail-soft: a read error yields whatever
  * ties were found, or none.
  */
 export async function getVerifiedProfileTies(
@@ -211,7 +211,7 @@ export async function getVerifiedProfileTies(
   return out;
 }
 
-/** Geography tied to this catalog show id. A catalog-id-only row is ignored. */
+/** Geography tied to this catalog show id. A row with no show id is ignored. */
 export function geographyForIdentity(
   identity: ShowGeoIdentity,
   rows: VerifiedGeography[]

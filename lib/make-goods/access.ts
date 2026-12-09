@@ -1,6 +1,6 @@
 // Who may read a deal's make-goods, and who may approve one.
 // The brand is deals.brand_id or the user on deals.brand_profile_id.
-// The show is deals.show_profile_id. show_profiles.catalog_id is not read.
+// The show is deals.show_profile_id.
 
 import { getBrandProfileByUserId, getShowProfileByUserId } from "@/lib/data/queries";
 import { supabaseAdmin } from "@/lib/supabase/admin";

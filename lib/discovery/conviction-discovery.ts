@@ -5,7 +5,7 @@
 // run. For a campaign whose brief has been interpreted and whose rings the
 // brand has confirmed (2A), this:
 //   1. loads the campaign_pattern + confirmed rings,
-//   2. discovers candidate shows (catalog; YouTube when a brief opts in),
+//   2. discovers candidate shows (open catalog; YouTube when a brief opts in),
 //   3. HARD-excludes Sleep / Meditation / ASMR before scoring (§11),
 //   4. folds simulcast (podcast + YouTube) records into one show,
 //   5. fills audience_purchase_power in-memory from categories
@@ -24,8 +24,7 @@
 //
 // No /campaigns/[id] view (Layer 5), no test/scale tier split (2C). Reasoning
 // is delegated to ./conviction-reasoning (injected dep) so the scorer itself
-// stays LLM-free and the orchestration is testable without a live DB, catalog,
-// or model.
+// stays LLM-free and the orchestration is testable without a live DB or model.
 // ============================================================
 
 import {
@@ -201,8 +200,8 @@ export function isMediumOrAbove(band: ConvictionBand): boolean {
 /**
  * DAI / aggregator-format down-weight seam (§11). Returns a multiplier in
  * [0,1] applied to the composite. **1.0 today — a deliberate no-op.** The only
- * network/publisher signal on a Show is free-text `network` (catalog
- * publisher_name); there is no clean DAI/format flag, and inventing a
+ * network/publisher signal on a Show is free-text `network`. There is no clean
+ * DAI/format flag, and inventing a
  * publisher→DAI mapping is exactly what §11 says not to do. When a curated
  * aggregator-network list or a real format signal lands, return <1 here AND
  * re-derive the band — `score.band` currently reflects Layer 2's un-modified
@@ -347,8 +346,8 @@ export async function runConvictionDiscovery(
   const candidates = mergeSimulcasts(afterDeadYouTube);
   logPlatformCounts("after mergeSimulcasts", candidates);
   // Audience-fit hydration MUST run pre-scoring: the scorer reads these
-  // in-memory candidates, never the shows table. DB-first (backfilled rows),
-  // then catalog demographics for the rest. Fail-soft twice over (internal
+  // in-memory candidates, never the shows table. The hydrator stamps ownership
+  // from a slug lookup and does not fetch demographics. Fail-soft twice over (internal
   // error collection + callSafe) — unhydrated candidates score neutral-
   // degraded exactly as before.
   const hydration = await callSafe("hydrateDemographics", () =>
@@ -579,7 +578,7 @@ async function persistCandidate(
 }
 
 /**
- * Maps free-text product/ring topics onto catalog interest buckets. Priority
+ * Maps free-text product/ring topics onto the interest buckets in category-mapping.ts. Priority
  * order: the first ten are PRIMARY buckets (category-ID targeting + per-interest
  * search terms); the last two ("Science", "Food & Cooking") are search-terms-
  * only (extra breadth, no category IDs). Every `interest` here MUST be a
@@ -604,7 +603,7 @@ export const INTEREST_TOPIC_RULES: Array<{ interest: string; pattern: RegExp }> 
 ];
 
 /**
- * Map combined product + ring topic text onto catalog interest buckets (in
+ * Map combined product + ring topic text onto those interest buckets (in
  * priority order, capped) so category-ID targeting + per-interest queries fire —
  * the breadth that turns a 0-candidate query into a real pool. Empty when no
  * topic matches (the brief then falls back to keyword-only discovery).
@@ -621,8 +620,8 @@ export function mapTopicsToInterests(topicText: string): string[] {
  *  - keywords: short product terms from the CATEGORY only (split on / & , ;),
  *    deduped. The verbose key_attributes are deliberately NOT used — they are
  *    sentence-like ("subscription model (Subscribe & Save 20%)") and poison
- *    catalog's text search.
- *  - target_interests: product + ring topics mapped to catalog buckets, so
+ *    a text search.
+ *  - target_interests: product + ring topics mapped to the interest buckets, so
  *    category-ID filtering and per-interest queries fire (without this the
  *    single keyword query returns ~nothing for most briefs).
  */

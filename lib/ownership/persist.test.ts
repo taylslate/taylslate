@@ -152,7 +152,7 @@ afterEach(() => {
 describe("tight claim rule", () => {
   it("does not grant a retired contact source", async () => {
     qualifyingDeal();
-    db.show_contacts[0].source = ["pod", "scan"].join("");
+    db.show_contacts[0].source = "podscan";
     await syncShowClaim(SHOW);
     expect(db.shows[0].ownership_status).toBe("unclaimed");
   });

@@ -3,9 +3,7 @@
 // Batch enrichment: enriches all of an agent's shows that have
 // stale or missing API data (last_api_refresh null or >7 days).
 //
-// Rate limits:
-//   - catalog: 6 seconds between requests (trial: 10 req/min)
-//   - YouTube: 1 second between requests
+// YouTube waits 1 second between requests. Open-catalog reads are local.
 // ============================================================
 
 import { NextResponse } from "next/server";

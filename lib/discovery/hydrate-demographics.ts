@@ -4,9 +4,9 @@
 // Conviction scoring runs on in-memory candidates before persistence.
 // This step fills nothing from a live fetch:
 //
-//   1. One batched slug lookup copies catalog_id onto a candidate that
-//      lacks one, and stamps ownership. Stored demographics and sponsor
-//      lists are not read back onto the candidate.
+//   1. One batched slug lookup stamps ownership from the stored row.
+//      Stored demographics and sponsor lists are not read back onto the
+//      candidate.
 //
 // There is no demographics fetch. Unhydrated candidates score audience fit
 // neutral degraded. fromApi stays 0. Fail-soft: errors are collected, never
@@ -35,10 +35,8 @@ export interface HydrateDemographicsDeps {
   /**
    * Media-kit country shares from show_profiles that showEditGrantIds
    * allows. A deal profile id alone is not a tie. Omitted means skip.
-   * A shared name or show_profiles.catalog_id is not a tie. The catalogId
-   * on the identity is the catalog shows.catalog_id, used for the catalog
-   * demographics fetch, and is not a profile join. Fills country keys the
-   * candidate doesn't already have.
+   * A shared name is not a tie. Fills country keys the candidate doesn't
+   * already have.
    */
   lookupGeography?: (identities: ShowGeoIdentity[]) => Promise<VerifiedGeography[]>;
   /**
@@ -59,7 +57,7 @@ const defaultDeps: HydrateDemographicsDeps = {
 export interface HydrateDemographicsResult {
   /** Candidates hydrated from stored shows rows (no API spend). */
   fromDb: number;
-  /** Candidates hydrated from a live catalog demographics fetch. */
+  /** Always 0. There is no live demographics fetch. */
   fromApi: number;
   /** Candidates still without demographics after both passes. */
   skipped: number;
@@ -75,7 +73,7 @@ export function hasDemographics(d: ShowDemographics | undefined | null): boolean
   return !!d && Object.keys(d).length > 0;
 }
 
-/** Catalog `shows.id`. Discovery ids (`discovered-catalog-…`) are not ties. */
+/** A shows.id is a UUID. Discovery ids such as discovered-opencatalog- are not ties. */
 const CATALOG_SHOW_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -139,8 +137,8 @@ export async function hydrateCandidateDemographics(
     try {
       const identityOf = new Map<Show, ShowGeoIdentity>();
       for (const candidate of candidates) {
-        // The catalog id is the candidate's own id when this show is already
-        // a shows row. A slug from the name is not a tie.
+        // A UUID is this candidate's shows.id. A discovery id or a slug
+        // from the name is not a tie.
         identityOf.set(candidate, {
           showId: catalogShowId(candidate.id),
           contactEmail: candidate.contact?.email || undefined,

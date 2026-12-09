@@ -113,7 +113,7 @@ describe("sourced deal edit grant", () => {
     db.show_contacts.push({
       show_id: SHOW,
       email: "host@show.test",
-      source: ["pod", "scan"].join(""),
+      source: "podscan",
     });
     db.domain_events.push({
       actor_id: USER,
@@ -129,7 +129,7 @@ describe("sourced deal edit grant", () => {
     db.show_contacts.push({
       show_id: SHOW,
       email: "host@show.test",
-      source: ["pod", "scan"].join(""),
+      source: "podscan",
     });
     expect(await canEditShow(USER, SHOW)).toBe(false);
   });

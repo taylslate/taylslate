@@ -109,7 +109,7 @@ export function sanitizeShowProfilePatch(
 ): Partial<Omit<ShowProfile, "id" | "user_id" | "created_at" | "updated_at" | "onboarded_at">> {
   const patch: Partial<ShowProfile> = {};
 
-  // A catalog tie is a deal or a show_owner email match.
+  // A show tie is a deal or a show_owner email match.
   for (const k of [
     "feed_url",
     "show_name",
@@ -237,8 +237,8 @@ export async function PUT(request: NextRequest) {
   }
 
   // Copy parsed country shares onto a shows row only when a verified
-  // tie exists (a deal, or a show_owner email). A stored catalog id is
-  // not a tie. A miss is fine — the profile still holds the parse.
+  // tie exists (a deal, or a show_owner email). A name or slug match is
+  // not a tie. A miss is fine. The profile still holds the parse.
   // Failures here must not fail the save.
   if ("media_kit_text" in patch) {
     await applyAudienceGeographyToShow(result);

@@ -46,9 +46,9 @@ type ScoredShow = { podcastId?: string | null; contactEmail?: string | null; nam
 type CampaignRow = { id: string; name: string | null; scored_shows: ScoredShow[] | null };
 
 const isEmpty = (v: string | null | undefined) => v == null || v.trim() === "";
-// shows.id is a UUID. Some scored_shows came from a catalog-sourced path whose
-// podcastId is a catalog id (e.g. "pd_lz3od9w77wr5vxa8"), which can never match
-// a shows.id — filter those out before the id query and bucket them separately.
+// shows.id is a UUID. Some older scored_shows store a non-UUID podcastId
+// (for example "pd_lz3od9w77wr5vxa8"), which can never match a shows.id.
+// Filter those out before the id query and bucket them separately.
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (v: string | null | undefined): v is string => !!v && UUID_RE.test(v);
 

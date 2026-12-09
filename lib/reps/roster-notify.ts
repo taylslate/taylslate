@@ -8,7 +8,7 @@
 // verified) and deliberately skips the deal ties and show_owner
 // contact-email ties that helper also returns. Those are not an
 // ownership claim worth mailing. The profile id is proofs.user_id.
-// Show name, a contact email, and a catalog id are not match keys.
+// Show name and a contact email are not match keys.
 
 import { logEvent } from "@/lib/data/events";
 import { sendEmail, type SendEmailResult } from "@/lib/email/send";

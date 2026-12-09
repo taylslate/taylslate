@@ -35,7 +35,7 @@ const UNIQUE_VIOLATION = "23505";
 // A claimed lock older than this with no active run is a crash-orphan, stolen
 // by the next claim. Must exceed the worst-case discovery duration: per-ring
 // reasoning runs concurrently at up to ~120s (a primary call plus a refusal
-// fallback, 60s each), on top of catalog discovery and the persistence of every
+// fallback, 60s each), on top of open-catalog and YouTube discovery and the persistence of every
 // kept show. 300s leaves comfortable headroom so a live-but-slow run is never
 // stolen — which also guarantees a late release can't delete a successor's lock
 // (the predecessor is long gone before 300s elapse).
@@ -49,12 +49,7 @@ export type ClaimResult =
        * ONLY this exact row, so a slow predecessor whose lock was TTL-stolen
        * cannot delete the SUCCESSOR's live lock (the successor's row carries a
        * newer created_at). A run is not reliably shorter than the TTL.
-       * A catalog 429 used to sleep for the full Retry-After
-       * (lib/enrichment/catalog.ts and lib/catalog/client.ts), so a
-       * rate-limited run could exceed 300s, get stolen, then finish and
-       * release. That sleep is now capped at 10s, and a Retry-After over
-       * 10s throws instead. A slow run can still be stolen for another
-       * reason. Null only on the fail-open path, where
+       * A slow run can still be stolen. Null only on the fail-open path, where
        * there is no row to fence and release falls back to a best-effort
        * delete-by-campaign_id (the pre-fence behavior, acceptable degradation).
        */

@@ -51,9 +51,8 @@ const UUID =
 const SHOW_KEY =
   /^show:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 const CATALOG_KEY = /^catalog:([1-9][0-9]{0,15})$/;
-const RETIRED_KEY = new RegExp(
-  `^${["pod", "scan"].join("")}:(pd_[A-Za-z0-9]{1,40})$`
-);
+// Old plan keys still use this prefix. They parse and return not found.
+const RETIRED_KEY = /^podscan:(pd_[A-Za-z0-9]{1,40})$/;
 
 export interface DirectSearchHit {
   key: string;

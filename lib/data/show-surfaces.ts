@@ -157,7 +157,7 @@ export async function listPublishedSurfacesForViewer(
  * Catalog shows this profile may attach surfaces to. Candidates come
  * from a deal or a show_owner contact email, then showEditGrantIds
  * keeps only shows this auth user may edit. A bare deal profile id
- * does not attach. A retired catalog id is never the lookup key.
+ * does not attach.
  */
 async function verifiedCatalogShowIds(profile: ShowProfile, email: string): Promise<string[]> {
   if (!profile.id || !profile.user_id) return [];
@@ -308,8 +308,7 @@ async function resolveOwnerShowId(
   profile: ShowProfile
 ): Promise<string | null> {
   // Candidates come from a deal or a show_owner email. showEditGrantIds
-  // keeps a catalog show only when this user may edit it.
-  // A self-reported catalog id is not a tie.
+  // keeps a show only when this user may edit it.
   const verifiedShowIds = await verifiedCatalogShowIds(profile, email);
   let catalogShowId: string | null = null;
   let catalogOwnedByOther = false;

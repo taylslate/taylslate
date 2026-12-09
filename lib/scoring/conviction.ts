@@ -4,9 +4,8 @@
 // Replaces the flat fit score with three NON-GATING sub-scores —
 // audience fit, topical relevance, purchase power — plus a composite
 // and a conviction band. PURE + deterministic: no LLM, no I/O, never
-// throws. Persistence (recordConvictionScore) and catalog vector
-// adjacency live in Layer 3 (the orchestrator) — both are I/O and have
-// no place in a pure function.
+// throws. Persistence (recordConvictionScore) lives in Layer 3 (the
+// orchestrator). This function does not read a vector index.
 //
 // Real-input notes (verified against the live 2A data model, not the
 // spec's assumptions):
@@ -413,9 +412,9 @@ function scoreGender(demo: ShowDemographics, target: TargetAudience | null): num
 // ============================================================
 // Dimension: topical relevance (deterministic lexical / category overlap)
 //
-// catalog vector adjacency (lib/catalog/discover.ts) would sharpen this, but
-// it is async I/O and cannot live in a pure function — it's a Layer-3
-// precompute that can be folded in later. Layer 2 stays lexical-only.
+// Topical relevance is lexical and category overlap. A vector lookup
+// would be async I/O and cannot live in this function. Layer 2 stays
+// lexical-only.
 // ============================================================
 
 interface TopicalResult {

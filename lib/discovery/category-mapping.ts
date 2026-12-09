@@ -1,9 +1,9 @@
 // ============================================================
 // CATEGORY MAPPING
-// Maps Taylslate campaign brief interests to catalog category
-// IDs, YouTube search terms, and diverse discovery queries.
+// Maps Taylslate campaign brief interests to the ct_* ids in this file,
+// YouTube search terms, and discovery query text. Nothing here calls a
+// remote category API.
 //
-// catalog: Uses /episodes/search with text queries + category filters
 // YouTube: one normalized query per confirmed ring (capped at 4). When a
 // run has fewer than 4 ring queries, top up with the interest/keyword query
 // and shorter ring tails. No ring labels: the interest/keyword query alone.
@@ -12,8 +12,8 @@
 import type { DiscoveryBrief } from "./discover-shows";
 
 /**
- * Maps the 18 Taylslate audience interest categories to catalog
- * category IDs. These are the actual ct_* IDs from catalog's /categories endpoint.
+ * Maps the 18 Taylslate audience interest categories to the ct_* ids
+ * this file still pairs with discovery queries.
  */
 const INTEREST_TO_CATEGORY: Record<string, string[]> = {
   "Health & Wellness": ["ct_akrev35b2454ypql", "ct_ox4amd5dkpneyq2r", "ct_3krv4dnrkq579l6o", "ct_rmxeo6n6aowvqpzj", "ct_o9mjlawx3owkdy3r"], // health, fitness, wellness, medicine, mental
@@ -35,7 +35,7 @@ const INTEREST_TO_CATEGORY: Record<string, string[]> = {
  * recovery, fitness shows — not just literal sauna podcasts.
  */
 /**
- * catalog category IDs for removed interests — still accessible via adjacent search.
+ * ct_* ids for interests that are no longer selectable. Adjacent search still uses them.
  * These aren't selectable in the UI but their IDs enrich discovery for related interests.
  */
 const REMOVED_CATEGORY_IDS: Record<string, string[]> = {
@@ -62,8 +62,7 @@ const ADJACENT_INTERESTS: Record<string, string[]> = {
 };
 
 /**
- * Search terms per interest — used to build diverse text queries
- * for catalog's /episodes/search endpoint.
+ * Search terms per interest, used to build discovery text queries.
  */
 const INTEREST_SEARCH_TERMS: Record<string, string[]> = {
   "Health & Wellness": ["fitness", "workout", "wellness", "health", "recovery", "biohacking", "nutrition", "mental health", "longevity", "supplements"],
@@ -88,7 +87,7 @@ const INTEREST_SEARCH_TERMS: Record<string, string[]> = {
 
 /**
  * Maps interests to YouTube search modifiers for better channel discovery.
- * YouTube API requires text-based queries (no category ID system like catalog).
+ * YouTube search is text only.
  */
 const INTEREST_TO_YOUTUBE_TERMS: Record<string, string[]> = {
   "Health & Wellness": ["fitness", "workout", "wellness", "health", "nutrition"],
@@ -104,7 +103,7 @@ const INTEREST_TO_YOUTUBE_TERMS: Record<string, string[]> = {
 };
 
 /**
- * True if `name` is a recognized catalog interest bucket — i.e. it resolves to
+ * True if `name` is a recognized interest bucket — i.e. it resolves to
  * category IDs (INTEREST_TO_CATEGORY) and/or per-interest search terms
  * (INTEREST_SEARCH_TERMS). The source of truth callers validate against so a
  * near-miss bucket name (e.g. "Health and Wellness") is caught instead of
@@ -118,7 +117,7 @@ export function isKnownInterest(name: string): boolean {
 }
 
 /**
- * Convert campaign brief interests to catalog category IDs.
+ * Convert campaign brief interests to the ct_* ids in INTEREST_TO_CATEGORY.
  */
 export function mapInterestsToCategoryIds(interests: string[]): string[] {
   const ids = new Set<string>();
@@ -156,7 +155,7 @@ export function getAdjacentCategoryIds(interests: string[]): string[] {
 }
 
 /**
- * Build 5-6 diverse text queries for catalog /episodes/search.
+ * Build 5-6 text queries from a brief, each paired with ct_* ids from the maps above.
  *
  * Strategy:
  * - Query 1: Direct keywords from brief ("sauna wellness recovery")
