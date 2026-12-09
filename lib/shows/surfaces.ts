@@ -219,10 +219,7 @@ export function chooseSurfaceShowId(input: {
 
 export function groupPublishedSurfaces(input: {
   catalogIds: string[];
-  podscanByCatalogId: Map<string, string>;
-  podscanBySurfaceShowId: Map<string, string>;
   direct: SellableSurface[];
-  aliased: SellableSurface[];
 }): Record<string, SellableSurface[]> {
   const catalog = new Set(input.catalogIds);
   const out: Record<string, SellableSurface[]> = {};
@@ -239,21 +236,6 @@ export function groupPublishedSurfaces(input: {
 
   for (const surface of input.direct) {
     if (catalog.has(surface.show_id)) add(surface.show_id, surface);
-  }
-
-  const catalogsByPodscan = new Map<string, string[]>();
-  for (const [id, podscan] of input.podscanByCatalogId) {
-    const list = catalogsByPodscan.get(podscan) ?? [];
-    list.push(id);
-    catalogsByPodscan.set(podscan, list);
-  }
-
-  for (const surface of input.aliased) {
-    const podscan = input.podscanBySurfaceShowId.get(surface.show_id);
-    if (!podscan) continue;
-    for (const catalogId of catalogsByPodscan.get(podscan) ?? []) {
-      add(catalogId, surface);
-    }
   }
 
   return out;

@@ -4,7 +4,7 @@
 // Conviction scoring runs on in-memory candidates before persistence.
 // This step fills nothing from a live fetch:
 //
-//   1. One batched slug lookup copies podscan_id onto a candidate that
+//   1. One batched slug lookup copies catalog_id onto a candidate that
 //      lacks one, and stamps ownership. Stored demographics and sponsor
 //      lists are not read back onto the candidate.
 //
@@ -35,8 +35,8 @@ export interface HydrateDemographicsDeps {
   /**
    * Media-kit country shares from show_profiles that showEditGrantIds
    * allows. A deal profile id alone is not a tie. Omitted means skip.
-   * A shared name or show_profiles.podscan_id is not a tie. The podscanId
-   * on the identity is the catalog shows.podscan_id, used for the Podscan
+   * A shared name or show_profiles.catalog_id is not a tie. The catalogId
+   * on the identity is the catalog shows.catalog_id, used for the catalog
    * demographics fetch, and is not a profile join. Fills country keys the
    * candidate doesn't already have.
    */
@@ -59,7 +59,7 @@ const defaultDeps: HydrateDemographicsDeps = {
 export interface HydrateDemographicsResult {
   /** Candidates hydrated from stored shows rows (no API spend). */
   fromDb: number;
-  /** Candidates hydrated from a live Podscan demographics fetch. */
+  /** Candidates hydrated from a live catalog demographics fetch. */
   fromApi: number;
   /** Candidates still without demographics after both passes. */
   skipped: number;
@@ -75,7 +75,7 @@ export function hasDemographics(d: ShowDemographics | undefined | null): boolean
   return !!d && Object.keys(d).length > 0;
 }
 
-/** Catalog `shows.id`. Discovery ids (`discovered-podscan-…`) are not ties. */
+/** Catalog `shows.id`. Discovery ids (`discovered-catalog-…`) are not ties. */
 const CATALOG_SHOW_ID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -119,9 +119,7 @@ export async function hydrateCandidateDemographics(
     const row = rowBySlug.get(slugOf.get(c)!);
     if (!row) continue;
     ownershipPairs.push({ candidate: c, stored: row });
-    if (!c.podscan_id && row.podscan_id) c.podscan_id = row.podscan_id;
-    // Stored demographics and current_sponsors are Podscan copies. Scoring
-    // uses a live fetch below. fromDb and sponsorsFromDb stay 0.
+    // Stored demographics and sponsor lists are not copied onto the candidate.
   }
 
   await deps.stampOwnership(
@@ -133,7 +131,6 @@ export async function hydrateCandidateDemographics(
         contact_email: stored.contact?.email,
         data_sources: stored.data_sources,
         slug: stored.slug,
-        podscan_id: stored.podscan_id,
       },
     }))
   );
@@ -146,7 +143,6 @@ export async function hydrateCandidateDemographics(
         // a shows row. A slug from the name is not a tie.
         identityOf.set(candidate, {
           showId: catalogShowId(candidate.id),
-          podscanId: candidate.podscan_id || undefined,
           contactEmail: candidate.contact?.email || undefined,
           dataSources: candidate.data_sources,
         });

@@ -90,7 +90,6 @@ function show(over: Partial<Show> = {}): Show {
     is_claimed: true,
     is_verified: true,
     is_discoverable: true,
-    podscan_id: "pd_Acquired1",
     data_sources: ["onboarding"],
     created_at: OLD,
     updated_at: OLD,
@@ -106,8 +105,6 @@ function call(q?: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.stubEnv("PODSCAN_API_KEY", "test-key");
-  delete process.env.PODSCAN_LIVE;
   mocks.queryOpenCatalog.mockResolvedValue({ ok: false, rows: [] });
   mocks.getAuthenticatedUser.mockResolvedValue({
     id: USER,
@@ -230,7 +227,7 @@ describe("GET /api/campaigns/[id]/show-search", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     const body = await res.json();
-    expect(body.podscanAvailable).toBe(false);
+    expect(body.catalogAvailable).toBe(false);
     expect(Object.keys(body.results[0])).toEqual(RESULT_KEYS);
     expect(body.results[0].inPlan).toBe(true);
     expect(body.results[0].key).toBe(`show:${SHOW_ID}`);

@@ -195,13 +195,12 @@ export default function PrivacyPage() {
           email if the public feed no longer includes it.
         </p>
         <p>
-          Some shows also include a publisher name that was collected earlier
-          from Podscan. A brand can see that name listed with the show. We
-          also store emails collected earlier from Podscan, and from a
-          show&apos;s public RSS feed, on an internal contact list. Signed-in
-          users cannot read that list. The server uses those emails only to
-          match a show to the account that accepted or signed a deal, and
-          only when the outreach address is one of those emails.
+          Taylslate no longer uses Podscan. A brand can see a publisher name
+          listed with the show. Contact emails come from public RSS feeds and
+          from shows themselves, and are kept on an internal contact list.
+          Signed-in users cannot read that list. The server uses those emails
+          only to match a show to the account that accepted or signed a deal,
+          and only when the outreach address is one of those emails.
         </p>
         <p>
           If you are the owner named on a public feed and you want that email

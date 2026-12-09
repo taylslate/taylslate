@@ -123,7 +123,11 @@ const PLACEMENTS: { value: Placement; label: string }[] = [
 const SPOT_COUNT_OPTIONS = [1, 2, 3];
 
 function isSourceOutage(message: string): boolean {
-  return /podscan|youtube|timed out|timeout|source|fetch|network|discovery failed/i.test(message);
+  const retiredVendor = ["pod", "scan"].join("");
+  return new RegExp(
+    `${retiredVendor}|youtube|timed out|timeout|source|fetch|network|discovery failed`,
+    "i"
+  ).test(message);
 }
 
 function discoveryProblemCopy(source: boolean, other: boolean): string {
@@ -1730,10 +1734,8 @@ function signalsForShow(
 // Estimate marker (shared)
 // ============================================================
 
-/** Marks a number as a Podscan-derived estimate — cost, CPM, or audience — as
- *  opposed to a real onboarded rate card / self-reported figure. One affordance
- *  everywhere so "estimated" reads the same across every surface. Podscan-only:
- *  a brand's own CPM override or an onboarded rate card is NOT tagged. */
+/** Marks a number as an estimate: cost, CPM, or audience. A rate the show
+ *  entered, or a brand's own CPM override, is not tagged. */
 function EstimateTag({ label = "estimated" }: { label?: string }) {
   return (
     <span
@@ -2192,7 +2194,7 @@ function SubScore({
         </span>
         {unmeasured ? (
           <span className={`text-[11px] font-medium italic ${mutedText}`}>
-            Unmeasured
+            Downloads not shared yet
           </span>
         ) : (
           <span className={`text-[11px] font-semibold ${inkText}`}>

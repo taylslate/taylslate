@@ -19,13 +19,12 @@ type CampaignRow = {
   expansion_opportunities?: unknown;
 };
 
-type ShowRef = { showId?: string | null; podscanId?: string | null };
+type ShowRef = { showId?: string | null };
 
 type CatalogShow = {
   id: string;
   email: string | null;
   discoverable: boolean;
-  podscanId: string | null;
   claimed: boolean;
   rssUrl: string | null;
   youtubeChannelId: string | null;
@@ -39,10 +38,9 @@ export async function resolveOutreachRecipient(input: {
   userId: string;
   campaignId: string;
   showId?: string | null;
-  podscanId?: string | null;
 }): Promise<ResolvedRecipient> {
   const [resolved] = await resolveMany(input.userId, input.campaignId, [
-    { showId: input.showId, podscanId: input.podscanId },
+    { showId: input.showId },
   ]);
   return resolved ?? { ok: false, reason: "not_found" };
 }
@@ -51,7 +49,6 @@ export async function canReachOut(input: {
   userId: string;
   campaignId: string;
   showId?: string | null;
-  podscanId?: string | null;
 }): Promise<boolean> {
   const resolved = await resolveOutreachRecipient(input);
   return resolved.ok;
@@ -169,26 +166,16 @@ async function resolveMany(
     }
     const onCampaign = campaignShowKeys(campaign);
     const uuidIds: string[] = [];
-    const podscanIds: string[] = [];
     for (const show of shows) {
       for (const id of stringRefs(show)) {
         if (!onCampaign.has(id)) continue;
-        if (UUID.test(id)) {
-          if (!uuidIds.includes(id)) uuidIds.push(id);
-        } else if (!podscanIds.includes(id)) {
-          podscanIds.push(id);
-        }
+        if (UUID.test(id) && !uuidIds.includes(id)) uuidIds.push(id);
       }
     }
     const byId = await catalogById(uuidIds);
-    const podscanGroups = await catalogByPodscan(podscanIds);
-    const matched = [
-      ...byId.values(),
-      ...[...podscanGroups.values()].flat(),
-    ].map((row) => row.id);
+    const matched = [...byId.values()].map((row) => row.id);
     const pitchable = await pitchableShowIds(userId, matched);
-    const byPodscan = choosePodscanShows(podscanGroups, pitchable);
-    return Promise.all(shows.map((show) => resolveOne(onCampaign, byId, byPodscan, pitchable, show)));
+    return Promise.all(shows.map((show) => resolveOne(onCampaign, byId, pitchable, show)));
   } catch {
     console.warn("[relay] recipient", "unknown");
     return shows.map(() => ({ ok: false, reason: "not_found" as const }));
@@ -198,7 +185,6 @@ async function resolveMany(
 async function resolveOne(
   onCampaign: Set<string>,
   byId: Map<string, CatalogShow>,
-  byPodscan: Map<string, CatalogShow>,
   pitchable: Set<string>,
   show: ShowRef
 ): Promise<ResolvedRecipient> {
@@ -209,13 +195,6 @@ async function resolveOne(
   }
   for (const id of uuids) {
     const row = byId.get(id);
-    if (!row) continue;
-    if (!pitchable.has(row.id)) return { ok: false, reason: "not_found" };
-    return finishContact(row);
-  }
-  for (const id of refs) {
-    if (UUID.test(id) || !onCampaign.has(id)) continue;
-    const row = byPodscan.get(id);
     if (!row) continue;
     if (!pitchable.has(row.id)) return { ok: false, reason: "not_found" };
     return finishContact(row);
@@ -258,7 +237,7 @@ async function catalogById(ids: string[]): Promise<Map<string, CatalogShow>> {
   for (const chunk of chunks(ids)) {
     const { data, error } = await supabaseAdmin
       .from("shows")
-      .select("id, contact_email, is_discoverable, podscan_id, is_claimed, rss_url, youtube_channel_id")
+      .select("id, contact_email, is_discoverable, is_claimed, rss_url, youtube_channel_id")
       .in("id", chunk);
     if (error) {
       console.warn("[relay] recipient", error.code ?? "unknown");
@@ -272,56 +251,12 @@ async function catalogById(ids: string[]): Promise<Map<string, CatalogShow>> {
   return found;
 }
 
-async function catalogByPodscan(ids: string[]): Promise<Map<string, CatalogShow[]>> {
-  const found = new Map<string, CatalogShow[]>();
-  for (const chunk of chunks(ids)) {
-    const { data, error } = await supabaseAdmin
-      .from("shows")
-      .select("id, contact_email, is_discoverable, podscan_id, is_claimed, rss_url, youtube_channel_id")
-      .in("podscan_id", chunk);
-    if (error) {
-      console.warn("[relay] recipient", error.code ?? "unknown");
-      continue;
-    }
-    for (const row of (data ?? []) as Array<Record<string, unknown>>) {
-      const show = catalogShow(row);
-      if (!show?.podscanId) continue;
-      const list = found.get(show.podscanId) ?? [];
-      list.push(show);
-      found.set(show.podscanId, list);
-    }
-  }
-  return found;
-}
-
-function choosePodscanShows(
-  groups: Map<string, CatalogShow[]>,
-  pitchable: ReadonlySet<string>
-): Map<string, CatalogShow> {
-  const chosen = new Map<string, CatalogShow>();
-  for (const [podscanId, rows] of groups) {
-    const pick = choosePodscanShow(rows, pitchable);
-    if (pick) chosen.set(podscanId, pick);
-  }
-  return chosen;
-}
-
-function choosePodscanShow(rows: CatalogShow[], pitchable: ReadonlySet<string>): CatalogShow | null {
-  const ordered = [...rows].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  const discoverable = ordered.find((row) => row.discoverable);
-  if (discoverable) return discoverable;
-  const tied = ordered.find((row) => pitchable.has(row.id));
-  if (tied) return tied;
-  return ordered[0] ?? null;
-}
-
 function catalogShow(row: Record<string, unknown>): CatalogShow | null {
   if (typeof row.id !== "string") return null;
   return {
     id: row.id,
     email: validEmail(row.contact_email),
     discoverable: row.is_discoverable === true,
-    podscanId: typeof row.podscan_id === "string" && row.podscan_id.length > 0 ? row.podscan_id : null,
     claimed: row.is_claimed === true,
     rssUrl: typeof row.rss_url === "string" && row.rss_url.trim() ? row.rss_url.trim() : null,
     youtubeChannelId:
@@ -371,9 +306,6 @@ function campaignShowKeys(campaign: CampaignRow): Set<string> {
 function stringRefs(show: ShowRef): string[] {
   const out: string[] = [];
   if (typeof show.showId === "string" && show.showId.length > 0) out.push(show.showId);
-  if (typeof show.podscanId === "string" && show.podscanId.length > 0 && show.podscanId !== show.showId) {
-    out.push(show.podscanId);
-  }
   return out;
 }
 

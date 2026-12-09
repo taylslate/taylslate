@@ -61,7 +61,7 @@ export default function ShowListWithOutreach({
   const byShowKey = useMemo(() => {
     const map = new Map<string, Outreach>();
     for (const o of outreaches) {
-      const key = o.show_id ?? o.podscan_id ?? o.show_name;
+      const key = o.show_id ?? o.show_name;
       map.set(key, o);
     }
     return map;
@@ -82,8 +82,7 @@ export default function ShowListWithOutreach({
           const key = show.podcastId;
           const existing = byShowKey.get(key);
           const composerShow: ComposerShow = {
-            show_id: null,
-            podscan_id: show.podcastId,
+            show_id: show.podcastId,
             show_name: show.name,
             audience_size: show.audienceSize,
             audienceLow: show.audienceLow,

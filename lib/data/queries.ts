@@ -31,7 +31,6 @@ import {
 import type {
   Profile,
   Show,
-  ShowDemographics,
   ShowMediumPriors,
   ShowSurfaces,
   Platform,
@@ -54,8 +53,6 @@ import type {
   UserRole,
 } from "./types";
 import { isBriefV2 } from "./types";
-import { omitClientPodscanId } from "@/lib/shows/profile-podscan";
-
 export const VIEW_AS_COOKIE = "taylslate_view_as";
 
 // ---- Auth & Profiles ----
@@ -1166,7 +1163,7 @@ export async function createShow(
   // a discoverable catalog show. Everyone else derives the slug from the name.
   //
   // When actor is set, this is a session create (POST /api/shows). The request
-  // cannot set is_verified, is_claimed, or podscan_id. A non-admin row is
+  // cannot set is_verified or is_claimed. A non-admin row is
   // inserted with is_discoverable false and agent_id set to the caller.
   // An admin row keeps the is_discoverable and agent_id the route passed in,
   // so an admin create can be discoverable on insert. A non-admin row stays
@@ -1181,7 +1178,6 @@ export async function createShow(
   if (actor) {
     delete requested.is_verified;
     delete requested.is_claimed;
-    delete requested.podscan_id;
     if (!actor.admin) {
       requested.is_discoverable = false;
       requested.agent_id = actor.userId;
@@ -1675,60 +1671,6 @@ export async function updateShowEnrichment(
 }
 
 /**
- * Fill-empty-only Podscan write-back (audience-fit demographics). Sets
- * podscan_id only when currently null and demographics only when currently
- * null/{} — never overwrites an existing value. Fill-empty is coherent
- * because hydration is DB-first: a Podscan fetch only happened when the row
- * had nothing, so this can never discard fresher data.
- *
- * NOT updateShowEnrichment: that helper's empty-check doesn't treat the
- * jsonb `{}` default as empty (so demographics would never write through
- * it). Writes go through supabaseAdmin, same as createShow.
- *
- * Returns true on success or no-op; false only on a write error.
- */
-export async function backfillShowPodscanData(
-  id: string,
-  input: { podscan_id?: string; demographics?: ShowDemographics }
-): Promise<boolean> {
-  const { data: current, error: fetchError } = await supabaseAdmin
-    .from("shows")
-    .select("podscan_id, demographics")
-    .eq("id", id)
-    .single();
-  if (fetchError || !current) {
-    console.error(
-      "[backfillShowPodscanData] fetch failed:",
-      fetchError?.message ?? "no row"
-    );
-    return false;
-  }
-
-  const hasDemo = (d: unknown): boolean =>
-    !!d && typeof d === "object" && Object.keys(d as object).length > 0;
-
-  const updates: Record<string, unknown> = {};
-  if (input.podscan_id && !current.podscan_id) {
-    updates.podscan_id = input.podscan_id;
-  }
-  if (hasDemo(input.demographics) && !hasDemo(current.demographics)) {
-    updates.demographics = input.demographics;
-  }
-  if (Object.keys(updates).length === 0) return true; // nothing to fill
-
-  updates.updated_at = new Date().toISOString();
-  const { error } = await supabaseAdmin
-    .from("shows")
-    .update(updates)
-    .eq("id", id);
-  if (error) {
-    console.error("[backfillShowPodscanData] update failed:", error.message);
-    return false;
-  }
-  return true;
-}
-
-/**
  * Fill-empty write-back for simulcast identity. createShow's slug collision
  * returns the existing row unchanged, so a podcast saved before its YouTube
  * twin was found would stay a single-medium row. Writes surfaces and
@@ -2158,10 +2100,7 @@ export async function upsertShowProfile(
   patch: Partial<Omit<ShowProfile, "id" | "user_id" | "created_at" | "updated_at">>
 ): Promise<ShowProfile | null> {
   const supabase = await createClient();
-  // The user client can update this row. A client-supplied podscan_id is
-  // omitted. Migration 046 is the Data API backstop: a new value is kept
-  // only when it already matches a show this profile is tied to.
-  const safePatch = omitClientPodscanId(patch);
+  const safePatch = patch;
 
   const existing = await getShowProfileByUserId(userId);
 
@@ -2371,7 +2310,7 @@ export interface CreateWave12DealInput {
  * NON-DISCOVERABLE shows row when the outreach isn't tied to a catalog show.
  *
  * deals.show_id is NOT NULL, so a deal cannot be created at accept time without
- * a shows row. Catalog outreaches (Podscan-sourced / claimed) already carry
+ * a shows row. Catalog outreaches already carry
  * outreach.show_id → use it directly. Non-catalog outreaches carry only
  * show_name + sent_to_email → materialize a shows row flagged
  * is_discoverable=false so this transaction artifact never leaks into shared

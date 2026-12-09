@@ -5,7 +5,7 @@
 // run. For a campaign whose brief has been interpreted and whose rings the
 // brand has confirmed (2A), this:
 //   1. loads the campaign_pattern + confirmed rings,
-//   2. discovers candidate shows (Podscan; YouTube when a brief opts in),
+//   2. discovers candidate shows (catalog; YouTube when a brief opts in),
 //   3. HARD-excludes Sleep / Meditation / ASMR before scoring (§11),
 //   4. folds simulcast (podcast + YouTube) records into one show,
 //   5. fills audience_purchase_power in-memory from categories
@@ -24,7 +24,7 @@
 //
 // No /campaigns/[id] view (Layer 5), no test/scale tier split (2C). Reasoning
 // is delegated to ./conviction-reasoning (injected dep) so the scorer itself
-// stays LLM-free and the orchestration is testable without a live DB, Podscan,
+// stays LLM-free and the orchestration is testable without a live DB, catalog,
 // or model.
 // ============================================================
 
@@ -57,14 +57,13 @@ import { categoriesToPurchasePowerScore } from "@/lib/scoring/purchase-power";
 import {
   getCampaignById,
   createShow,
-  backfillShowPodscanData,
   backfillShowMediumFields,
 } from "@/lib/data/queries";
 import {
   hydrateCandidateDemographics,
   type HydrateDemographicsResult,
 } from "./hydrate-demographics";
-import { persistPayloadForShow } from "./podscan-persist";
+import { persistPayloadForShow } from "./format-discovered-show";
 import {
   getLatestCampaignPatternForCampaign,
   getConfirmedRings,
@@ -141,18 +140,9 @@ export interface ConvictionDiscoveryDeps {
    *  Standalone + fail-soft (collects its own errors, never throws); injected
    *  so the orchestrator stays testable without a live DB. */
   tierPortfolio: (campaignPatternId: string) => Promise<TierPortfolioResult>;
-  /** Pre-scoring audience-fit hydration: fill candidate.demographics (+
-   *  podscan_id echo) in place — DB-first by slug, then Podscan demographics
-   *  for the rest. Standalone + fail-soft (collects its own errors, never
-   *  throws), like tierPortfolio. */
+  /** Pre-scoring audience-fit hydration. DB-first by slug. Standalone and
+   *  fail-soft (collects its own errors, never throws), like tierPortfolio. */
   hydrateDemographics: (candidates: Show[]) => Promise<HydrateDemographicsResult>;
-  /** Fill-empty-only write-back for the createShow slug-collision branch —
-   *  an existing row that predates podscan_id/demographics gets them from the
-   *  hydrated candidate (createShow returns the stale row unmodified). */
-  backfillShowPodscanData: (
-    id: string,
-    input: { podscan_id?: string; demographics?: Show["demographics"] }
-  ) => Promise<boolean>;
   /** Fill-empty write-back for surfaces + medium_priors when createShow's
    *  slug collision returns a row saved before the YouTube twin was folded in. */
   backfillShowMediumFields: (
@@ -189,7 +179,6 @@ const defaultDeps: ConvictionDiscoveryDeps = {
   emit: logEvent,
   tierPortfolio: (patternId) => tierCampaignPortfolio(patternId),
   hydrateDemographics: (candidates) => hydrateCandidateDemographics(candidates),
-  backfillShowPodscanData,
   backfillShowMediumFields,
   loadBenchmarks: listBenchmarks,
   loadPriorCampaignCount: countOtherCampaignPatterns,
@@ -212,7 +201,7 @@ export function isMediumOrAbove(band: ConvictionBand): boolean {
 /**
  * DAI / aggregator-format down-weight seam (§11). Returns a multiplier in
  * [0,1] applied to the composite. **1.0 today — a deliberate no-op.** The only
- * network/publisher signal on a Show is free-text `network` (Podscan
+ * network/publisher signal on a Show is free-text `network` (catalog
  * publisher_name); there is no clean DAI/format flag, and inventing a
  * publisher→DAI mapping is exactly what §11 says not to do. When a curated
  * aggregator-network list or a real format signal lands, return <1 here AND
@@ -359,7 +348,7 @@ export async function runConvictionDiscovery(
   logPlatformCounts("after mergeSimulcasts", candidates);
   // Audience-fit hydration MUST run pre-scoring: the scorer reads these
   // in-memory candidates, never the shows table. DB-first (backfilled rows),
-  // then Podscan demographics for the rest. Fail-soft twice over (internal
+  // then catalog demographics for the rest. Fail-soft twice over (internal
   // error collection + callSafe) — unhydrated candidates score neutral-
   // degraded exactly as before.
   const hydration = await callSafe("hydrateDemographics", () =>
@@ -556,21 +545,6 @@ async function persistCandidate(
 ): Promise<string | null> {
   try {
     const saved = await deps.persistShow(persistPayloadForShow(show));
-    // Slug collision: createShow returns the existing row unchanged.
-    // Fill podscan_id only when that row does not have one. Demographics
-    // and the rest of the Podscan payload are not written back.
-    if (saved && show.podscan_id && !saved.podscan_id) {
-      try {
-        await deps.backfillShowPodscanData(saved.id, {
-          podscan_id: show.podscan_id,
-        });
-      } catch (err) {
-        console.warn(
-          `[conviction-discovery] podscan write-back failed for "${show.name}":`,
-          err instanceof Error ? err.message : err
-        );
-      }
-    }
     // Same collision branch for simulcast identity. A podcast row saved
     // before its YouTube twin was discovered comes back without surfaces.
     // Fill-empty only — a row that already has either column is left alone.
@@ -605,14 +579,14 @@ async function persistCandidate(
 }
 
 /**
- * Maps free-text product/ring topics onto Podscan interest buckets. Priority
+ * Maps free-text product/ring topics onto catalog interest buckets. Priority
  * order: the first ten are PRIMARY buckets (category-ID targeting + per-interest
  * search terms); the last two ("Science", "Food & Cooking") are search-terms-
  * only (extra breadth, no category IDs). Every `interest` here MUST be a
- * byte-for-byte key in category-mapping.ts (INTEREST_TO_PODSCAN /
+ * byte-for-byte key in category-mapping.ts (INTEREST_TO_CATEGORY /
  * INTEREST_SEARCH_TERMS) — a near-miss silently maps to nothing and reproduces
  * the empty-query bug. The guard test in conviction-discovery.test.ts asserts
- * this via isKnownPodscanInterest, so a typo fails CI loudly.
+ * this via isKnownInterest, so a typo fails CI loudly.
  */
 export const INTEREST_TOPIC_RULES: Array<{ interest: string; pattern: RegExp }> = [
   { interest: "Health & Wellness", pattern: /\b(health|wellness|wellbeing|fitness|nutrition|protein|supplement|supplements|diet|dietary|recovery|biohack|biohacking|workout|gym|weight|calorie|sugar|collagen|whey|vitamin|fasting|gut|longevity|hydration|electrolyte|probiotic|keto|vegan|organic|snack|snacks|functional food|skincare|beauty|mental health|glp)\b/i },
@@ -630,7 +604,7 @@ export const INTEREST_TOPIC_RULES: Array<{ interest: string; pattern: RegExp }> 
 ];
 
 /**
- * Map combined product + ring topic text onto Podscan interest buckets (in
+ * Map combined product + ring topic text onto catalog interest buckets (in
  * priority order, capped) so category-ID targeting + per-interest queries fire —
  * the breadth that turns a 0-candidate query into a real pool. Empty when no
  * topic matches (the brief then falls back to keyword-only discovery).
@@ -647,8 +621,8 @@ export function mapTopicsToInterests(topicText: string): string[] {
  *  - keywords: short product terms from the CATEGORY only (split on / & , ;),
  *    deduped. The verbose key_attributes are deliberately NOT used — they are
  *    sentence-like ("subscription model (Subscribe & Save 20%)") and poison
- *    Podscan's text search.
- *  - target_interests: product + ring topics mapped to Podscan buckets, so
+ *    catalog's text search.
+ *  - target_interests: product + ring topics mapped to catalog buckets, so
  *    category-ID filtering and per-interest queries fire (without this the
  *    single keyword query returns ~nothing for most briefs).
  */

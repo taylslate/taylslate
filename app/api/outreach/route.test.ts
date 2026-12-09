@@ -79,7 +79,7 @@ function jsonReq(body: unknown): Request {
 const validBody = {
   campaign_id: "c1",
   show: {
-    podscan_id: "p1",
+    show_id: "show-1",
     show_name: "Daily Briefing",
     contact_email: "host@example.test",
     audience_size: 12000,
@@ -222,7 +222,6 @@ describe("POST /api/outreach", () => {
         ...validBody,
         show: {
           ...validBody.show,
-          show_id: null,
           contact_email: "attacker@example.test",
         },
         pitch_body:

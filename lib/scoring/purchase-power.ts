@@ -38,7 +38,7 @@ const TIER_RANK: Record<PurchasePowerTier, number> = {
 //
 // Keys are NORMALIZED (see normalizeCategory): lowercase, "&" → "and",
 // whitespace/underscore/hyphen collapsed to single spaces. Add real-world
-// variants liberally — the source taxonomy (Podscan / seed) is inconsistent
+// variants liberally — the source taxonomy (catalog / seed) is inconsistent
 // ("Health & Medicine", "Fitness", "Beauty", "Society & Culture", ...).
 //
 // Decision B (locked): a BARE "Health & Fitness" → medium. §6 reserves high

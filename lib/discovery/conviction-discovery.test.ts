@@ -16,16 +16,14 @@ import {
   buildDiscoveryBrief,
   mapTopicsToInterests,
   INTEREST_TOPIC_RULES,
-  type ConvictionDiscoveryDeps,
-} from "./conviction-discovery";
+  type ConvictionDiscoveryDeps} from "./conviction-discovery";
 import {
   excludeDeadYouTube,
   excludeExcludedGenres,
   isExcludedGenre,
   mergeSimulcasts,
-  type DiscoveryResult,
-} from "./discover-shows";
-import { isKnownPodscanInterest } from "./category-mapping";
+  type DiscoveryResult} from "./discover-shows";
+import { isKnownInterest } from "./category-mapping";
 import { PURCHASE_POWER_SCORE } from "@/lib/scoring/purchase-power";
 import { OWNERSHIP_RANK_BONUS } from "@/lib/ownership/tier";
 import type {
@@ -35,8 +33,7 @@ import type {
   CampaignPatternRow,
   Platform,
   AovBucket,
-  BrandDecision,
-} from "@/lib/data/types";
+  BrandDecision} from "@/lib/data/types";
 import type { RecordConvictionScoreInput } from "@/lib/data/reasoning-log";
 import type { LogEventInput } from "@/lib/data/events";
 
@@ -44,7 +41,7 @@ import type { LogEventInput } from "@/lib/data/events";
 
 function makeShow(overrides: Partial<Show> = {}): Show {
   const base = {
-    id: "discovered-podscan-x",
+    id: "discovered-show-x",
     name: "Test Show",
     platform: "podcast" as Platform,
     description: "",
@@ -63,8 +60,7 @@ function makeShow(overrides: Partial<Show> = {}): Show {
     is_claimed: false,
     is_verified: false,
     created_at: "2026-01-01T00:00:00.000Z",
-    updated_at: "2026-01-01T00:00:00.000Z",
-  };
+    updated_at: "2026-01-01T00:00:00.000Z"};
   return { ...base, ...overrides } as Show;
 }
 
@@ -81,8 +77,7 @@ function makeRing(overrides: Partial<RingHypothesisRow> = {}): RingHypothesisRow
     brand_confirmed: true,
     brand_decision: "confirmed",
     slot_position: 0,
-    ...overrides,
-  };
+    ...overrides};
 }
 
 function makePattern(
@@ -97,12 +92,10 @@ function makePattern(
     product_attributes: {
       category: "recovery hardware",
       key_attributes: ["cold plunge", "sauna"],
-      ...productAttributes,
-    },
+      ...productAttributes},
     customer_description: null,
     aov_bucket: aov,
-    scoring_weights: null,
-  };
+    scoring_weights: null};
 }
 
 // A show whose category directly matches the ring → topical 85; with default
@@ -110,12 +103,11 @@ function makePattern(
 // purchase power to the high anchor. Net band = medium.
 function recoveryShow(overrides: Partial<Show> = {}): Show {
   return makeShow({
-    id: "discovered-podscan-recovery",
+    id: "discovered-show-recovery",
     name: "Recovery Lab",
     categories: ["business", "recovery"],
     audience_interests: ["recovery"],
-    ...overrides,
-  });
+    ...overrides});
 }
 
 // A show with no topical overlap and no demographics → band low. No longer
@@ -123,12 +115,11 @@ function recoveryShow(overrides: Partial<Show> = {}): Show {
 // ranked below stronger matches.
 function offTopicShow(overrides: Partial<Show> = {}): Show {
   return makeShow({
-    id: "discovered-podscan-offtopic",
+    id: "discovered-show-offtopic",
     name: "Gardening Hour",
     categories: ["gardening"],
     audience_interests: ["gardening"],
-    ...overrides,
-  });
+    ...overrides});
 }
 
 // ---- DI harness ----
@@ -144,11 +135,6 @@ interface DepsHarness {
   tierCalls: string[];
   /** Candidate arrays handed to the pre-scoring demographics hydration. */
   hydrateCalls: Show[][];
-  /** (id, input) pairs from the slug-collision podscan write-back. */
-  backfillCalls: Array<{
-    id: string;
-    input: { podscan_id?: string; demographics?: Show["demographics"] };
-  }>;
   /** (id, input) pairs from the slug-collision surfaces / medium_priors write-back. */
   mediumBackfillCalls: Array<{
     id: string;
@@ -169,7 +155,6 @@ function makeDeps(opts: {
   generateReasoning?: ConvictionDiscoveryDeps["generateReasoning"];
   tierPortfolio?: ConvictionDiscoveryDeps["tierPortfolio"];
   hydrateDemographics?: ConvictionDiscoveryDeps["hydrateDemographics"];
-  backfillShowPodscanData?: ConvictionDiscoveryDeps["backfillShowPodscanData"];
   backfillShowMediumFields?: ConvictionDiscoveryDeps["backfillShowMediumFields"];
 } = {}): DepsHarness {
   const recordCalls: RecordConvictionScoreInput[] = [];
@@ -177,7 +162,6 @@ function makeDeps(opts: {
   const persistCalls: Array<Partial<Show>> = [];
   const tierCalls: string[] = [];
   const hydrateCalls: Show[][] = [];
-  const backfillCalls: DepsHarness["backfillCalls"] = [];
   const mediumBackfillCalls: DepsHarness["mediumBackfillCalls"] = [];
   const harness = { reasoningCalls: 0 };
   let clearCount = 0;
@@ -196,9 +180,8 @@ function makeDeps(opts: {
       opts.discover ??
       (async (): Promise<DiscoveryResult> => ({
         discovered: opts.discovered ?? [],
-        sources: { podscan: 0, youtube: 0, open_catalog: 0 },
-        errors: [],
-      })),
+        sources: { youtube: 0, open_catalog: 0 },
+        errors: []})),
     loadCampaign: async () => ({ platforms: opts.platforms ?? ["podcast"] }),
     loadPattern: async () =>
       opts.pattern === undefined ? makePattern("mid") : opts.pattern,
@@ -239,8 +222,7 @@ function makeDeps(opts: {
           testUnderfilled: true,
           showsClassified: 0,
           persisted: 0,
-          errors: [],
-        };
+          errors: []};
       }),
     // Audience-fit hydration: record every call, then delegate to the
     // override (a test may stamp demographics in place) or a no-op default.
@@ -249,21 +231,13 @@ function makeDeps(opts: {
       if (opts.hydrateDemographics) return opts.hydrateDemographics(candidates);
       return { fromDb: 0, fromApi: 0, skipped: candidates.length, sponsorsFromDb: 0, errors: [] };
     },
-    backfillShowPodscanData: async (id, input) => {
-      backfillCalls.push({ id, input });
-      if (opts.backfillShowPodscanData) {
-        return opts.backfillShowPodscanData(id, input);
-      }
-      return true;
-    },
     backfillShowMediumFields: async (id, input) => {
       mediumBackfillCalls.push({ id, input });
       if (opts.backfillShowMediumFields) {
         return opts.backfillShowMediumFields(id, input);
       }
       return true;
-    },
-  };
+    }};
 
   return {
     deps,
@@ -276,9 +250,7 @@ function makeDeps(opts: {
     },
     clearCalls: () => clearCount,
     hydrateCalls,
-    backfillCalls,
-    mediumBackfillCalls,
-  };
+    mediumBackfillCalls};
 }
 
 // ============================================================
@@ -328,7 +300,7 @@ describe("genre exclusion (§11)", () => {
       makeShow({ id: "s-asmr", name: "Tingle Time", categories: ["ASMR"] }),
     ];
     const kept = excludeExcludedGenres(shows);
-    expect(kept.map((s) => s.id)).toEqual(["discovered-podscan-recovery"]);
+    expect(kept.map((s) => s.id)).toEqual(["discovered-show-recovery"]);
   });
 });
 
@@ -341,8 +313,7 @@ describe("simulcast merge", () => {
         platform: "podcast",
         rss_url: "https://feeds.example/huberman",
         audience_size: 80_000,
-        rate_card: { preroll_cpm: 20, midroll_cpm: 28, postroll_cpm: 14 },
-      }),
+        rate_card: { preroll_cpm: 20, midroll_cpm: 28, postroll_cpm: 14 }}),
       makeShow({
         id: "yt-1",
         name: "Huberman Lab Podcast",
@@ -350,8 +321,7 @@ describe("simulcast merge", () => {
         youtube_channel_id: "UC123",
         audience_size: 120_000,
         price_type: "flat_rate",
-        rate_card: { flat_rate: 5000 },
-      }),
+        rate_card: { flat_rate: 5000 }}),
     ];
     const merged = mergeSimulcasts(shows);
     expect(merged).toHaveLength(1);
@@ -402,14 +372,12 @@ describe("simulcast merge", () => {
         id: "yt-1",
         name: "Same Show",
         platform: "youtube",
-        youtube_channel_id: "UCfirst",
-      }),
+        youtube_channel_id: "UCfirst"}),
       makeShow({
         id: "yt-2",
         name: "Same Show YouTube",
         platform: "youtube",
-        youtube_channel_id: "UCsecond",
-      }),
+        youtube_channel_id: "UCsecond"}),
     ];
     const merged = mergeSimulcasts(shows);
     expect(merged).toHaveLength(1);
@@ -462,11 +430,11 @@ describe("scoreCandidatesAgainstRings (pure)", () => {
     expect(groups).toHaveLength(1);
     const ids = groups[0].shows.map((s) => s.show.id);
     // The off-topic show is now SURFACED, not dropped — curation is by sort order.
-    expect(ids).toContain("discovered-podscan-recovery");
-    expect(ids).toContain("discovered-podscan-offtopic");
+    expect(ids).toContain("discovered-show-recovery");
+    expect(ids).toContain("discovered-show-offtopic");
     // Strong match leads; the off-topic show trails.
-    expect(ids[0]).toBe("discovered-podscan-recovery");
-    expect(ids[ids.length - 1]).toBe("discovered-podscan-offtopic");
+    expect(ids[0]).toBe("discovered-show-recovery");
+    expect(ids[ids.length - 1]).toBe("discovered-show-offtopic");
     // Composite is non-increasing across the group (it is the sort key).
     const comps = groups[0].shows.map((s) => s.score.composite);
     for (let i = 1; i < comps.length; i++) {
@@ -481,8 +449,8 @@ describe("scoreCandidatesAgainstRings (pure)", () => {
     const groups = scoreCandidatesAgainstRings([weak, strong], [makeRing()], makePattern("mid"));
     const shows = groups[0].shows;
     expect(shows.map((entry) => entry.show.id)).toEqual([
-      "discovered-podscan-recovery",
-      "discovered-podscan-offtopic",
+      "discovered-show-recovery",
+      "discovered-show-offtopic",
     ]);
     expect(shows[0].show.ownership_status).toBe("unclaimed");
     expect(shows[1].show.ownership_status).toBe("verified");
@@ -493,18 +461,17 @@ describe("scoreCandidatesAgainstRings (pure)", () => {
 
   it("keeps a show whose geography barely overlaps the target market", () => {
     const weak = makeShow({
-      id: "discovered-podscan-weak-geo",
+      id: "discovered-show-weak-geo",
       name: "Mostly Elsewhere",
       categories: ["Cooking"],
-      demographics: { us: 2, uk: 70, canada: 20, australia: 8 },
-    });
+      demographics: { us: 2, uk: 70, canada: 20, australia: 8 }});
     const groups = scoreCandidatesAgainstRings(
       [weak],
       [makeRing()],
       makePattern("mid", { target_geography: "US" })
     );
     expect(groups[0].shows).toHaveLength(1);
-    expect(groups[0].shows[0].show.id).toBe("discovered-podscan-weak-geo");
+    expect(groups[0].shows[0].show.id).toBe("discovered-show-weak-geo");
     expect(groups[0].shows[0].score.guidanceLines?.join(" ")).toMatch(/Audience geography/);
   });
 });
@@ -541,7 +508,7 @@ describe("buildDiscoveryBrief", () => {
     expect(brief.target_interests).toContain("Health & Wellness"); // protein
     expect(brief.target_interests).toContain("Parenting & Family"); // parents/family ring
     // every emitted interest is a real Podscan bucket (no near-miss keys)
-    for (const i of brief.target_interests) expect(isKnownPodscanInterest(i)).toBe(true);
+    for (const i of brief.target_interests) expect(isKnownInterest(i)).toBe(true);
   });
 
   it("passes confirmed ring labels through for YouTube search, and not as keywords", () => {
@@ -590,7 +557,7 @@ describe("mapTopicsToInterests", () => {
 
   it("every rule bucket resolves byte-for-byte in category-mapping (no silent near-miss)", () => {
     for (const rule of INTEREST_TOPIC_RULES) {
-      expect(isKnownPodscanInterest(rule.interest), rule.interest).toBe(true);
+      expect(isKnownInterest(rule.interest), rule.interest).toBe(true);
     }
   });
 });
@@ -606,9 +573,8 @@ describe("runConvictionDiscovery", () => {
       platforms: ["podcast", "youtube"],
       discover: async (brief) => {
         briefs.push(brief);
-        return { discovered: [], sources: { podscan: 0, youtube: 0, open_catalog: 0 }, errors: [] };
-      },
-    });
+        return { discovered: [], sources: { youtube: 0, open_catalog: 0 }, errors: [] };
+      }});
 
     await runConvictionDiscovery("camp-1", deps);
 
@@ -622,9 +588,8 @@ describe("runConvictionDiscovery", () => {
       platforms: [],
       discover: async (brief) => {
         briefs.push(brief);
-        return { discovered: [], sources: { podscan: 0, youtube: 0, open_catalog: 0 }, errors: [] };
-      },
-    });
+        return { discovered: [], sources: { youtube: 0, open_catalog: 0 }, errors: [] };
+      }});
 
     await runConvictionDiscovery("camp-1", deps);
 
@@ -638,9 +603,8 @@ describe("runConvictionDiscovery", () => {
       platforms: ["podcast"],
       discover: async (brief) => {
         briefs.push(brief);
-        return { discovered: [], sources: { podscan: 0, youtube: 0, open_catalog: 0 }, errors: [] };
-      },
-    });
+        return { discovered: [], sources: { youtube: 0, open_catalog: 0 }, errors: [] };
+      }});
 
     await runConvictionDiscovery("camp-1", deps);
 
@@ -654,8 +618,7 @@ describe("runConvictionDiscovery", () => {
     ];
     const { deps, recordCalls, persistCalls, events } = makeDeps({
       discovered: [recoveryShow()],
-      rings,
-    });
+      rings});
 
     const result = await runConvictionDiscovery("camp-1", deps);
 
@@ -675,27 +638,25 @@ describe("runConvictionDiscovery", () => {
   it("persists every scored show — no conviction floor (below-floor surfaces, ranked)", async () => {
     const { deps, recordCalls } = makeDeps({
       discovered: [recoveryShow(), offTopicShow()],
-      rings: [makeRing()],
-    });
+      rings: [makeRing()]});
     const result = await runConvictionDiscovery("camp-1", deps);
 
     expect(result.candidateCount).toBe(2); // both discovered, both scored
     const scoredIds = recordCalls.map((r) => r.showId);
     expect(scoredIds).toHaveLength(2); // BOTH persisted now — the floor no longer drops the off-topic show
     const ringShows = result.rings[0].shows.map((s) => s.show.id);
-    expect(ringShows).toContain("discovered-podscan-recovery");
-    expect(ringShows).toContain("discovered-podscan-offtopic");
+    expect(ringShows).toContain("discovered-show-recovery");
+    expect(ringShows).toContain("discovered-show-offtopic");
     // Curation is by sort order: the strong match leads, the off-topic trails.
-    expect(ringShows[0]).toBe("discovered-podscan-recovery");
-    expect(ringShows[ringShows.length - 1]).toBe("discovered-podscan-offtopic");
+    expect(ringShows[0]).toBe("discovered-show-recovery");
+    expect(ringShows[ringShows.length - 1]).toBe("discovered-show-offtopic");
   });
 
   it("excludes Sleep / Meditation / ASMR before scoring", async () => {
     const sleep = makeShow({ id: "s-sleep", name: "Sleep With Me", categories: ["Sleep"] });
     const { deps, recordCalls } = makeDeps({
       discovered: [recoveryShow(), sleep],
-      rings: [makeRing()],
-    });
+      rings: [makeRing()]});
     const result = await runConvictionDiscovery("camp-1", deps);
 
     expect(result.candidateCount).toBe(1); // sleep dropped pre-scoring
@@ -710,12 +671,10 @@ describe("runConvictionDiscovery", () => {
       id: "yt-1",
       name: "Recovery Lab",
       platform: "youtube",
-      youtube_channel_id: "UCabc",
-    });
+      youtube_channel_id: "UCabc"});
     const { deps, persistCalls, mediumBackfillCalls } = makeDeps({
       discovered: [pod, yt],
-      rings: [makeRing()],
-    });
+      rings: [makeRing()]});
     const result = await runConvictionDiscovery("camp-1", deps);
 
     expect(result.candidateCount).toBe(1);
@@ -734,8 +693,7 @@ describe("runConvictionDiscovery", () => {
       id: "yt-1",
       name: "Recovery Lab",
       platform: "youtube",
-      youtube_channel_id: "UCabc",
-    });
+      youtube_channel_id: "UCabc"});
     const h = makeDeps({
       discovered: [pod, yt],
       rings: [makeRing()],
@@ -744,9 +702,7 @@ describe("runConvictionDiscovery", () => {
           ...(input as Show),
           id: "uuid-existing",
           surfaces: undefined,
-          medium_priors: undefined,
-        }) as Show,
-    });
+          medium_priors: undefined}) as Show});
     await runConvictionDiscovery("camp-1", h.deps);
     expect(h.mediumBackfillCalls).toHaveLength(1);
     expect(h.mediumBackfillCalls[0].id).toBe("uuid-existing");
@@ -770,7 +726,7 @@ describe("runConvictionDiscovery", () => {
     expect(result.keptShowCount).toBe(1); // still kept (medium+) in-memory
     // The in-memory score still surfaces for the brand.
     expect(result.rings[0].shows[0].persistedShowId).toBeNull();
-    expect(result.rings[0].shows[0].show.id).toBe("discovered-podscan-recovery");
+    expect(result.rings[0].shows[0].show.id).toBe("discovered-show-recovery");
   });
 
   it("scores added-by-brand rings (and only the rings the reader returns)", async () => {
@@ -779,8 +735,7 @@ describe("runConvictionDiscovery", () => {
       makeRing({
         id: "ring-added",
         brand_decision: "added_by_brand" as BrandDecision,
-        slot_position: 1,
-      }),
+        slot_position: 1}),
     ];
     const { deps, recordCalls } = makeDeps({ discovered: [recoveryShow()], rings });
     await runConvictionDiscovery("camp-1", deps);
@@ -793,8 +748,8 @@ describe("runConvictionDiscovery", () => {
     // Two distinct discovered candidates sharing a name → createShow's slug
     // dedup returns the SAME row for both. Only one (show, ring) row must be
     // written, not two.
-    const a = recoveryShow({ id: "discovered-podscan-a", name: "Recovery Lab" });
-    const b = recoveryShow({ id: "discovered-podscan-b", name: "Recovery Lab" });
+    const a = recoveryShow({ id: "discovered-show-a", name: "Recovery Lab" });
+    const b = recoveryShow({ id: "discovered-show-b", name: "Recovery Lab" });
     const { deps, recordCalls } = makeDeps({
       discovered: [a, b],
       rings: [makeRing()],
@@ -822,13 +777,12 @@ describe("runConvictionDiscovery", () => {
     const { deps, recordCalls } = makeDeps({
       discovered: [recoveryShow()],
       rings: [makeRing({ id: "ring-a" })],
-      generateReasoning,
-    });
+      generateReasoning});
 
     await runConvictionDiscovery("camp-1", deps);
 
     expect(recordCalls).toHaveLength(1);
-    expect(recordCalls[0].reasoning).toBe("reasoned:discovered-podscan-recovery:ring-a");
+    expect(recordCalls[0].reasoning).toBe("reasoned:discovered-show-recovery:ring-a");
   });
 
   it("persists null reasoning when Layer 4 fails soft (left every entry null)", async () => {
@@ -840,8 +794,7 @@ describe("runConvictionDiscovery", () => {
     const { deps, recordCalls } = makeDeps({
       discovered: [recoveryShow()],
       rings: [makeRing()],
-      generateReasoning,
-    });
+      generateReasoning});
 
     const result = await runConvictionDiscovery("camp-1", deps);
 
@@ -853,8 +806,7 @@ describe("runConvictionDiscovery", () => {
   it("no regression: a single-ring campaign scores correctly", async () => {
     const { deps, recordCalls } = makeDeps({
       discovered: [recoveryShow()],
-      rings: [makeRing()],
-    });
+      rings: [makeRing()]});
     const result = await runConvictionDiscovery("camp-1", deps);
     expect(recordCalls).toHaveLength(1);
     expect(result.rings).toHaveLength(1);
@@ -863,8 +815,7 @@ describe("runConvictionDiscovery", () => {
   it("fills purchase power in-memory before scoring (column source, not degraded neutral)", async () => {
     const { deps, recordCalls } = makeDeps({
       discovered: [recoveryShow()], // categories include "business" → high anchor
-      rings: [makeRing()],
-    });
+      rings: [makeRing()]});
     await runConvictionDiscovery("camp-1", deps);
     expect(recordCalls[0].purchasePowerScore).toBe(PURCHASE_POWER_SCORE.high);
   });
@@ -872,8 +823,7 @@ describe("runConvictionDiscovery", () => {
   it("guards: no pattern → empty result with an error, nothing scored", async () => {
     const { deps, recordCalls } = makeDeps({
       discovered: [recoveryShow()],
-      pattern: null,
-    });
+      pattern: null});
     const result = await runConvictionDiscovery("camp-1", deps);
     expect(result.campaignPatternId).toBeNull();
     expect(result.rings).toHaveLength(0);
@@ -893,8 +843,7 @@ describe("runConvictionDiscovery", () => {
   it("runs the tier pass once with the pattern id after scoring persists", async () => {
     const { deps, tierCalls } = makeDeps({
       discovered: [recoveryShow()],
-      rings: [makeRing()],
-    });
+      rings: [makeRing()]});
     const result = await runConvictionDiscovery("camp-1", deps);
 
     expect(result.scoredCount).toBeGreaterThan(0);
@@ -907,8 +856,7 @@ describe("runConvictionDiscovery", () => {
     // "nothing scored" now means an empty candidate universe.)
     const { deps, tierCalls } = makeDeps({
       discovered: [],
-      rings: [makeRing()],
-    });
+      rings: [makeRing()]});
     const result = await runConvictionDiscovery("camp-1", deps);
 
     expect(result.scoredCount).toBe(0);
@@ -921,8 +869,7 @@ describe("runConvictionDiscovery", () => {
       rings: [makeRing()],
       tierPortfolio: async () => {
         throw new Error("tiering blew up");
-      },
-    });
+      }});
     // callSafe guards the throw — the run still returns the scored universe.
     const result = await runConvictionDiscovery("camp-1", deps);
     expect(result.scoredCount).toBeGreaterThan(0);
@@ -941,9 +888,7 @@ describe("runConvictionDiscovery", () => {
         testUnderfilled: true,
         showsClassified: 1,
         persisted: 0,
-        errors: ["persist returned false for show x."],
-      }),
-    });
+        errors: ["persist returned false for show x."]})});
     const result = await runConvictionDiscovery("camp-1", deps);
     expect(result.scoredCount).toBeGreaterThan(0);
     expect(result.errors).toContain("persist returned false for show x.");
@@ -957,13 +902,12 @@ describe("runConvictionDiscovery", () => {
   it("hydrates candidates once, pre-scoring, with the post-merge pool", async () => {
     const h = makeDeps({
       discovered: [recoveryShow(), offTopicShow()],
-      rings: [makeRing()],
-    });
+      rings: [makeRing()]});
     await runConvictionDiscovery("camp-1", h.deps);
     expect(h.hydrateCalls).toHaveLength(1);
     expect(h.hydrateCalls[0].map((s) => s.id).sort()).toEqual([
-      "discovered-podscan-offtopic",
-      "discovered-podscan-recovery",
+      "discovered-show-offtopic",
+      "discovered-show-recovery",
     ]);
   });
 
@@ -977,8 +921,7 @@ describe("runConvictionDiscovery", () => {
       hydrateDemographics: async (candidates) => {
         for (const c of candidates) c.demographics = demographics;
         return { fromDb: 0, fromApi: candidates.length, skipped: 0, sponsorsFromDb: 0, errors: [] };
-      },
-    });
+      }});
     await runConvictionDiscovery("camp-1", h.deps);
     expect(h.recordCalls.length).toBeGreaterThan(0);
     // 90% of audience in-range + balanced gender for a mixed target → well
@@ -986,12 +929,8 @@ describe("runConvictionDiscovery", () => {
     for (const call of h.recordCalls) {
       expect(call.audienceFitScore).toBeGreaterThan(50);
     }
-    // Demographics stay on the in-memory candidate for scoring. They are
-    // not written onto the show row.
-    expect(h.persistCalls[0].demographics).toBeUndefined();
-    expect(h.persistCalls[0].audience_size).toBeUndefined();
-    expect(h.persistCalls[0].current_sponsors).toBeUndefined();
-    expect(h.persistCalls[0].podscan_id).toBeUndefined();
+    expect(h.persistCalls[0].demographics).toEqual(demographics);
+    expect(h.persistCalls[0].name).toBe("Recovery Lab");
   });
 
   it("fail-soft: a throwing hydrator never aborts the run (neutral audience fit)", async () => {
@@ -1001,8 +940,7 @@ describe("runConvictionDiscovery", () => {
       pattern: makePattern("mid", TARGETED),
       hydrateDemographics: async () => {
         throw new Error("hydration blew up");
-      },
-    });
+      }});
     const result = await runConvictionDiscovery("camp-1", h.deps);
     expect(result.scoredCount).toBeGreaterThan(0);
     // No demographics → neutral-degraded, exactly the pre-hydration behavior.
@@ -1018,16 +956,13 @@ describe("runConvictionDiscovery", () => {
         fromApi: 2,
         skipped: candidates.length,
         sponsorsFromDb: 0,
-        errors: ["Podscan rate limit during demographics hydration — 3 podcast(s) left unhydrated this run."],
-      }),
-    });
+        errors: ["Podscan rate limit during demographics hydration — 3 podcast(s) left unhydrated this run."]})});
     const result = await runConvictionDiscovery("camp-1", h.deps);
     expect(result.errors.some((e) => e.includes("rate limit"))).toBe(true);
     const scored = h.events.find((e) => e.eventType === "conviction.scored");
     expect(scored?.payload).toMatchObject({
       demographics_from_db: 1,
-      demographics_from_api: 2,
-    });
+      demographics_from_api: 2});
   });
 
   it("scores YouTube shows when every Podscan query returned 429", async () => {
@@ -1036,18 +971,15 @@ describe("runConvictionDiscovery", () => {
       name: "Tube Lab",
       platform: "youtube",
       audience_size: 20000,
-      youtube_channel_id: "UCtube",
-    });
+      youtube_channel_id: "UCtube"});
     const h = makeDeps({
       platforms: ["podcast", "youtube"],
       discover: async () => ({
         discovered: [youtube],
-        sources: { podscan: 0, youtube: 1, open_catalog: 0 },
+        sources: { youtube: 1, open_catalog: 0 },
         errors: [
           'Podscan query "recovery hardware": Podscan API error: 429 Too Many Requests',
-        ],
-      }),
-    });
+        ]})});
     const result = await runConvictionDiscovery("camp-1", h.deps);
     expect(result.scoredCount).toBe(1);
     expect(result.candidateCount).toBe(1);
@@ -1056,61 +988,24 @@ describe("runConvictionDiscovery", () => {
     expect(result.errors.some((message) => message.includes("429"))).toBe(true);
   });
 
-  it("persists podscan_id with the show", async () => {
+  it("persists the discovered show fields", async () => {
     const h = makeDeps({
-      discovered: [recoveryShow({ podscan_id: "pd_rec1" })],
-      rings: [makeRing()],
-    });
+      discovered: [recoveryShow({})],
+      rings: [makeRing()]});
     await runConvictionDiscovery("camp-1", h.deps);
-    expect(h.persistCalls[0].podscan_id).toBe("pd_rec1");
-    expect(h.persistCalls[0].audience_size).toBeUndefined();
-    expect(h.persistCalls[0].demographics).toBeUndefined();
-    expect(h.persistCalls[0].description).toBeUndefined();
-    expect(h.persistCalls[0].current_sponsors).toBeUndefined();
-    // Fresh insert already carries podscan_id. No demographics write-back.
-    expect(h.backfillCalls).toHaveLength(0);
-  });
-
-  it("slug collision: fills podscan_id only onto a stale existing row", async () => {
-    const demographics = { age_25_34: 80, male: 60, female: 40 };
-    const h = makeDeps({
-      discovered: [
-        recoveryShow({ podscan_id: "pd_rec1", demographics }),
-      ],
-      rings: [makeRing()],
-      // Simulate createShow's collision branch: an existing row without
-      // podscan_id comes back unmodified.
-      persistShow: async (input) =>
-        ({
-          ...(input as Show),
-          id: "uuid-existing",
-          podscan_id: undefined,
-          demographics: {},
-        }) as Show,
-    });
-    await runConvictionDiscovery("camp-1", h.deps);
-    expect(h.backfillCalls).toEqual([
-      {
-        id: "uuid-existing",
-        input: { podscan_id: "pd_rec1" },
-      },
-    ]);
+    expect(h.persistCalls[0].name).toBe("Recovery Lab");
+    expect(h.persistCalls[0].categories).toEqual(["business", "recovery"]);
   });
 
   it("a throwing write-back never nullifies a successful persist", async () => {
     const h = makeDeps({
-      discovered: [recoveryShow({ podscan_id: "pd_rec1" })],
+      discovered: [recoveryShow({ })],
       rings: [makeRing()],
       persistShow: async (input) =>
         ({
           ...(input as Show),
           id: "uuid-existing",
-          podscan_id: undefined,
-          demographics: {},
-        }) as Show,
-      backfillShowPodscanData: async () => {
-        throw new Error("write-back blew up");
-      },
+          demographics: {}}) as Show,
     });
     const result = await runConvictionDiscovery("camp-1", h.deps);
     // Persist succeeded → conviction_scores rows still written.
@@ -1124,28 +1019,24 @@ describe("runConvictionDiscovery", () => {
       name: "Recovery Lab",
       platform: "youtube",
       youtube_channel_id: "UCsim",
-      audience_size: 12000,
-    });
+      audience_size: 12000});
     const tube = recoveryShow({
       id: "yt-tube",
       name: "Tube Lab",
       platform: "youtube",
-      audience_size: 20000,
-    });
+      audience_size: 20000});
     const dead = recoveryShow({
       id: "yt-dead",
       name: "Dead Tube",
       platform: "youtube",
-      audience_size: 0,
-    });
+      audience_size: 0});
     const sleep = recoveryShow({
       id: "yt-sleep",
       name: "Sleep Sounds",
       platform: "youtube",
       audience_size: 30000,
       categories: ["sleep"],
-      audience_interests: ["sleep"],
-    });
+      audience_interests: ["sleep"]});
     const discovered = [podcast, simulcast, tube, dead, sleep];
     const rings = [makeRing(), makeRing({ id: "ring-2", slot_position: 1, label: "home cooks" })];
     const pattern = makePattern("mid");
@@ -1157,8 +1048,7 @@ describe("runConvictionDiscovery", () => {
     fillPurchasePower(expectedCandidates);
     const expectedGroups = scoreCandidatesAgainstRings(expectedCandidates, rings, pattern, {
       benchmarks: [],
-      firstTimeBrand: false,
-    });
+      firstTimeBrand: false});
 
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -1170,10 +1060,8 @@ describe("runConvictionDiscovery", () => {
         platforms: ["podcast", "youtube"],
         discover: async () => ({
           discovered,
-          sources: { podscan: 1, youtube: 4, open_catalog: 0 },
-          errors: discoveryErrors,
-        }),
-      });
+          sources: { youtube: 4, open_catalog: 0 },
+          errors: discoveryErrors})});
       const result = await runConvictionDiscovery("camp-1", deps);
 
       expect(result.errors).toEqual(discoveryErrors);
@@ -1210,10 +1098,8 @@ describe("runConvictionDiscovery", () => {
         discovered: [recoveryShow()],
         discover: async () => ({
           discovered: [recoveryShow()],
-          sources: { podscan: 0, youtube: 0, open_catalog: 0 },
-          errors: [raw],
-        }),
-      });
+          sources: { youtube: 0, open_catalog: 0 },
+          errors: [raw]})});
       const result = await runConvictionDiscovery("camp-1", deps);
       const warned = warn.mock.calls.map((call) => call.map((part) => String(part)).join(" ")).join("\n");
       const stored = result.errors.join("\n");

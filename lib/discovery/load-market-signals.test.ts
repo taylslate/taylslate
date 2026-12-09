@@ -5,8 +5,7 @@ vi.mock("@/lib/supabase/admin", () => ({ supabaseAdmin: { from: vi.fn() } }));
 import {
   loadMarketSignalsForShows,
   type MarketSignalDeps,
-  type MarketSignalShowRef,
-} from "./load-market-signals";
+  type MarketSignalShowRef} from "./load-market-signals";
 import type { MarketSignal } from "./market-signals";
 
 const SHOW = "11111111-1111-4111-8111-111111111111";
@@ -15,7 +14,6 @@ const OTHER = "22222222-2222-4222-8222-222222222222";
 function ref(over: Partial<MarketSignalShowRef> = {}): MarketSignalShowRef {
   return {
     showId: SHOW,
-    podscanId: "pd_lab",
     currentSponsors: [],
     pastSponsors: [],
     audienceSize: 40_000,
@@ -23,8 +21,7 @@ function ref(over: Partial<MarketSignalShowRef> = {}): MarketSignalShowRef {
     costBasis: "derived",
     cpmUsedCents: 2200,
     rateCard: { midroll_cpm: 22 },
-    ...over,
-  };
+    ...over};
 }
 
 function deps(over: Partial<MarketSignalDeps> = {}): MarketSignalDeps {
@@ -34,8 +31,7 @@ function deps(over: Partial<MarketSignalDeps> = {}): MarketSignalDeps {
     dealsForShowIds: async () => [],
     showSponsorsForShowIds: async () => [],
     brandNamesByProfileIds: async () => new Map(),
-    ...over,
-  };
+    ...over};
 }
 
 function value(signals: MarketSignal[], id: MarketSignal["id"]): string {
@@ -45,7 +41,7 @@ function value(signals: MarketSignal[], id: MarketSignal["id"]): string {
 describe("loadMarketSignalsForShows", () => {
   it("keeps every show and does not turn a banded CPM into a price", async () => {
     const result = await loadMarketSignalsForShows(
-      [ref(), ref({ showId: OTHER, podscanId: "pd_other", currentSponsors: ["LMNT"] })],
+      [ref(), ref({ showId: OTHER, currentSponsors: ["LMNT"] })],
       { productCategory: "Saunas", exclusions: ["Plunge"], exclusionText: null },
       deps()
     );
@@ -64,20 +60,17 @@ describe("loadMarketSignalsForShows", () => {
       {
         id: "profile-1",
         brandHistory: [{ brand_name: "LMNT", category: "Electrolytes", deal_type: "annual" }],
-        expectedCpm: 26,
-      },
+        expectedCpm: 26},
     ]);
     const result = await loadMarketSignalsForShows(
-      [ref(), ref({ showId: OTHER, podscanId: "pd_unrelated" })],
+      [ref(), ref({ showId: OTHER })],
       { productCategory: "Electrolytes", exclusions: null, exclusionText: "LMNT" },
       deps({
         lookupProfileTies: async (identities) => {
           expect(identities.map((row) => row.showId)).toEqual([SHOW, OTHER]);
-          expect(identities.every((row) => row.podscanId == null)).toBe(true);
           return [];
         },
-        showProfilesByIds: fetchProfiles,
-      })
+        showProfilesByIds: fetchProfiles})
     );
 
     expect(fetchProfiles).not.toHaveBeenCalled();
@@ -90,7 +83,7 @@ describe("loadMarketSignalsForShows", () => {
 
   it("reads history through a deal's show profile when podscan ids differ", async () => {
     const result = await loadMarketSignalsForShows(
-      [ref({ podscanId: null })],
+      [ref({})],
       { productCategory: null, exclusions: null, exclusionText: null },
       deps({
         lookupProfileTies: async () => [{ showId: SHOW, profileId: "profile-9" }],
@@ -105,8 +98,7 @@ describe("loadMarketSignalsForShows", () => {
             cpmRate: 18,
             agreedCpm: null,
             netPerEpisode: 0,
-            grossPerEpisode: null,
-          },
+            grossPerEpisode: null},
         ],
         showProfilesByIds: async (ids) => {
           expect(ids).toEqual(["profile-9"]);
@@ -114,11 +106,9 @@ describe("loadMarketSignalsForShows", () => {
             {
               id: "profile-9",
               brandHistory: [{ brand_name: "Whoop", category: "Wearables", deal_type: "one-off" }],
-              expectedCpm: null,
-            },
+              expectedCpm: null},
           ];
-        },
-      })
+        }})
     );
 
     expect(value(result[SHOW], "advertisers")).toBe("Whoop (Wearables)");
@@ -144,8 +134,7 @@ describe("loadMarketSignalsForShows", () => {
             cpmRate: 20,
             agreedCpm: 32,
             netPerEpisode: 0,
-            grossPerEpisode: null,
-          },
+            grossPerEpisode: null},
           {
             showId: SHOW,
             showProfileId: null,
@@ -156,8 +145,7 @@ describe("loadMarketSignalsForShows", () => {
             cpmRate: 32,
             agreedCpm: 32,
             netPerEpisode: 0,
-            grossPerEpisode: null,
-          },
+            grossPerEpisode: null},
           {
             showId: SHOW,
             showProfileId: null,
@@ -168,8 +156,7 @@ describe("loadMarketSignalsForShows", () => {
             cpmRate: 99,
             agreedCpm: 99,
             netPerEpisode: 0,
-            grossPerEpisode: null,
-          },
+            grossPerEpisode: null},
           {
             showId: SHOW,
             showProfileId: null,
@@ -180,10 +167,8 @@ describe("loadMarketSignalsForShows", () => {
             cpmRate: 15,
             agreedCpm: null,
             netPerEpisode: 0,
-            grossPerEpisode: null,
-          },
-        ],
-      })
+            grossPerEpisode: null},
+        ]})
     );
 
     expect(value(result[SHOW], "advertisers")).toBe("Eight Sleep, Momentous");
@@ -199,8 +184,7 @@ describe("loadMarketSignalsForShows", () => {
       { productCategory: null, exclusions: null, exclusionText: null },
       deps({
         lookupProfileTies: async () => null,
-        dealsForShowIds: async () => null,
-      })
+        dealsForShowIds: async () => null})
     );
     expect(value(result[SHOW], "advertisers")).toBe("LMNT");
     expect(value(result[SHOW], "renewal")).toBe("unknown");
@@ -213,8 +197,7 @@ describe("loadMarketSignalsForShows", () => {
       deps({
         lookupProfileTies: async () => {
           throw new Error("down");
-        },
-      })
+        }})
     );
     expect(Object.keys(result)).toHaveLength(2);
     expect(result[SHOW]).toHaveLength(5);

@@ -56,7 +56,6 @@ export default async function CampaignOutreachPage({
         campaignId: id,
         shows: selectedShows.map((show) => ({
           showId: show.podcastId,
-          podscanId: show.podcastId,
         })),
       })
     : selectedShows.map(() => false);

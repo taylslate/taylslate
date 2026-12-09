@@ -13,12 +13,10 @@ const db = {
   show_profiles: [] as Row[],
   profiles: [] as Row[],
   deals: [] as Row[],
-  show_ownership_proofs: [] as Row[],
-};
+  show_ownership_proofs: [] as Row[]};
 
 const authEmails = vi.hoisted(() => ({
-  byId: new Map<string, string>(),
-}));
+  byId: new Map<string, string>()}));
 
 vi.mock("@/lib/auth/auth-email", () => ({
   getAuthEmail: async (userId: string) => authEmails.byId.get(userId) ?? null,
@@ -28,8 +26,7 @@ vi.mock("@/lib/auth/auth-email", () => ({
       if (value.toLowerCase() === wanted) return id;
     }
     return null;
-  },
-}));
+  }}));
 
 const filtersSeen: Array<{ table: string; filters: Filter[] }> = [];
 
@@ -71,14 +68,9 @@ vi.mock("@/lib/supabase/admin", () => ({
               user: {
                 id,
                 email,
-                email_confirmed_at: "2026-01-01T00:00:00.000Z",
-              },
-            },
-            error: null,
-          });
-        },
-      },
-    },
+                email_confirmed_at: "2026-01-01T00:00:00.000Z"}},
+            error: null});
+        }}},
     from(table: string) {
       const filters: Filter[] = [];
       let payload: Row | null = null;
@@ -122,20 +114,16 @@ vi.mock("@/lib/supabase/admin", () => ({
           } catch (err) {
             return Promise.reject(err).then(resolve, reject);
           }
-        },
-      };
+        }};
       return api;
-    },
-  },
-}));
+    }}}));
 
 import { ownerShowSlug } from "@/lib/shows/surfaces";
 import {
   applyAudienceGeographyToShow,
   geographyForIdentity,
   getVerifiedAudienceGeography,
-  getVerifiedProfileTies,
-} from "./apply-geography";
+  getVerifiedProfileTies} from "./apply-geography";
 
 const CATALOG_ID = "11111111-1111-1111-1111-111111111111";
 const OTHER_ID = "22222222-2222-2222-2222-222222222222";
@@ -146,11 +134,9 @@ function seedCatalog() {
       id: CATALOG_ID,
       slug: "smartless",
       name: "SmartLess",
-      podscan_id: "pd_smartless",
       contact_email: "host@smartless.com",
       data_sources: ["podscan"],
-      demographics: { us: 70, male: 55 },
-    },
+      demographics: { us: 70, male: 55 }},
   ];
   db.show_profiles = [
     {
@@ -158,9 +144,7 @@ function seedCatalog() {
       user_id: "user-imposter",
       show_name: "SmartLess",
       show_slug: "smartless",
-      podscan_id: null,
-      audience_geography: { uk: 99 },
-    },
+      audience_geography: { uk: 99 }},
   ];
   db.profiles = [{ id: "user-imposter", email: "imposter@example.com" }];
   authEmails.byId.clear();
@@ -177,8 +161,7 @@ describe("audience geography ties", () => {
     const ok = await applyAudienceGeographyToShow({
       id: "prof-imposter",
       user_id: "user-imposter",
-      audience_geography: { uk: 99 },
-    });
+      audience_geography: { uk: 99 }});
     expect(ok).toBe(true);
     expect(db.shows[0].demographics).toEqual({ us: 70, male: 55 });
     expect(filtersSeen.some((call) => call.filters.some((filter) => filter.column === "slug"))).toBe(
@@ -193,10 +176,8 @@ describe("audience geography ties", () => {
     const rows = await getVerifiedAudienceGeography([
       {
         showId: CATALOG_ID,
-        podscanId: "pd_smartless",
         contactEmail: "host@smartless.com",
-        dataSources: ["podscan"],
-      },
+        dataSources: ["podscan"]},
     ]);
     expect(rows).toEqual([]);
     expect(
@@ -209,18 +190,14 @@ describe("audience geography ties", () => {
       id: OTHER_ID,
       slug: "other-show",
       name: "Other Show",
-      podscan_id: "pd_other",
       contact_email: "other@example.com",
       data_sources: ["podscan"],
-      demographics: { us: 10 },
-    });
+      demographics: { us: 10 }});
     db.show_profiles[0].podscan_id = "pd_other";
     const ok = await applyAudienceGeographyToShow({
       id: "prof-imposter",
       user_id: "user-imposter",
-      podscan_id: "pd_other",
-      audience_geography: { uk: 99 },
-    });
+      audience_geography: { uk: 99 }});
     expect(ok).toBe(true);
     expect(db.shows[0].demographics).toEqual({ us: 70, male: 55 });
     expect(db.shows[1].demographics).toEqual({ us: 10 });
@@ -234,19 +211,15 @@ describe("audience geography ties", () => {
       id: OTHER_ID,
       slug: "other-show",
       name: "Other Show",
-      podscan_id: "pd_other",
       contact_email: "other@example.com",
       data_sources: ["podscan"],
-      demographics: { us: 10 },
-    });
+      demographics: { us: 10 }});
     db.deals.push({ show_id: CATALOG_ID, show_profile_id: "prof-imposter" });
     db.show_profiles[0].podscan_id = "pd_other";
     const ok = await applyAudienceGeographyToShow({
       id: "prof-imposter",
       user_id: "user-imposter",
-      podscan_id: "pd_other",
-      audience_geography: { canada: 12 },
-    });
+      audience_geography: { canada: 12 }});
     expect(ok).toBe(true);
     expect(db.shows[0].demographics).toEqual({ us: 70, male: 55 });
     expect(db.shows[1].demographics).toEqual({ us: 10 });
@@ -256,8 +229,7 @@ describe("audience geography ties", () => {
     db.deals.push({ show_id: CATALOG_ID, show_profile_id: "prof-imposter" });
     const ok = await applyAudienceGeographyToShow({
       id: "prof-imposter",
-      audience_geography: { canada: 12 },
-    });
+      audience_geography: { canada: 12 }});
     expect(ok).toBe(true);
     expect(db.shows[0].demographics).toEqual({ us: 70, male: 55 });
     expect(filtersSeen).toEqual([]);
@@ -269,8 +241,7 @@ describe("audience geography ties", () => {
     const ok = await applyAudienceGeographyToShow({
       id: "prof-imposter",
       user_id: "user-imposter",
-      audience_geography: { australia: 8 },
-    });
+      audience_geography: { australia: 8 }});
     expect(ok).toBe(true);
     expect(db.shows[0].demographics).toEqual({ us: 70, male: 55 });
   });
@@ -282,8 +253,7 @@ describe("audience geography ties", () => {
     const ok = await applyAudienceGeographyToShow({
       id: "prof-imposter",
       user_id: "user-imposter",
-      audience_geography: { australia: 8 },
-    });
+      audience_geography: { australia: 8 }});
     expect(ok).toBe(true);
     expect(db.shows[0].demographics).toEqual({ male: 55, australia: 8 });
   });
@@ -296,8 +266,7 @@ describe("audience geography ties", () => {
     const ok = await applyAudienceGeographyToShow({
       id: "prof-imposter",
       user_id: "user-imposter",
-      audience_geography: { australia: 8 },
-    });
+      audience_geography: { australia: 8 }});
     expect(ok).toBe(true);
     expect(db.shows[0].demographics).toEqual({ us: 70, male: 55 });
   });
@@ -307,8 +276,7 @@ describe("audience geography ties", () => {
     const ok = await applyAudienceGeographyToShow({
       id: "prof-imposter",
       user_id: "user-imposter",
-      audience_geography: { australia: 8 },
-    });
+      audience_geography: { australia: 8 }});
     expect(ok).toBe(true);
     expect(db.shows[0].demographics).toEqual({ us: 70, male: 55 });
   });
@@ -320,25 +288,19 @@ describe("geography lookup", () => {
       id: OTHER_ID,
       slug: "other-show",
       name: "Other Show",
-      podscan_id: "pd_other",
       contact_email: "other@example.com",
       data_sources: ["podscan"],
-      demographics: { us: 10 },
-    });
+      demographics: { us: 10 }});
     db.show_profiles[0].podscan_id = "pd_other";
     const rows = await getVerifiedAudienceGeography([
       {
         showId: CATALOG_ID,
-        podscanId: "pd_smartless",
         contactEmail: "host@smartless.com",
-        dataSources: ["podscan"],
-      },
+        dataSources: ["podscan"]},
       {
         showId: OTHER_ID,
-        podscanId: "pd_other",
         contactEmail: "other@example.com",
-        dataSources: ["podscan"],
-      },
+        dataSources: ["podscan"]},
     ]);
     expect(rows).toEqual([]);
     expect(
@@ -356,10 +318,8 @@ describe("geography lookup", () => {
     const rows = await getVerifiedAudienceGeography([
       {
         showId: CATALOG_ID,
-        podscanId: "pd_smartless",
         contactEmail: "host@smartless.com",
-        dataSources: ["podscan"],
-      },
+        dataSources: ["podscan"]},
     ]);
     expect(rows).toEqual([]);
   });
@@ -372,8 +332,7 @@ describe("geography lookup", () => {
       {
         showId: CATALOG_ID,
         contactEmail: "imposter@example.com",
-        dataSources: ["show_owner"],
-      },
+        dataSources: ["show_owner"]},
     ]);
     expect(rows).toEqual([{ showId: CATALOG_ID, geography: { uk: 99 } }]);
   });
@@ -381,13 +340,13 @@ describe("geography lookup", () => {
   it("ignores a geography row keyed only by podscan id", () => {
     expect(
       geographyForIdentity(
-        { showId: CATALOG_ID, podscanId: "pd_smartless" },
-        [{ podscanId: "pd_smartless", geography: { uk: 99 } }]
+        { showId: CATALOG_ID },
+        [{ geography: { uk: 99 } }]
       )
     ).toBeNull();
     expect(
       geographyForIdentity(
-        { showId: CATALOG_ID, podscanId: "pd_smartless" },
+        { showId: CATALOG_ID },
         [{ showId: CATALOG_ID, geography: { uk: 4 } }]
       )
     ).toEqual({ uk: 4 });
@@ -397,10 +356,8 @@ describe("geography lookup", () => {
 describe("verified profile ties", () => {
   const identity = {
     showId: CATALOG_ID,
-    podscanId: "pd_smartless",
     contactEmail: "host@smartless.com",
-    dataSources: ["podscan"],
-  };
+    dataSources: ["podscan"]};
 
   it("does not tie a profile that only shares the catalog podscan id", async () => {
     db.show_profiles[0].podscan_id = "pd_smartless";
@@ -441,9 +398,7 @@ describe("verified profile ties", () => {
     db.show_ownership_proofs.push({
       show_id: CATALOG_ID,
       show_profile_id: "prof-imposter",
-      status: "verified",
-      podscan_id: "pd_smartless",
-    });
+      status: "verified"});
     expect(await getVerifiedProfileTies([identity])).toEqual([
       { showId: CATALOG_ID, profileId: "prof-imposter" },
     ]);
@@ -473,8 +428,7 @@ describe("verified profile ties", () => {
     db.show_ownership_proofs.push({
       show_id: CATALOG_ID,
       show_profile_id: null,
-      status: "verified",
-    });
+      status: "verified"});
     expect(await getVerifiedProfileTies([identity])).toEqual([]);
   });
 });

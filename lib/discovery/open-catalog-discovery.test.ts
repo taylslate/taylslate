@@ -8,8 +8,8 @@ vi.mock("@/lib/catalog/read", () => ({
   searchOpenCatalog: (...args: unknown[]) => searchOpenCatalog(...args),
 }));
 
-import { persistPayloadForShow } from "./podscan-persist";
 import { discoverFromOpenCatalog } from "./open-catalog-discovery";
+import { persistPayloadForShow } from "./format-discovered-show";
 
 const NOW = Date.parse("2026-12-05T00:00:00.000Z");
 
@@ -98,7 +98,6 @@ describe("discoverFromOpenCatalog", () => {
     expect(shows.every((show) => show.contact.email === "")).toBe(true);
     const payload = persistPayloadForShow(shows[0]!);
     expect(JSON.stringify(payload)).not.toContain("owner_email");
-    expect(payload.podscan_id).toBeUndefined();
   });
 
   it("pushes a fixed sentence when the catalog is empty", async () => {

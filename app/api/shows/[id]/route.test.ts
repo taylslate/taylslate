@@ -118,7 +118,6 @@ function catalogShow() {
     demographics: { hhi_100k_plus: 12 },
     current_sponsors: ["Acme"],
     available_slots: 3,
-    podscan_id: "pd_secret",
     data_sources: ["show_owner"],
   };
 }

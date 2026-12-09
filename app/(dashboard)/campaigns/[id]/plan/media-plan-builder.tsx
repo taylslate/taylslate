@@ -449,7 +449,7 @@ export default function MediaPlanBuilder({
             label="Total impressions"
             value={
               audienceTotalDisplay(summary.totalImpressions, "brand").hidden
-                ? "Unmeasured"
+                ? "Downloads not shared yet"
                 : formatImpressions(summary.totalImpressions)
             }
             sub={`${visibleItems.length} show${visibleItems.length === 1 ? "" : "s"}`}
@@ -576,7 +576,7 @@ export default function MediaPlanBuilder({
                       <td className={`px-4 py-3 text-right tabular-nums ${mutedText}`}>
                         <span className="inline-flex items-center justify-end gap-1.5">
                           {audienceLabel.hidden
-                            ? "Unmeasured"
+                            ? "Downloads not shared yet"
                             : (audienceLabel.text ?? (audience == null ? "Unknown" : formatImpressions(audience)))}
                           {!audienceLabel.hidden && show.audienceIsEstimate && <EstTag />}
                         </span>

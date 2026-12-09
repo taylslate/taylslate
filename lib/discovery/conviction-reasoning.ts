@@ -72,7 +72,7 @@ const REASONING_MAX_TOKENS = 3000;
 export const DESCRIPTION_MAX_CHARS = 500;
 
 /**
- * Cap on sponsor names in the per-show prompt line. Podscan sponsor history
+ * Cap on sponsor names in the per-show prompt line. catalog sponsor history
  * runs up to 50 entries (episode_count desc, so the head is the most
  * recurrent); 10 bounds the worst-case ring prompt while keeping the
  * revealed-preference signal intact.

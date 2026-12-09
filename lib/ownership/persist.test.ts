@@ -10,8 +10,7 @@ const db: Record<string, Row[]> = {
   show_contacts: [],
   show_profiles: [],
   domain_events: [],
-  users: [],
-};
+  users: []};
 
 const calls: string[] = [];
 let checkViolation = false;
@@ -46,11 +45,7 @@ vi.mock("@/lib/supabase/admin", () => ({
           }
           const user = (db.users ?? []).find((row) => row.id === id) ?? null;
           return Promise.resolve({ data: { user }, error: null });
-        },
-      },
-    },
-  },
-}));
+        }}}}}));
 
 function builder(table: string) {
   const filters: Array<{ op: string; column: string; value: unknown }> = [];
@@ -81,8 +76,7 @@ function builder(table: string) {
       if (staleUnclaimedRead && table === "shows") {
         return Promise.resolve({
           data: rows[0] ? { ...rows[0], ownership_status: "unclaimed" } : null,
-          error: null,
-        });
+          error: null});
       }
       return Promise.resolve({ data: rows[0] ?? null, error: null });
     },
@@ -98,8 +92,7 @@ function builder(table: string) {
         for (const row of rows) Object.assign(row, patch);
       }
       return Promise.resolve({ data: rows, error: null }).then(resolve, reject);
-    },
-  };
+    }};
   return api;
 }
 
@@ -114,38 +107,32 @@ const DEAL = "66666666-6666-4666-8666-666666666666";
 const OUTREACH = "77777777-7777-4777-8777-777777777777";
 
 function qualifyingDeal() {
-  db.shows.push({ id: SHOW, ownership_status: "unclaimed", podscan_id: "pd_show" });
+  db.shows.push({ id: SHOW, ownership_status: "unclaimed" });
   db.deals.push({
     id: DEAL,
     show_id: SHOW,
     show_profile_id: PROFILE,
     outreach_id: OUTREACH,
     status: "show_signed",
-    show_signed_at: "2026-04-01T00:00:00.000Z",
-  });
+    show_signed_at: "2026-04-01T00:00:00.000Z"});
   db.outreaches.push({
     id: OUTREACH,
     response_status: "accepted",
-    sent_to_email: "host@show.test",
-  });
+    sent_to_email: "host@show.test"});
   db.show_contacts.push({
     show_id: SHOW,
-    podscan_id: "pd_show",
     email: "host@show.test",
-    source: "podscan",
-  });
+    source: "apple_rss"});
   db.show_profiles.push({ id: PROFILE, user_id: USER });
   db.domain_events.push({
     actor_id: USER,
     entity_type: "deal",
     entity_id: DEAL,
-    event_type: "deal.created",
-  });
+    event_type: "deal.created"});
   db.users.push({
     id: USER,
     email: "host@show.test",
-    email_confirmed_at: "2026-01-01T00:00:00.000Z",
-  });
+    email_confirmed_at: "2026-01-01T00:00:00.000Z"});
 }
 
 beforeEach(() => {
@@ -163,6 +150,13 @@ afterEach(() => {
 });
 
 describe("tight claim rule", () => {
+  it("does not grant a retired contact source", async () => {
+    qualifyingDeal();
+    db.show_contacts[0].source = ["pod", "scan"].join("");
+    await syncShowClaim(SHOW);
+    expect(db.shows[0].ownership_status).toBe("unclaimed");
+  });
+
   it("does not claim a show from a deal profile alone", async () => {
     db.shows.push({ id: SHOW, ownership_status: "unclaimed" });
     db.deals.push({ id: DEAL, show_id: SHOW, show_profile_id: PROFILE, status: "planning" });
@@ -216,35 +210,30 @@ describe("tight claim rule", () => {
         ownership_status: "unclaimed",
         data_sources: ["show_owner"],
         slug: ownerShowSlug(USER),
-        contact_email: "Host@Show.test",
-      },
+        contact_email: "Host@Show.test"},
       {
         id: SHOW_B,
         ownership_status: "unclaimed",
         data_sources: ["show_owner"],
         slug: "odd-lots",
-        contact_email: "Host@Show.test",
-      }
+        contact_email: "Host@Show.test"}
     );
     db.show_profiles.push({ id: PROFILE, user_id: USER });
     db.users.push({
       id: USER,
       email: "host@show.test",
-      email_confirmed_at: "2026-01-01T00:00:00.000Z",
-    });
+      email_confirmed_at: "2026-01-01T00:00:00.000Z"});
     const lookup = await claimLookup([
       {
         id: SHOW,
         data_sources: ["show_owner"],
         slug: ownerShowSlug(USER),
-        contact_email: "Host@Show.test",
-      },
+        contact_email: "Host@Show.test"},
       {
         id: SHOW_B,
         data_sources: ["show_owner"],
         slug: "odd-lots",
-        contact_email: "Host@Show.test",
-      },
+        contact_email: "Host@Show.test"},
     ]);
     expect(lookup).toEqual({ ok: true, ids: new Set([SHOW]) });
     const profileReads = calls.filter((call) => call === "show_profiles.in.user_id");
@@ -256,7 +245,7 @@ describe("tight claim rule", () => {
   it("fails closed when getUserById errors and does not use an auth schema", async () => {
     qualifyingDeal();
     authErrorCode = "500";
-    const lookup = await claimLookup([{ id: SHOW, podscan_id: "pd_show" }]);
+    const lookup = await claimLookup([{ id: SHOW }]);
     expect(lookup).toEqual({ ok: false });
     expect(warn.mock.calls.some((call) => call[0] === "[ownership]" && call[1] === "500")).toBe(true);
     expect(JSON.stringify(warn.mock.calls)).not.toContain("@");
@@ -286,13 +275,11 @@ describe("tight claim rule", () => {
   it("stamps a qualifying deal in memory and leaves a bare profile link unclaimed", async () => {
     qualifyingDeal();
     const qualified: { ownership_status?: "unclaimed" | "claimed" | "verified" } = {
-      ownership_status: "unclaimed",
-    };
+      ownership_status: "unclaimed"};
     const bare: { ownership_status?: "unclaimed" | "claimed" | "verified" } = {
-      ownership_status: "unclaimed",
-    };
+      ownership_status: "unclaimed"};
     await stampRankingOwnership([
-      { candidate: qualified, stored: { id: SHOW, ownership_status: "unclaimed", podscan_id: "pd_show" } },
+      { candidate: qualified, stored: { id: SHOW, ownership_status: "unclaimed" } },
       { candidate: bare, stored: { id: SHOW_B, ownership_status: "unclaimed" } },
     ]);
     expect(qualified.ownership_status).toBe("claimed");

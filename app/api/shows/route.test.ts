@@ -66,7 +66,6 @@ function call(extra: Record<string, unknown> = {}) {
         is_discoverable: true,
         is_verified: true,
         is_claimed: true,
-        podscan_id: "pod-1",
         agent_id: "someone-else",
         ...extra,
       }),
@@ -92,7 +91,6 @@ function catalogShow(id: string, email: string) {
     demographics: { hhi_50k_plus: 40 },
     current_sponsors: ["Acme"],
     available_slots: 2,
-    podscan_id: "pd_secret",
     data_sources: ["show_owner"],
   };
 }

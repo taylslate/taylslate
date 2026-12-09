@@ -316,7 +316,7 @@ export default function DiscoveryList({ campaign, surfacesByShowId = {} }: Disco
             <div className="text-xs text-[var(--ts-ink-muted-on-paper)]">Est. Impressions</div>
             <div className="text-lg font-bold text-[var(--ts-ink-on-paper)]">
               {audienceTotalDisplay(planSummary.totalImpressions, "brand").hidden
-                ? "Unmeasured"
+                ? "Downloads not shared yet"
                 : formatNumber(planSummary.totalImpressions)}
             </div>
           </div>
@@ -427,7 +427,7 @@ function ShowRow({
           Audience · est.
         </div>
         <div className="text-sm font-medium text-[var(--ts-ink-on-paper)]">
-          {audienceLabel.hidden ? "Unmeasured" : (audienceLabel.text ?? formatNumber(show.audienceSize))}
+          {audienceLabel.hidden ? "Downloads not shared yet" : (audienceLabel.text ?? formatNumber(show.audienceSize))}
         </div>
       </div>
 

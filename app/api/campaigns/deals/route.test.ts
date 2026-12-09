@@ -22,7 +22,6 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 import { POST } from "./route";
-import { clearLivePodscanCache } from "@/lib/podscan/live";
 
 const HIDDEN = "33333333-3333-4333-8333-333333333333";
 
@@ -76,7 +75,6 @@ beforeEach(() => {
   createCampaign.mockResolvedValue({ id: "camp-1" });
   addDeals.mockImplementation(async (rows: unknown[]) => rows);
   createShow.mockResolvedValue({ id: "made-1", name: "Discovered" });
-  clearLivePodscanCache();
   from.mockImplementation((table: string) => {
     if (table === "shows") return chain({ id: HIDDEN, is_discoverable: false });
     return chain([]);
@@ -152,7 +150,6 @@ describe("POST /api/campaigns/deals flight dates", () => {
       if (table === "shows") {
         return chain({
           audience_size: 0,
-          podscan_id: "pd_night",
           platform: "podcast",
           is_claimed: false,
           data_sources: ["discovery"],

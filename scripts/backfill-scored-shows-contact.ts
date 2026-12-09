@@ -46,8 +46,8 @@ type ScoredShow = { podcastId?: string | null; contactEmail?: string | null; nam
 type CampaignRow = { id: string; name: string | null; scored_shows: ScoredShow[] | null };
 
 const isEmpty = (v: string | null | undefined) => v == null || v.trim() === "";
-// shows.id is a UUID. Some scored_shows came from a podscan-sourced path whose
-// podcastId is a podscan id (e.g. "pd_lz3od9w77wr5vxa8"), which can never match
+// shows.id is a UUID. Some scored_shows came from a catalog-sourced path whose
+// podcastId is a catalog id (e.g. "pd_lz3od9w77wr5vxa8"), which can never match
 // a shows.id — filter those out before the id query and bucket them separately.
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (v: string | null | undefined): v is string => !!v && UUID_RE.test(v);
@@ -108,7 +108,7 @@ async function main() {
         continue;
       }
       if (!isUuid(s.podcastId)) {
-        skipNonUuidId++; // podscan-sourced record, never a shows.id
+        skipNonUuidId++; // not a shows.id
         continue;
       }
       if (!emailById.has(s.podcastId)) {
@@ -138,7 +138,7 @@ async function main() {
   console.log(`Campaigns to change:               ${campaignsAffected}`);
   console.log(`Shows to fill (contactEmail):      ${showsFilled}`);
   console.log(`Records already populated (skip):  ${alreadyPopulated}`);
-  console.log(`Empty, podscan-id (not a shows.id):${skipNonUuidId}`);
+  console.log(`Empty, not a shows.id:${skipNonUuidId}`);
   console.log(`Empty, no matching shows row:      ${skipNoMatchingShow}`);
   console.log(`Empty, shows row has no email:     ${skipShowHasNoEmail}`);
   console.log("");

@@ -5,7 +5,18 @@
 // Uses podcast-level engagement from the listener engagement add-on.
 // ============================================================
 
-import type { PodscanPodcastEngagement } from "@/lib/podscan/types";
+interface PodcastEngagement {
+  avg_mid_roll_ad_engagement_rate?: number | null;
+  avg_completion_rate?: number | null;
+  avg_ad_engagement_rate?: number | null;
+  avg_pre_roll_ad_engagement_rate?: number | null;
+  avg_post_roll_ad_engagement_rate?: number | null;
+  placement_details?: {
+    mid_roll?: { engagement_rate?: number | null };
+    pre_roll?: { engagement_rate?: number | null };
+    post_roll?: { engagement_rate?: number | null };
+  } | null;
+}
 
 /**
  * Score ad engagement for a podcast.
@@ -18,7 +29,7 @@ import type { PodscanPodcastEngagement } from "@/lib/podscan/types";
  * - Pre/post roll engagement bonus (10 points)
  */
 export function scoreAdEngagement(
-  engagement: PodscanPodcastEngagement | null
+  engagement: PodcastEngagement | null
 ): number | null {
   if (!engagement) return null;
 
@@ -40,7 +51,7 @@ export function scoreAdEngagement(
   return Math.round(Math.min(100, Math.max(0, score)));
 }
 
-function scoreMidRoll(engagement: PodscanPodcastEngagement): number {
+function scoreMidRoll(engagement: PodcastEngagement): number {
   const rate = engagement.avg_mid_roll_ad_engagement_rate;
   if (rate == null || rate === 0) {
     // Fall back to placement details if available
@@ -53,7 +64,7 @@ function scoreMidRoll(engagement: PodscanPodcastEngagement): number {
   return mapRate(rate, 40);
 }
 
-function scoreCompletion(engagement: PodscanPodcastEngagement): number {
+function scoreCompletion(engagement: PodcastEngagement): number {
   const rate = engagement.avg_completion_rate;
   if (rate == null || rate === 0) return 15; // neutral
 
@@ -66,13 +77,13 @@ function scoreCompletion(engagement: PodscanPodcastEngagement): number {
   return 8;
 }
 
-function scoreOverallAdEngagement(engagement: PodscanPodcastEngagement): number {
+function scoreOverallAdEngagement(engagement: PodcastEngagement): number {
   const rate = engagement.avg_ad_engagement_rate;
   if (rate == null || rate === 0) return 10; // neutral
   return mapRate(rate, 20);
 }
 
-function scorePlacementBonus(engagement: PodscanPodcastEngagement): number {
+function scorePlacementBonus(engagement: PodcastEngagement): number {
   let bonus = 0;
   const details = engagement.placement_details;
   if (!details) return 5;

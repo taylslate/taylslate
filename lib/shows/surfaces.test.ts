@@ -167,25 +167,18 @@ describe("chooseSurfaceShowId", () => {
 });
 
 describe("groupPublishedSurfaces", () => {
-  it("attaches a private-show surface onto the catalog show that shares its Podscan id", () => {
+  it("does not attach a surface stored on another show", () => {
     const grouped = groupPublishedSurfaces({
       catalogIds: ["catalog"],
-      podscanByCatalogId: new Map([["catalog", "pd_1"]]),
-      podscanBySurfaceShowId: new Map([["private", "pd_1"]]),
       direct: [],
-      aliased: [surface({ id: SURFACE_ID, show_id: "private" })],
     });
-    expect(grouped.catalog).toHaveLength(1);
-    expect(grouped.catalog[0].type).toBe("newsletter");
+    expect(grouped.catalog).toBeUndefined();
   });
 
   it("does not publish a hidden surface", () => {
     const grouped = groupPublishedSurfaces({
       catalogIds: ["catalog"],
-      podscanByCatalogId: new Map(),
-      podscanBySurfaceShowId: new Map(),
       direct: [surface({ published: false })],
-      aliased: [],
     });
     expect(grouped.catalog).toBeUndefined();
   });

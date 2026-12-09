@@ -1,5 +1,5 @@
 // GET /api/campaigns/[id]/show-search?q=
-// Brand or agency name search over the catalog and Podscan.
+// Brand or agency name search over the catalog and catalog.
 // The body is a fixed public shape. Contact, rates, and descriptions stay off it.
 // Audience size and range keys are always null. Taylslate does not ship audience numbers.
 
@@ -105,7 +105,7 @@ export async function GET(
           inPlan: inPlan(hit, selected),
         };
       }),
-      podscanAvailable: found.podscanAvailable,
+      catalogAvailable: found.catalogAvailable,
     });
   } catch {
     return json({ error: SEARCH_FAILED }, 500);

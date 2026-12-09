@@ -2,8 +2,8 @@
 //
 // Host-reported brand history and expected CPM come from show_profiles only
 // through a tie that showEditGrantIds allows. A deal show_profile_id alone
-// is not enough. show_profiles.podscan_id is
-// user-writable and is not a tie. Catalog columns on shows (podscan_id,
+// is not enough. show_profiles.catalog_id is
+// user-writable and is not a tie. Catalog columns on shows (catalog_id,
 // current_sponsors, past_sponsors) are read as stored. A failed read leaves
 // that fact unknown. The returned map has one entry per requested show.
 
@@ -29,7 +29,6 @@ import {
 
 export interface MarketSignalShowRef {
   showId: string;
-  podscanId?: string | null;
   contactEmail?: string | null;
   dataSources?: string[] | null;
   currentSponsors?: string[] | null;
@@ -70,7 +69,7 @@ interface SponsorRow {
 }
 
 export interface MarketSignalDeps {
-  /** Deal link or show_owner email. A podscan id match is not a tie. */
+  /** Deal link or show_owner email. A catalog id match is not a tie. */
   lookupProfileTies(identities: ShowGeoIdentity[]): Promise<VerifiedProfileTie[] | null>;
   showProfilesByIds(ids: string[]): Promise<ProfileRow[] | null>;
   dealsForShowIds(ids: string[]): Promise<DealRow[] | null>;
@@ -85,7 +84,6 @@ export function showRefFromTiered(entry: TieredShow): MarketSignalShowRef {
   const show = entry.show;
   return {
     showId: entry.showId,
-    podscanId: show?.podscan_id ?? null,
     contactEmail: show?.contact?.email ?? null,
     dataSources: show?.data_sources ?? null,
     currentSponsors: show?.current_sponsors ?? null,

@@ -53,7 +53,6 @@ const secretShow = {
   current_sponsors: ["Acme"],
   available_slots: 2,
   agent_id: "agent-secret",
-  podscan_id: "pd_secret",
   data_sources: ["show_owner"],
   price_type: "cpm",
   min_buy: 500,

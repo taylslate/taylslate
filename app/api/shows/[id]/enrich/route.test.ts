@@ -105,15 +105,12 @@ describe("POST /api/shows/[id]/enrich", () => {
       throw new Error(`unexpected ${String(input)}`);
     });
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubEnv("PODSCAN_API_KEY", "test-key");
-    delete process.env.PODSCAN_LIVE;
     canEditShow.mockResolvedValue(true);
     showQuery({
       id: "show-1",
       name: "Night Desk",
       platform: "podcast",
       rss_url: null,
-      podscan_id: null,
     });
 
     const res = await POST(new NextRequest("http://x/api/shows/show-1/enrich", { method: "POST" }), {

@@ -6,7 +6,7 @@ import {
   DEFAULT_SPOT_COUNT,
 } from "./spot-cost";
 import {
-  podscanPodcastToShow,
+  openCatalogRowToShow,
   youtubeChannelToShow,
 } from "./format-discovered-show";
 
@@ -195,17 +195,18 @@ describe("deriveSpotCost — onboarded rate card overrides the estimate", () => 
 });
 
 describe("deriveSpotCost — reuses format-discovered-show bands (no duplicate table)", () => {
-  function podscanShow(audienceSize: number): Show {
-    return podscanPodcastToShow({
-      podcast_id: `p-${audienceSize}`,
-      podcast_name: "Reuse Cast",
-      reach: { audience_size: audienceSize },
+  function bandedShow(audienceSize: number): Show {
+    return openCatalogRowToShow({
+      podcast_index_id: audienceSize,
+      title: "Reuse Cast",
+      audience_low: audienceSize,
+      audience_high: audienceSize,
     });
   }
 
   it("the banded mid-roll CPM changes with audience tier", () => {
-    const small = deriveSpotCost(podscanShow(5000)); // < 10K → $18 mid-roll
-    const large = deriveSpotCost(podscanShow(200000)); // ≥ 200K → $35 mid-roll
+    const small = deriveSpotCost(bandedShow(5000)); // < 10K → $18 mid-roll
+    const large = deriveSpotCost(bandedShow(200000)); // ≥ 200K → $35 mid-roll
     expect(small.cpmUsedCents).toBe(1800);
     expect(large.cpmUsedCents).toBe(3500);
     // (5000/1000) × $18 = $90 → 9000 ; (200000/1000) × $35 = $7,000 → 700000

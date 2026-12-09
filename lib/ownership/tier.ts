@@ -7,8 +7,7 @@
 // A profile link or a brand-typed email is not enough.
 // A verified show_ownership_proofs row is verified, not claimed.
 // A pending proof is still only a tag. An agent roster claim is not a
-// claim. shows.is_claimed is deprecated and is not read. A podscan id
-// is not a tie.
+// claim. shows.is_claimed is deprecated and is not read.
 //
 // Before migration 100 the check constraint rejects 'claimed' (23514).
 // Ranking then uses the rule above in memory. The column stays

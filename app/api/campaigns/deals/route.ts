@@ -4,7 +4,12 @@ import { getAuthenticatedUser, ensureProfile, addDeals, createShow, createCampai
 import { resolveDealFlight } from "@/lib/deals/campaign-flight";
 import { stripCampaignContactKeys } from "@/lib/relay/campaign-contacts";
 import { supabaseAdmin } from "@/lib/supabase/admin";
-import { positiveCount, resolveAudienceSize, type AudienceShow } from "@/lib/podscan/live";
+import {
+  positiveCount,
+  showProvidedAudience,
+  showProvidedCpm,
+  type AudienceFacts,
+} from "@/lib/discovery/plan-audience";
 
 const SHOW_UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -54,13 +59,13 @@ async function existingShowAllowed(userId: string, showId: string): Promise<bool
   }
 }
 
-async function loadShowAudience(showId: string): Promise<AudienceShow | null> {
+async function loadShowAudience(showId: string): Promise<AudienceFacts | null> {
   if (!showId || showId.startsWith("discovered-")) return null;
   try {
     const { data, error } = await supabaseAdmin
       .from("shows")
       .select(
-        "audience_size, podscan_id, platform, is_claimed, ownership_status, data_sources, min_buy"
+        "audience_size, platform, is_claimed, ownership_status, data_sources, min_buy, rate_card"
       )
       .eq("id", showId)
       .maybeSingle();
@@ -68,24 +73,37 @@ async function loadShowAudience(showId: string): Promise<AudienceShow | null> {
       if (error) console.warn("[campaigns/deals] audience", error.code ?? "unknown");
       return null;
     }
-    return data as AudienceShow;
+    return data as AudienceFacts;
   } catch {
     console.warn("[campaigns/deals] audience", "unknown");
     return null;
   }
 }
 
-/** Claimed, then a stored non-Podscan measurement, then a live Podscan value. */
+/** Show-provided downloads, or a YouTube measurement. A missing number is 0. */
 async function downloadsForDeal(
   showId: string,
   fallback: number,
   platform: string
 ): Promise<number> {
   const row = await loadShowAudience(showId);
-  const resolved = row
-    ? await resolveAudienceSize({ ...row, platform: row.platform ?? platform })
-    : null;
-  return resolved ?? positiveCount(fallback) ?? 0;
+  if (row) {
+    const resolved = showProvidedAudience({ ...row, platform: row.platform ?? platform });
+    if (resolved != null) return resolved;
+    if ((row.platform ?? platform) === "youtube") return positiveCount(fallback) ?? 0;
+    return 0;
+  }
+  if (platform === "youtube") return positiveCount(fallback) ?? 0;
+  return 0;
+}
+
+async function cpmForDeal(
+  showId: string,
+  placement: "pre-roll" | "mid-roll" | "post-roll"
+): Promise<number> {
+  const row = await loadShowAudience(showId);
+  if (!row) return 0;
+  return showProvidedCpm(row, placement) ?? 0;
 }
 
 async function callerBrandProfileIds(userId: string): Promise<Set<string>> {
@@ -204,9 +222,10 @@ export async function POST(request: NextRequest) {
         const saved = await createShow({
           name: rec.show_name,
           platform: rec.platform ?? "podcast",
-          audience_size: rec.audience_size,
+          audience_size: 0,
           categories: rec.categories ?? [],
-          rate_card: { midroll_cpm: rec.estimated_cpm },
+          rate_card: {},
+          price_type: "cpm",
           image_url: rec.image_url,
           contact: EMPTY_CONTACT,
           network: rec.network,
@@ -240,7 +259,9 @@ export async function POST(request: NextRequest) {
       rec.audience_size,
       rec.platform ?? "podcast"
     );
-    const netPerEpisode = Math.round((downloads / 1000) * rec.estimated_cpm);
+    const placement = rec.placement === "pre-roll" || rec.placement === "post-roll" ? rec.placement : "mid-roll";
+    const cpm = await cpmForDeal(showId, placement);
+    const netPerEpisode = Math.round((downloads / 1000) * cpm);
     const totalNet = netPerEpisode * rec.num_episodes;
 
     dealsToInsert.push({
@@ -252,11 +273,11 @@ export async function POST(request: NextRequest) {
       placement: rec.placement,
       ad_format: "host_read",
       price_type: "cpm",
-      cpm_rate: rec.estimated_cpm,
+      cpm_rate: cpm,
       guaranteed_downloads: downloads,
       net_per_episode: netPerEpisode,
       gross_per_episode: netPerEpisode,
-      gross_cpm: rec.estimated_cpm,
+      gross_cpm: cpm,
       total_net: totalNet,
       total_gross: totalNet,
       is_scripted: false,

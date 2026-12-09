@@ -35,7 +35,6 @@ beforeEach(() => {
     id: "sp-1",
     user_id: "user-1",
     show_name: "The Daily Briefing",
-    podscan_id: "pd_1",
   });
 });
 

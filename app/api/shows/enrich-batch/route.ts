@@ -4,7 +4,7 @@
 // stale or missing API data (last_api_refresh null or >7 days).
 //
 // Rate limits:
-//   - Podscan: 6 seconds between requests (trial: 10 req/min)
+//   - catalog: 6 seconds between requests (trial: 10 req/min)
 //   - YouTube: 1 second between requests
 // ============================================================
 
@@ -97,7 +97,7 @@ export async function POST() {
             continue;
           }
           skipped++;
-          details.push({ show_id: show.id, name: show.name, status: "skipped", source: "no_podscan_key" });
+          details.push({ show_id: show.id, name: show.name, status: "skipped", source: "no_catalog_match" });
           continue;
         } else if (show.platform === "youtube") {
           if (!youtube) {

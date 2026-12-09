@@ -12,7 +12,7 @@
 // A name match is a suggestion until the row sets confirm. Hidden shows
 // owned by another agent match only on the first three tiers. The result
 // keeps that class and tier, and leaves show_id and show_name empty.
-// show_profiles.podscan_id is not a match field. Nothing here approves a link.
+// show_profiles.catalog_id is not a match field. Nothing here approves a link.
 
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { isShowsAdmin } from "@/lib/shows/can-edit-show";

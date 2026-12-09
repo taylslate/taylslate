@@ -3,7 +3,10 @@ import { normalizeShowMatchKey } from "@/lib/imports/past-campaigns";
 
 const bridge = vi.hoisted(() => ({
   impl: null as null | ((table: string) => unknown),
-  isShowsAdmin: vi.fn(async (_userId: string) => false),
+  isShowsAdmin: vi.fn(async (userId: string) => {
+    void userId;
+    return false;
+  }),
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({
@@ -274,7 +277,6 @@ describe("parseRosterImport", () => {
           {
             name: "Night Desk",
             platform: "podcast",
-            podscan_id: "pd_secret",
             agent_id: OTHER,
             is_claimed: true,
             ownership_status: "verified",
@@ -529,7 +531,6 @@ describe("importRoster matching", () => {
       agent_id: OTHER,
       contact_email: SECRET,
       audience_size: 42,
-      podscan_id: "pd_hidden",
     });
 
     const byName = await run("preview", {
@@ -754,7 +755,6 @@ describe("importRoster commit", () => {
           platform: "podcast",
           contact_email: "host@example.com",
           rss_url: "https://feeds.example.com/fresh",
-          podscan_id: "pd_ignore",
           agent_id: OTHER,
           is_claimed: true,
           ownership_status: "verified",
@@ -976,7 +976,6 @@ describe("importRoster commit", () => {
     catalog({
       id: "show-pod",
       name: "Unrelated",
-      podscan_id: "pd_123",
       is_discoverable: true,
       agent_id: null,
     });

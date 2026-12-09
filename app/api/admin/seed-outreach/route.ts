@@ -200,7 +200,6 @@ export async function POST(request: NextRequest) {
     brand_profile_id: bp.id,
     campaign_id: seededCampaign.id,
     show_id: seededShowId,
-    podscan_id: null,
     show_name: showName,
     proposed_cpm: cpm,
     proposed_episode_count: episodes,

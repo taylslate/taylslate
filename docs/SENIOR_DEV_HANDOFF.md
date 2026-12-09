@@ -5246,3 +5246,27 @@ A DocuSign failure after `persistIoForDeal` used to leave the deal-numbered IO `
 ## ADTYPES1 post dates
 
 Package drafts from IO generate and the package DocuSign document both use `cadenceSpacedPostDates` (start plus i times the cadence, no squeeze into the flight). The edit check compares a legacy draft to that same list. `derivePostDates` still squeezes host-read flights. A payment on the draft's own lines blocks the delete. An IO with `signed_at` set is not rolled back to draft.
+
+## PODSCAN-PURGE (2026-12-08)
+
+### What was built
+
+Podscan is removed from the live app. `archive/podscan`, `lib/podscan`, and `docs/podscan-api.md` are deleted. The RSS owner-email helper moved from `lib/podscan-import/feed.ts` to `lib/owner-email/feed.ts`. Discovery, outreach, and show reads no longer select `podscan_id`. IO and deal prices use a rate and an audience the show or an operator entered, or a YouTube measurement. A discovery band is not a price. Empty audience copy on the discovery list, media plan, and conviction view is "Downloads not shared yet". Brand viewers still do not see audience numbers, so a "from the show" tag was not added. The onboarding audience step no longer prints an estimate. The privacy page says the company no longer uses Podscan.
+
+Migration `supabase/migrations/109_podscan_purge.sql` is written and not applied. It backfills one outreach, clears derived audience and tier CPM keys on unclaimed discovery rows, drops `podscan` from `data_sources`, narrows `private.show_edit_grant` to `apple_rss`, drops `podscan_catalog` and every `podscan_id` column, and adds `show_contacts_show_source_email_key`.
+
+### Where
+
+- `lib/discovery/plan-audience.ts` (`showProvidedAudience`, `storedAudience`)
+- `lib/pdf/io-generator.ts`, `app/api/campaigns/plan/generate-ios/route.ts`, `app/api/campaigns/deals/route.ts`
+- `lib/ownership/edit-rights.ts`, `lib/ownership/persist.ts`
+- `supabase/migrations/109_podscan_purge.sql`
+- `docs/PODSCAN_DATA_POLICY.md`, `docs/jobs/PODSCAN-PURGE.md`
+
+### Tests
+
+`supabase/migrations/109_podscan_purge.test.ts` runs in PGlite. It checks the seed row, a flat rate that survives a CPM key removal, a claimed row, a second run that changes nothing, and that anon and authenticated gain no privilege. Ownership tests check a retired contact source grants nothing.
+
+### Known gaps
+
+Migration 109 is not applied. Apple and Spotify rating estimates are not built. Descriptions, images, categories, network, and contact fields on the cleared rows are left in place. The historical migration 102 fixture still creates the old column so that file's grant can run. Brand screens do not render a show-provided audience number today, so there is no "from the show" tag.

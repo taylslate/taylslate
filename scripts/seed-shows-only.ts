@@ -1,5 +1,5 @@
 #!/usr/bin/env npx tsx
-// Quick seed: just shows from seed data (no Podscan, no FK dependencies)
+// Quick seed: just shows from seed data (no catalog, no FK dependencies)
 
 import { createClient } from "@supabase/supabase-js";
 import { createHash } from "crypto";
@@ -33,7 +33,7 @@ async function main() {
   console.log(`Seeding ${shows.length} shows...\n`);
 
   const rows = shows.map((s) => {
-    const { contact, ...rest } = s;
+    const { contact } = s;
     return {
       id: toUUID(s.id),
       name: s.name,

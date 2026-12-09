@@ -12,7 +12,7 @@ Chris works iteratively, prefers focused step-by-step explanations, and builds f
 
 Taylslate is currently Chris's sole professional focus.
 
-**Technical stack:** Next.js with TypeScript, Supabase backend, Tailwind 4, Vercel deployment, Claude API (Sonnet/Opus) for all AI, DocuSign for e-signatures, Resend for email, Stripe Connect for payments, Podscan for podcast data enrichment, YouTube Data API for YouTube channel enrichment.
+**Technical stack:** Next.js with TypeScript, Supabase backend, Tailwind 4, Vercel deployment, Claude API (Sonnet/Opus) for all AI, DocuSign for e-signatures, Resend for email, Stripe Connect for payments, the open catalog for podcast data, YouTube Data API for YouTube channel enrichment. Podscan was removed Dec 8, 2026.
 
 ---
 
@@ -372,7 +372,7 @@ The discovery agent operates on this abstraction. Conviction reasoning carries a
 See `CLAUDE.md` for full wave-by-wave detail. High level:
 
 - **Waves 1-3 (Feb-Mar 2026):** Supabase foundation, deal transaction loop, show roster + agent onboarding.
-- **Waves 4-7 (Mar 2026):** Show discovery via Podscan + YouTube Data API, scoring engine, discovery list UI, media plan builder.
+- **Waves 4-7 (Mar 2026):** Show discovery via the open catalog and YouTube Data API, scoring engine, discovery list UI, media plan builder. Podscan was removed Dec 8, 2026.
 - **Waves 8-10 (Mar-Apr 2026):** Conversational onboarding (brand + show), brand-profile-aware campaigns.
 - **Wave 11 (April 23, 2026):** Outreach-to-onboarded-show loop. Public pitch page, magic link account creation, accept/counter/decline.
 - **Wave 12 (April 23, 2026):** IO PDF + DocuSign integration + signed PDF storage + day-3/day-14 timeout cron.
@@ -420,10 +420,8 @@ See `CLAUDE.md` for full wave-by-wave detail. High level:
 - **What they are:** Podcast advertising intelligence and measurement. Analytics-focused.
 - **Taylslate differentiation:** Analytics only, no transaction facilitation, no discovery reasoning.
 
-### Podscan (Primary Data Provider, not competitor)
-- **What they are:** 4.4M podcasts, 51M episodes, real-time API, MCP server. Founder (Arvid Kahl) encourages building on their API.
-- **Taylslate use:** Category Leaders, Podcast Search, Discover endpoints. Pool building (500 shows/category), filtered search, vector similarity. Professional plan.
-- **Key future primitive:** "Find shows like this one" using Discover endpoint (vector similarity) — first-class UI element, preference signal capture for learning. Competitive differentiator vs. VeritoneOne's Rolodex model.
+### Podscan (removed Dec 8, 2026)
+- The vendor was cancelled. Taylslate does not call it. Podcast discovery uses the open catalog. See `docs/PODSCAN_DATA_POLICY.md`. Migration 109 is written and not applied.
 
 ### Rephonic (Alternative Data Provider)
 - **What they are:** 3M+ podcasts with demographics, reach estimates, sponsor history, contacts.

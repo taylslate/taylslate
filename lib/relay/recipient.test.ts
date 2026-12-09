@@ -56,18 +56,15 @@ function from(table: string) {
         return Promise.resolve({ data: null, error: { code: "XX000", message: "secret host@example.test" } }).then(resolve, reject);
       }
       return Promise.resolve({ data: found, error: null }).then(resolve, reject);
-    },
-  };
+    }};
   return api;
 }
 
 const sendEmail = vi.fn();
 vi.mock("@/lib/supabase/admin", () => ({
-  supabaseAdmin: { from: (table: string) => from(table) },
-}));
+  supabaseAdmin: { from: (table: string) => from(table) }}));
 vi.mock("@/lib/email/send", () => ({
-  sendEmail: (...args: unknown[]) => sendEmail(...args),
-}));
+  sendEmail: (...args: unknown[]) => sendEmail(...args)}));
 
 import { canReachOut, canReachOutMany, pitchableShowIds, resolveOutreachRecipient } from "./recipient";
 
@@ -77,13 +74,11 @@ describe("resolveOutreachRecipient", () => {
     failTable = null;
     sendEmail.mockClear();
     tables.shows = [
-      { id: SHOW, contact_email: "host@example.test", is_discoverable: true, podscan_id: "pd_open" },
+      { id: SHOW, contact_email: "host@example.test", is_discoverable: true },
       {
         id: HIDDEN,
         contact_email: "hidden@example.test",
-        is_discoverable: false,
-        podscan_id: "pd_hidden",
-      },
+        is_discoverable: false},
     ];
     tables.campaigns = [
       {
@@ -93,8 +88,7 @@ describe("resolveOutreachRecipient", () => {
         scored_shows: [{ podcastId: "pod-1", contactEmail: "scored@example.test" }, { podcastId: HIDDEN, contactEmail: "planted@example.test" }],
         recommendations: [{ show_id: "rec-1", contact_email: "rec@example.test" }],
         youtube_recommendations: [{ show_id: "pd_open", contact_email: "yt@example.test" }],
-        expansion_opportunities: [],
-      },
+        expansion_opportunities: []},
     ];
     tables.agent_show_relationships = [];
     tables.deals = [];
@@ -105,25 +99,12 @@ describe("resolveOutreachRecipient", () => {
     const resolved = await resolveOutreachRecipient({
       userId: USER,
       campaignId: CAMPAIGN,
-      showId: SHOW,
-    });
+      showId: SHOW});
     expect(resolved).toEqual({ ok: true, email: "host@example.test", catalogShowId: SHOW });
-    expect(
-      await resolveOutreachRecipient({ userId: USER, campaignId: CAMPAIGN, podscanId: "pod-1" })
-    ).toEqual({ ok: false, reason: "no_contact" });
     expect(
       await resolveOutreachRecipient({ userId: USER, campaignId: CAMPAIGN, showId: "rec-1" })
     ).toEqual({ ok: false, reason: "no_contact" });
     expect(sendEmail).not.toHaveBeenCalled();
-  });
-
-  it("resolves a podscan id through shows.podscan_id", async () => {
-    const resolved = await resolveOutreachRecipient({
-      userId: USER,
-      campaignId: CAMPAIGN,
-      podscanId: "pd_open",
-    });
-    expect(resolved).toEqual({ ok: true, email: "host@example.test", catalogShowId: SHOW });
   });
 
   it("returns not_found for another user's campaign and no_contact with no address", async () => {
@@ -142,8 +123,7 @@ describe("resolveOutreachRecipient", () => {
     const resolved = await resolveOutreachRecipient({
       userId: USER,
       campaignId: CAMPAIGN,
-      showId: "77777777-7777-4777-8777-777777777777",
-    });
+      showId: "77777777-7777-4777-8777-777777777777"});
     expect(resolved).toEqual({ ok: false, reason: "not_found" });
     expect(reads.filter((table) => table === "shows")).toHaveLength(0);
     expect(JSON.stringify(resolved)).not.toContain("hidden@example.test");
@@ -153,8 +133,7 @@ describe("resolveOutreachRecipient", () => {
     const bare = await resolveOutreachRecipient({
       userId: USER,
       campaignId: CAMPAIGN,
-      showId: HIDDEN,
-    });
+      showId: HIDDEN});
     expect(bare).toEqual({ ok: false, reason: "not_found" });
 
     tables.deals = [{ show_id: HIDDEN, outreach_id: null, brand_id: USER }];
@@ -188,47 +167,11 @@ describe("resolveOutreachRecipient", () => {
     const resolved = await resolveOutreachRecipient({
       userId: USER,
       campaignId: CAMPAIGN,
-      showId: SHOW,
-    });
+      showId: SHOW});
     expect(resolved).toEqual({ ok: false, reason: "no_contact" });
     expect(warn.mock.calls.flat().join(" ")).toContain("XX000");
     expect(warn.mock.calls.flat().join(" ")).not.toContain("host@example.test");
     warn.mockRestore();
-  });
-
-  it("prefers a discoverable duplicate, then a tied hidden row, by id", async () => {
-    const hiddenLow = "77777777-7777-4777-8777-777777777771";
-    const openHigh = "88888888-8888-4888-8888-888888888882";
-    tables.shows = [
-      { id: hiddenLow, contact_email: "hidden-low@example.test", is_discoverable: false, podscan_id: "pd_dup" },
-      { id: openHigh, contact_email: "open-high@example.test", is_discoverable: true, podscan_id: "pd_dup" },
-    ];
-    tables.campaigns[0].youtube_recommendations = [{ show_id: "pd_dup" }];
-    expect(
-      await resolveOutreachRecipient({ userId: USER, campaignId: CAMPAIGN, podscanId: "pd_dup" })
-    ).toEqual({ ok: true, email: "open-high@example.test", catalogShowId: openHigh });
-
-    const hiddenA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
-    const hiddenB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2";
-    tables.shows = [
-      { id: hiddenB, contact_email: "tied@example.test", is_discoverable: false, podscan_id: "pd_tie" },
-      { id: hiddenA, contact_email: "untied@example.test", is_discoverable: false, podscan_id: "pd_tie" },
-    ];
-    tables.campaigns[0].youtube_recommendations = [{ show_id: "pd_tie" }];
-    tables.agent_show_relationships = [{ show_id: hiddenB, agent_id: USER, status: "approved" }];
-    expect(
-      await resolveOutreachRecipient({ userId: USER, campaignId: CAMPAIGN, podscanId: "pd_tie" })
-    ).toEqual({ ok: true, email: "tied@example.test", catalogShowId: hiddenB });
-
-    tables.agent_show_relationships = [];
-    tables.shows = [
-      { id: openHigh, contact_email: "later@example.test", is_discoverable: true, podscan_id: "pd_order" },
-      { id: hiddenLow, contact_email: "earlier@example.test", is_discoverable: true, podscan_id: "pd_order" },
-    ];
-    tables.campaigns[0].youtube_recommendations = [{ show_id: "pd_order" }];
-    expect(
-      await resolveOutreachRecipient({ userId: USER, campaignId: CAMPAIGN, podscanId: "pd_order" })
-    ).toEqual({ ok: true, email: "earlier@example.test", catalogShowId: hiddenLow });
   });
 
   it("loads the campaign once for many shows", async () => {
@@ -236,9 +179,8 @@ describe("resolveOutreachRecipient", () => {
     const flags = await canReachOutMany({
       userId: USER,
       campaignId: CAMPAIGN,
-      shows: [{ showId: SHOW }, { showId: "rec-1" }, { podscanId: "pod-1" }],
-    });
-    expect(flags).toEqual([true, false, false]);
+      shows: [{ showId: SHOW }, { showId: "rec-1" }]});
+    expect(flags).toEqual([true, false]);
     expect(reads.filter((table) => table === "campaigns")).toHaveLength(1);
     expect(await pitchableShowIds(USER, [SHOW, "not-a-uuid"])).toEqual(new Set([SHOW]));
   });
@@ -252,9 +194,7 @@ describe("resolveOutreachRecipient", () => {
         is_discoverable: true,
         is_claimed: false,
         rss_url: null,
-        youtube_channel_id: channelId,
-        podscan_id: null,
-      },
+        youtube_channel_id: channelId},
     ];
     vi.stubEnv("YOUTUBE_API_KEY", "yt-test-key");
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
@@ -262,16 +202,14 @@ describe("resolveOutreachRecipient", () => {
       return Promise.resolve(
         new Response(JSON.stringify({ items: [{ snippet: { description: "Book ads@creator.test" } }] }), {
           status: 200,
-          headers: { "content-type": "application/json" },
-        })
+          headers: { "content-type": "application/json" }})
       );
     });
     vi.stubGlobal("fetch", fetchMock);
     const resolved = await resolveOutreachRecipient({
       userId: USER,
       campaignId: CAMPAIGN,
-      showId: SHOW,
-    });
+      showId: SHOW});
     expect(resolved).toEqual({ ok: true, email: "ads@creator.test", catalogShowId: SHOW });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const requestUrl = String(fetchMock.mock.calls[0]?.[0] ?? "");

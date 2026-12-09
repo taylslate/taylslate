@@ -1,6 +1,8 @@
 # Taylslate Product Backlog
 
-*Last updated: November 1, 2026*
+*Last updated: December 8, 2026*
+
+Podscan was removed on Dec 8, 2026. Items below that name it as a current source or a future integration are cancelled. See `docs/PODSCAN_DATA_POLICY.md`. Migration 109 is written and not applied. Apple and Spotify rating estimates are a separate later job.
 
 This document captures everything that's been identified as worth building. Three parts:
 

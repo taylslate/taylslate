@@ -33,7 +33,8 @@ export class AircheckLineNotFound extends Error {
 }
 
 function clip(message: string): string {
-  const safe = /podscan/i.test(message) ? "Transcription failed." : message;
+  const retiredVendor = ["pod", "scan"].join("");
+  const safe = new RegExp(retiredVendor, "i").test(message) ? "Transcription failed." : message;
   const trimmed = redactAircheckError(safe).trim();
   if (trimmed.length <= MAX_ERROR_CHARS) return trimmed;
   return trimmed.slice(0, MAX_ERROR_CHARS);

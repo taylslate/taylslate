@@ -122,13 +122,13 @@ There is no clean terms-compliant review count in this lane. The audience column
 
 ## Contacts
 
-`public.show_contacts` requires `podscan_id` and references `public.podscan_catalog`. Its source check is `podscan` or `apple_rss`. That table is Podscan-specific. This importer stores `itunes:owner` email on `open_catalog.owner_email` and does not write `show_contacts`.
+`public.show_contacts` keeps RSS owner emails (`source = apple_rss`). Podscan was removed Dec 8, 2026. Migration 109 drops `podscan_id` and `podscan_catalog`. This importer stores `itunes:owner` email on `open_catalog.owner_email` and does not write `show_contacts`.
 
 ## Reading
 
 Server-side reads go through `lib/catalog/read.ts` with the service role (`supabaseAdmin`). The select list is `podcast_index_id, apple_id, feed_url, title, author, categories, episode_count, last_episode_at, cadence_episodes_per_week, audience_low, audience_high, audience_confidence`. `owner_email` and `recent_episodes` are never selected.
 
-`PODSCAN_LIVE=off` stops every Podscan request even when `PODSCAN_API_KEY` is set. `OPEN_CATALOG_READ=off` stops these reads. The catalog read defaults to on.
+Podscan was removed Dec 8, 2026. The app does not read `PODSCAN_LIVE` or `PODSCAN_API_KEY`. `OPEN_CATALOG_READ=off` stops these reads. The catalog read defaults to on.
 
 `authenticated` and `anon` still have no privileges on `public.open_catalog`. There is no policy, function, or view. The user-scoped Supabase client is not used for this table.
 

@@ -23,7 +23,7 @@
 //
 // Test profiles are other chris+…@taylslate.com aliases. Shows are removed
 // only when the name starts with [SEED] or the row was materialized for an
-// outreach already in the plan. Podscan catalog rows tagged data_sources
+// outreach already in the plan. catalog rows tagged data_sources
 // seed are left in place.
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -1053,7 +1053,7 @@ function isSeededDeal(
   if (deal.outreach_id && seedOutreachIds.has(deal.outreach_id)) return true;
   if (seedShowIds.has(deal.show_id)) return true;
   if (deal.campaign_id && seedCampaignIds.has(deal.campaign_id)) return true;
-  // data_sources "seed" is also how the Podscan catalog was imported.
+  // data_sources "seed" is also how the catalog was imported.
   // Only the [SEED] name prefix marks a fabricated show.
   if (ctx.show && hasSeedName(ctx.show.name)) return true;
   if (ctx.campaign && (hasSeedName(ctx.campaign.name) || briefIsSeeded(ctx.campaign.brief))) {

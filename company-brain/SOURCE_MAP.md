@@ -24,7 +24,7 @@ User-supplied follow-up: [CB-E-001 — July 22 validation session](evidence/2026
 | [WAVE_HISTORY.md](../docs/WAVE_HISTORY.md) | Build chronology and dated integration references | Historical archive through July; not the current frontier. |
 | [Future feature roadmap](../docs/FUTURE_FEATURE_ROADMAP.md) | Creator surfaces and longer-term expansion thesis | June 11; ideas and sequencing, not commitments to customers. |
 | [TECHNICAL_SPEC.md](../TECHNICAL_SPEC.md), [README.md](../README.md) | Early specification and development entry point | Early spec and framework README; not company-state authorities. |
-| [Podscan API reference](../docs/podscan-api.md) | Stored API reference | April snapshot; verify against vendor documentation when changing integrations. |
+| [Podscan removal notice](../docs/PODSCAN_DATA_POLICY.md) | Removal notice | Podscan was removed Dec 8, 2026. Migration 109 is written and not applied. |
 | [Combined Channel Roster.csv](../Combined%20Channel%20Roster.csv) | Potential founder/supply research evidence | Located, contents not analyzed in this pass. Do not assume consent, currency, or actual campaign outcomes. |
 | [Application prompts](../lib/prompts/) | How product AI is instructed | Product implementation artifacts, not instructions for operating this company or proof of successful reasoning. |
 
@@ -40,7 +40,7 @@ The main synthesis was drawn from company context, pricing, master architecture,
 
 Code spot-check: [conviction-discovery.ts](../lib/discovery/conviction-discovery.ts) invokes [hydrate-demographics.ts](../lib/discovery/hydrate-demographics.ts) before scoring. It tries stored demographics first, then the API, and degrades when data is unavailable. This supersedes “no demographics fetch exists” as an implementation statement.
 
-Pre-existing uncommitted changes were observed in `lib/enrichment/podscan-match.ts`, its test, and `scripts/backfill-show-demographics.ts`. They belong to ongoing work and were not modified or treated as deployed functionality in this audit.
+Podscan was removed Dec 8, 2026. The earlier enrichment client is gone.
 
 ## Referenced sources missing locally
 

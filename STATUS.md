@@ -1,5 +1,9 @@
 # Taylslate — STATUS
 
+## PODSCAN-PURGE: Podscan removed (Dec 8, 2026)
+
+Podscan was removed. The client, archived scripts, and stored derived audience and tier CPM numbers are cleared by migration **109**, which is written and not applied. Chris names and applies it after this code is deployed. The open catalog and YouTube stay. Apple and Spotify rating estimates are a separate later job. Empty audiences render "Downloads not shared yet".
+
 ## ADTYPES1: package buys and a monthly brand statement (Dec 8, 2026)
 
 Deals can be `host_read` (the default) or `package`. A package is N flat-rate IO lines, leftover cents on the last line, each charged only when that line is verified. Impression exists in the type and is refused everywhere a caller could set it. Brands get a read-only monthly statement at `/statements` and a cron email for the previous UTC month. Migration **108 is written and not applied**. Chris names and applies it. No email was sent and no DocuSign envelope was created outside tests.

@@ -12,7 +12,7 @@ This block wins over anything older in this file or in other docs.
 - **Design:** Ink & Gold. Hexes: navy #1B2A4A, ink #141C2B, canvas #F6F5F2, gold #8C6E1F (marks only), text gold #7A5F17 via `--ts-accent-text`. Fraunces headings. HubSpot-style crisp white cards. All emails: white #ffffff with a thin ink header bar and logo. No em dashes in email copy. This is not the old beige theme. Tokens: `lib/brand/tokens.ts`, `lib/brand/tokens.css`, `lib/email/layout.ts`.
 - **Public pages:** homepage and `/for-shows` are live.
 - **Launch:** January 2027.
-- **Migrations on `ldtmhafewfifdizgfrnn`:** 001–051 applied. 045 (benchmarks + media-kit geography), 046 (podscan_id guard trigger), 047 (campaign learning tables), 048 (make_goods), 049 (show_surfaces anon revoke), 050 (`user_owns_show` without podscan match) were applied Oct 21, 2026. 051 (`login_otp_limits`) was applied earlier the same day. Never re-run a file.
+- **Migrations on `ldtmhafewfifdizgfrnn`:** 001–051 applied. 045 (benchmarks + media-kit geography), 046 (show profile guard trigger), 047 (campaign learning tables), 048 (make_goods), 049 (show_surfaces anon revoke), 050 (`user_owns_show`) were applied Oct 21, 2026. 051 (`login_otp_limits`) was applied earlier the same day. Never re-run a file. Podscan was removed Dec 8, 2026. Migration 109 is written and not applied.
 - **Open manual settings:** Supabase Auth email templates need `scripts/apply-auth-email-templates.ts` run with a `SUPABASE_ACCESS_TOKEN`. Email OTP expiry is a dashboard setting (Authentication → Sign In / Providers → Email → Email OTP Expiration). `SUPABASE_SERVICE_ROLE_KEY` is set for Production only, not Preview.
 
 
