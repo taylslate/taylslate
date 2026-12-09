@@ -1,5 +1,8 @@
 # OPEN-CATALOG-CUTOVER
 
+> **2026-12-09.** Historical job record. Podscan was cancelled and purged in #163 and migration 109. Do not run it or treat it as a current data source. Audience and catalog data come from Apple (`apple_rss`) plus owner-entered data and seeds.
+
+
 Move podcast discovery, plan show search, and show enrichment off live Podscan and onto `public.open_catalog`, so Podscan can be cancelled before the Dec 23 renewal. Podscan stays callable until `PODSCAN_LIVE=off` or the key is removed.
 
 Migration 106 is in the repo and is already live in production. This lane did not apply it, edit it, or re-run it. No Vercel env change. No deploy.

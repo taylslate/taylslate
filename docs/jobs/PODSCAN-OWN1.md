@@ -1,5 +1,8 @@
 # PODSCAN-OWN1
 
+> **2026-12-09.** Historical job record. Podscan was cancelled and purged in #163 and migration 109. Do not run it or treat it as a current data source. Audience and catalog data come from Apple (`apple_rss`) plus owner-entered data and seeds.
+
+
 Taylslate stores no Podscan-sourced data beyond `podscan_id`. Reads that need the rest go through `lib/podscan/live.ts` (in-memory, 24 hour cap, bounded). Unknown stays unknown.
 
 ## Writes that stopped

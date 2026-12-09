@@ -1,5 +1,8 @@
 # LRN-YT: keep YouTube caption airchecks out of learning
 
+> **2026-12-09.** Historical job record. Podscan was cancelled and purged in #163 and migration 109. Do not run it or treat it as a current data source. Audience and catalog data come from Apple (`apple_rss`) plus owner-entered data and seeds.
+
+
 No migration. Nothing was applied to `ldtmhafewfifdizgfrnn`. No payment code was edited. No screen, style, or animation was changed.
 
 Read-only precheck on `ldtmhafewfifdizgfrnn` (Nov 11, 2026): 0 rows in `public.airchecks`. No provider values. No `youtube-captions` rows.

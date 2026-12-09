@@ -1,5 +1,8 @@
 # PODSCAN-CLEAN
 
+> **2026-12-09.** Historical job record. Podscan was cancelled and purged in #163 and migration 109. Do not run it or treat it as a current data source. Audience and catalog data come from Apple (`apple_rss`) plus owner-entered data and seeds.
+
+
 Remove the live Podscan path in code, archive the offline Podscan scripts, and take Podscan out of user-facing copy.
 
 Base: `12e54a3c6d0937cf2b8914b79036bce426ae9ec0`.

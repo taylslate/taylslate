@@ -1,5 +1,8 @@
 # RELAY1c: hide show contact from the data API
 
+> **2026-12-09.** Historical job record. Podscan was cancelled and purged in #163 and migration 109. Do not run it or treat it as a current data source. Audience and catalog data come from Apple (`apple_rss`) plus owner-entered data and seeds.
+
+
 File only. Migration 102 is not applied. Skeen applies it on ldtmhafewfifdizgfrnn only after Chris names 102.
 
 ## What changed

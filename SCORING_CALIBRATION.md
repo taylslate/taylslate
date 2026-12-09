@@ -22,6 +22,8 @@ food, mid AOV), June 23, 2026. The machinery (discovery → genre-exclude →
 simulcast → PP fill → score → band → persist) is correct; these three are the
 known blunt edges, each tied to an already-deferred item. **Recorded, not fixed.**
 
+> **2026-12-09.** Deferred fixes in this file that name Podscan (vector adjacency, Podscan demographics enrichment, Podscan CPM estimates) are **dropped.** Podscan cancelled; removed in #163/109. The observations stay. Do not build those Podscan fixes.
+
 1. **Topical relevance over-fires at 85 on a single shared category token.**
    - Observed: a food/comedy show ("The Sporkful") scored topical 85 against a
      "daily-stack supplement buyers" ring purely on a `food` token overlap, and
@@ -29,8 +31,8 @@ known blunt edges, each tied to an already-deferred item. **Recorded, not fixed.
      "direct match → 85" is too generous, and because it keys off the ring
      **label's** surface tokens, ring distribution skews (the primary ring drew 1
      show while a lateral whose label contains "fitness" drew 31).
-   - Deferred fix: **Podscan vector adjacency** (semantic similarity) to replace/
-     augment the lexical matcher. Explicitly out of scope for 2B —
+   - **Dropped (2026-12-09).** The deferred fix was **Podscan vector adjacency** (semantic similarity) to replace/
+     augment the lexical matcher. Podscan cancelled; removed in #163/109. Explicitly out of scope for 2B —
      `lib/scoring/conviction.ts` stays lexical-only (see its header note).
 
 2. **Audience fit is a flat 50 for every discovered show, capping everything at `medium`.**
@@ -38,8 +40,8 @@ known blunt edges, each tied to an already-deferred item. **Recorded, not fixed.
      demographics, so audience fit honest-degrades to neutral 50; the `high`
      convergence guard needs two dimensions ≥70, which 50 can never satisfy. The
      result is a flat band of `medium` 67–68 across the universe.
-   - Deferred fix: **demographics enrichment** for discovered shows (Podscan /
-     third-party). Out of scope for 2B; audience fit stays degraded at launch by
+   - **Dropped (2026-12-09) for Podscan.** The deferred fix was **demographics enrichment** for discovered shows (Podscan /
+     third-party). Podscan cancelled; removed in #163/109. Out of scope for 2B; audience fit stays degraded at launch by
      decision.
 
 3. **Purchase-power proxy mislabels personal-development shows as high (80).**
@@ -89,8 +91,9 @@ show from 63 candidates** — 62 died at the medium band floor (composite ≥ 50
 Two reasons the cut was unjustified *on today's data*, both open calibration items
 above: (2) audience fit is pinned at a flat neutral 50 catalog-wide (demographics
 empty), so composites cluster in a narrow band and the floor cuts arbitrarily
-inside the cluster; and the affordability inputs are Podscan CPM estimates found
-unreliable, so a cost-based exclusion filters on noise.
+inside the cluster; and the affordability inputs were Podscan CPM estimates found
+unreliable, so a cost-based exclusion filters on noise. **Dropped (2026-12-09):**
+those Podscan estimates. Podscan cancelled; removed in #163/109.
 
 Change (honors the locked discovery philosophy — *return more results, not fewer;
 the brand narrows down; curation happens in sort order, not cutoff*):
@@ -154,9 +157,9 @@ stored score for **1,080 of 1,080** rows, so the numbers are exact.
   "health", so the entire ring leaned on reasoning prose. Token provenance
   (label vs. reasoning) is not a quality signal in either direction.
 
-This extends deferred item #1 and **strengthens the case for the sanctioned
-fix — Podscan vector adjacency (semantic) as a Layer-3 precompute — over any
-lexical patch.** The recompute relocates the real culprits to (a) pattern-level
+This extends deferred item #1 and, at the time, strengthened the case for
+Podscan vector adjacency (semantic) as a Layer-3 precompute over any lexical
+patch. **Dropped (2026-12-09).** Podscan cancelled; removed in #163/109. The recompute relocates the real culprits to (a) pattern-level
 `key_attributes` tokens being folded into every ring's token set, and (b) the
 single-generic-token direct-match → 85. Both remain open calibration items;
 neither should be patched lexically.

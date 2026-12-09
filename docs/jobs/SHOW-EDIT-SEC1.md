@@ -1,5 +1,8 @@
 # SHOW-EDIT-SEC1: close forgeable show edit rights
 
+> **2026-12-09.** Historical job record. Podscan was cancelled and purged in #163 and migration 109. Do not run it or treat it as a current data source. Audience and catalog data come from Apple (`apple_rss`) plus owner-entered data and seeds.
+
+
 Migration 101 is not applied. The header says NOT APPLIED LIVE, CHRIS MUST NAME IT. Do not paste it until Chris names it. Do not run it from the app.
 
 ## Rule

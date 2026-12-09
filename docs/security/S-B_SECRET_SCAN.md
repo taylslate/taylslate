@@ -2,6 +2,8 @@
 
 Scan date: 26 October 2026.
 
+> **2026-12-09.** Rows below that name `PODSCAN_API_KEY` are this scan's historical findings. The var is not a current env var. `PODSCAN_API_KEY` and `PODSCAN_LIVE` are deleted from Vercel. Podscan was cancelled and purged in #163 and migration 109.
+
 Repository: `taylslate/taylslate` (public).
 
 HEAD: `ba841442d847b3661dbe6b3747628b4cf656d8c4`.

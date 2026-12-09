@@ -2,6 +2,8 @@
 
 Historical reference. Current state lives in STATUS.md; queue lives in PRODUCT_BACKLOG.md.
 
+> **2026-12-09.** Entries below that name Podscan describe the system before Dec 8, 2026. Podscan was cancelled and purged in #163 and migration 109. It is not a current data source. Audience and catalog data come from Apple (`apple_rss`) plus owner-entered data and seeds.
+
 Everything below was extracted verbatim from CLAUDE.md during the July 6, 2026 restructure (CLAUDE.md was 615 lines and had accumulated wave-by-wave narrative and as-of-a-date reference). Nothing here is deleted knowledge — it is moved. For session-invariant rules, conventions, and gotchas, see CLAUDE.md. For strategy / competitive / discovery-thesis depth, see TAYLSLATE_CONTEXT.md.
 
 ---

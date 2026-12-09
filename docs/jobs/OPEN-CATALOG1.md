@@ -1,5 +1,8 @@
 # OPEN-CATALOG1: Open show catalog
 
+> **2026-12-09.** Historical job record. Podscan was cancelled and purged in #163 and migration 109. Do not run it or treat it as a current data source. Audience and catalog data come from Apple (`apple_rss`) plus owner-entered data and seeds.
+
+
 Build Taylslate's show catalog from the Podcast Index public dump, each show's own RSS feed, and targeted iTunes Lookup calls. Podscan is not an input.
 
 Data from Podcast Index (podcastindex.org).

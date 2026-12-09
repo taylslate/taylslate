@@ -257,7 +257,7 @@ Discovery should err on the side of returning more shows, not fewer. This is a d
 
 **Practical implications for Phase 2:**
 - Loosen score thresholds, paginate and filter rather than trim.
-- Use Podscan Discover endpoint aggressively (vector similarity → adjacent shows).
+- **Dropped (2026-12-09).** "Use Podscan Discover endpoint aggressively (vector similarity → adjacent shows)." Podscan cancelled; removed in #163/109. The more-results rule in this section stays.
 - Show every show that matches *any* ring with at least medium conviction.
 - Surface the "why" (reasoning text) so brand can quickly assess.
 - Filter UI lets brand narrow by ring, conviction band, budget viability, etc.

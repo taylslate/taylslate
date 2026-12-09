@@ -1,5 +1,8 @@
 # ADTYPES1
 
+> **2026-12-09.** Historical job record. Podscan was cancelled and purged in #163 and migration 109. Do not run it or treat it as a current data source. Audience and catalog data come from Apple (`apple_rss`) plus owner-entered data and seeds.
+
+
 Package buys, a read-only monthly brand statement, and DocuSign for a legacy package. Branched from origin/main `12e54a3` (migration 108 was free on main and on every remote branch).
 
 ## What shipped

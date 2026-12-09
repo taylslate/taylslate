@@ -1,5 +1,7 @@
 # Wave 14 Phase 2C — Test Portfolio + Scale Tier Dual Output
 
+> **2026-12-09.** Historical build spec. Instructions below that price or test from Podscan candidates, `podscanPodcastToShow`, or a Podscan audience are not current. Podscan was cancelled and purged in #163 and migration 109. Do not implement those calls. Audience and catalog data come from Apple (`apple_rss`) plus owner-entered data and seeds.
+
 *Sub-phase of Wave 14 Phase 2 (Discovery Agent UX). 2A (brief intake + interpretation loop) and 2B (three-dimensional conviction scoring + reasoning surface) are shipped and live. The conviction-scored universe renders at `/campaigns/[id]`. 2C splits that universe into a test portfolio and a scale tier, wires the test selection into the media plan, and persists the split as pattern-library data.*
 
 ---

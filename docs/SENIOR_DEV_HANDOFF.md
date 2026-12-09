@@ -1,5 +1,7 @@
 # Senior dev handoff
 
+> **2026-12-09.** Sections below that tell you to run a Podscan import, set `PODSCAN_API_KEY` or `PODSCAN_LIVE`, or treat migration 109 as unapplied are historical. Podscan was cancelled and purged in #163 and migration 109 (applied). `PODSCAN_API_KEY` and `PODSCAN_LIVE` are deleted from Vercel. Do not run those steps. The sweep note is at the end of this file.
+
 ## YOUTUBE-LIVE2 (2026-12-01)
 
 ### What was built
@@ -5270,3 +5272,17 @@ Migration `supabase/migrations/109_podscan_purge.sql` is written and not applied
 ### Known gaps
 
 Migration 109 is not applied. Apple and Spotify rating estimates are not built. Descriptions, images, categories, network, and contact fields on the cleared rows are left in place. The historical migration 102 fixture still creates the old column so that file's grant can run. Brand screens do not render a show-provided audience number today, so there is no "from the show" tag.
+
+## Docs sweep: Podscan references (2026-12-09)
+
+This note records a documentation sweep. No code, tests, migrations, SQL, config, or styles were changed.
+
+Podscan was cancelled. PR #163 (`f76b4527902351ac195afa1419f69bee868d2a5a`) removed the Podscan code. Migration 109 is applied in production. It dropped `public.podscan_catalog` and every `podscan_id` column (`shows`, `show_profiles`, `outreaches`, `show_contacts`). It removed `podscan` from `shows.data_sources`, deleted `show_contacts` rows with `source = 'podscan'`, limited the `show_contacts` source check to `apple_rss` only, and narrowed `private.show_edit_grant` to `apple_rss` contacts. `PODSCAN_API_KEY` and `PODSCAN_LIVE` are deleted from Vercel.
+
+Audience and catalog data come from Apple (`apple_rss`) plus owner-entered data and seeds. The open catalog (Podcast Index) and YouTube remain. Apple and Spotify rating estimates were not added.
+
+Earlier sections in this file that describe Podscan imports, live calls, or migration 109 as unapplied are the record of those jobs. Do not follow them. The "turn off `PODSCAN_LIVE`" and "delete `PODSCAN_API_KEY`" steps in the PODSCAN-CLEAN section are already done.
+
+Current-state docs updated in this sweep: `STATUS.md`, `PRODUCT_BACKLOG.md`, `README.md`, `CLAUDE.md`, `AGENTS.md`, `TAYLSLATE_CONTEXT.md`, `TECHNICAL_SPEC.md`, `WAVE_14_STRATEGY.md`, `SCORING_CALIBRATION.md`, `docs/PODSCAN_DATA_POLICY.md`, `docs/OPEN_CATALOG.md`, `docs/architecture-logs/TAYLSLATE_MASTER_ARCHITECTURE.md`, `company-brain/SOURCE_MAP.md`, and `company-brain/COMPANY_BRIEF.md`. Open backlog items that depend on Podscan are marked dropped. The item text is kept.
+
+Historical records were not rewritten: this file's earlier sections, `docs/WAVE_HISTORY.md`, `docs/architecture-logs/TAYLSLATE_DECISION_LOG.md`, the Wave 14 phase specs, the security inventories, and `docs/jobs/*`. Each of those gained a dated note where a reader could treat Podscan as current. The comment on `public.cleanup_test_data` was left as it is.

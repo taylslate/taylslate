@@ -1,5 +1,8 @@
 # ERR-LEAK1: stop raw error text on plan IO generate
 
+> **2026-12-09.** Historical job record. Podscan was cancelled and purged in #163 and migration 109. Do not run it or treat it as a current data source. Audience and catalog data come from Apple (`apple_rss`) plus owner-entered data and seeds.
+
+
 No page or component was edited. The response shape and status codes are unchanged.
 
 ## What changed
