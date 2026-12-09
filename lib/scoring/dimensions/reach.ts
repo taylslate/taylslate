@@ -1,6 +1,6 @@
 // ============================================================
 // REACH SCORING (10% default weight)
-// Scores 0-100 based on audience size and Podscan Reach Score (PRS).
+// Scores 0-100 based on audience size and a reach score (PRS).
 // Intentionally the lowest weight — per the Taylslate thesis,
 // a 5K-download show with 95% audience fit should surface
 // alongside a 450K-download show with 80% fit.
@@ -12,7 +12,7 @@
  *
  * Scoring factors:
  * - Audience size tier (60 points) — logarithmic scale so small shows aren't crushed
- * - PRS score (40 points) — Podscan's composite reach metric
+ * - PRS score (40 points) — composite reach metric
  */
 export function scoreReach(
   audienceSize: number,
@@ -58,7 +58,7 @@ function scoreAudienceSize(size: number): number {
 }
 
 /**
- * PRS is 0-100 from Podscan. Map to 40-point scale.
+ * PRS is 0-100. Map to a 40-point scale.
  */
 function scorePRS(prs: number | null | undefined): number {
   if (prs == null) return 20; // neutral if no PRS

@@ -64,7 +64,7 @@ export default function DirectShowSearch({ campaignId }: { campaignId: string })
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState("Search failed. Try again.");
   const [results, setResults] = useState<SearchHit[]>([]);
-  const [podscanAvailable, setPodscanAvailable] = useState(true);
+  const [catalogAvailable, setCatalogAvailable] = useState(true);
   const [addingKey, setAddingKey] = useState<string | null>(null);
 
   useEffect(() => {
@@ -81,7 +81,7 @@ export default function DirectShowSearch({ campaignId }: { campaignId: string })
       requestId.current += 1;
       setStatus("idle");
       setResults([]);
-      setPodscanAvailable(true);
+      setCatalogAvailable(true);
       return;
     }
     timer.current = setTimeout(() => {
@@ -104,9 +104,9 @@ export default function DirectShowSearch({ campaignId }: { campaignId: string })
         setResults([]);
         return;
       }
-      const payload = body as { results?: unknown; podscanAvailable?: unknown };
+      const payload = body as { results?: unknown; catalogAvailable?: unknown };
       setResults(Array.isArray(payload.results) ? payload.results.filter(isHit) : []);
-      setPodscanAvailable(payload.podscanAvailable !== false);
+      setCatalogAvailable(payload.catalogAvailable !== false);
       setStatus("ready");
     } catch {
       if (id !== requestId.current) return;
@@ -175,7 +175,7 @@ export default function DirectShowSearch({ campaignId }: { campaignId: string })
           {status === "ready" && results.length === 0 && (
             <p className={`mt-3 text-sm ${mutedText}`}>No shows match that name.</p>
           )}
-          {status === "ready" && !podscanAvailable && (
+          {status === "ready" && !catalogAvailable && (
             <p className={`mt-3 text-sm ${mutedText}`}>
               More results are unavailable right now.
             </p>

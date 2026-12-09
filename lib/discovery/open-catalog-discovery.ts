@@ -1,4 +1,4 @@
-// Podcast discovery from public.open_catalog. No Podscan call.
+// Podcast discovery from public.open_catalog.
 // Audience is unknown unless a stored range is already on the row.
 
 import { categoriesForInterests } from "@/lib/catalog/interest-categories";

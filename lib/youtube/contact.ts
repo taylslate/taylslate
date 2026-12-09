@@ -3,7 +3,7 @@
 // The YouTube address is for that thread only. It is not written to
 // youtube_channel_emails.
 
-import { fetchOwnerEmail } from "@/lib/podscan-import/feed";
+import { fetchOwnerEmail } from "@/lib/owner-email/feed";
 import { extractChannelContactEmails } from "@/lib/youtube-library/emails";
 import { fetchLiveChannelDescription, type LiveLookupOptions } from "./live";
 

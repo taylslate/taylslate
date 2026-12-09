@@ -1,4 +1,4 @@
-// Fallback transcription when Podscan has no transcript for the enclosure.
+// Transcription for an episode enclosure.
 //
 // Off unless AIRCHECK_TRANSCRIPTION_PROVIDER is set to a name other than
 // off / false / 0 / none. The name is stored on the aircheck as provider.

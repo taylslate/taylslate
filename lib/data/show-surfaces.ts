@@ -100,8 +100,8 @@ export async function listOwnerSurfaces(userId: string): Promise<SellableSurface
 
 /**
  * Published add-ons for the shows a brand is looking at. A surface stored
- * on the creator's private owner row still appears when that row shares a
- * Podscan id with the catalog show. Errors return {} so discovery renders.
+ * on the creator's private owner row are not copied across shows.
+ * Errors return {} so discovery renders.
  */
 export async function listPublishedSurfacesForShows(
   showIds: string[],
@@ -120,65 +120,10 @@ export async function listPublishedSurfacesForShows(
       return {};
     }
 
-    const { data: catalog, error: catalogError } = await supabaseAdmin
-      .from("shows")
-      .select("id, podscan_id")
-      .in("id", ids);
-    if (catalogError) {
-      console.error("[listPublishedSurfacesForShows] catalog", catalogError.message);
-      return redactSurfaceSocials(
-        groupPublishedSurfaces({
-          catalogIds: ids,
-          podscanByCatalogId: new Map(),
-          podscanBySurfaceShowId: new Map(),
-          direct: ((direct ?? []) as SurfaceRow[]).map(toSellable),
-          aliased: [],
-        }),
-        viewerUserId
-      );
-    }
-
-    const podscanByCatalogId = new Map<string, string>();
-    const podscanIds: string[] = [];
-    for (const row of catalog ?? []) {
-      const rec = row as { id: string; podscan_id: string | null };
-      if (rec.podscan_id) {
-        podscanByCatalogId.set(rec.id, rec.podscan_id);
-        podscanIds.push(rec.podscan_id);
-      }
-    }
-
-    const podscanBySurfaceShowId = new Map<string, string>();
-    let aliased: SellableSurface[] = [];
-    if (podscanIds.length > 0) {
-      const { data: siblings } = await supabaseAdmin
-        .from("shows")
-        .select("id, podscan_id")
-        .in("podscan_id", podscanIds);
-      const siblingIds: string[] = [];
-      for (const row of siblings ?? []) {
-        const rec = row as { id: string; podscan_id: string | null };
-        if (!rec.podscan_id || ids.includes(rec.id)) continue;
-        podscanBySurfaceShowId.set(rec.id, rec.podscan_id);
-        siblingIds.push(rec.id);
-      }
-      if (siblingIds.length > 0) {
-        const { data: extra } = await supabaseAdmin
-          .from("show_surfaces")
-          .select(SURFACE_COLUMNS)
-          .in("show_id", siblingIds)
-          .eq("published", true);
-        aliased = ((extra ?? []) as SurfaceRow[]).map(toSellable);
-      }
-    }
-
     return redactSurfaceSocials(
       groupPublishedSurfaces({
         catalogIds: ids,
-        podscanByCatalogId,
-        podscanBySurfaceShowId,
         direct: ((direct ?? []) as SurfaceRow[]).map(toSellable),
-        aliased,
       }),
       viewerUserId
     );
@@ -212,7 +157,7 @@ export async function listPublishedSurfacesForViewer(
  * Catalog shows this profile may attach surfaces to. Candidates come
  * from a deal or a show_owner contact email, then showEditGrantIds
  * keeps only shows this auth user may edit. A bare deal profile id
- * does not attach. A podscan id is never the lookup key.
+ * does not attach.
  */
 async function verifiedCatalogShowIds(profile: ShowProfile, email: string): Promise<string[]> {
   if (!profile.id || !profile.user_id) return [];
@@ -363,8 +308,7 @@ async function resolveOwnerShowId(
   profile: ShowProfile
 ): Promise<string | null> {
   // Candidates come from a deal or a show_owner email. showEditGrantIds
-  // keeps a catalog show only when this user may edit it.
-  // show_profiles.podscan_id is self-reported and is not a tie.
+  // keeps a show only when this user may edit it.
   const verifiedShowIds = await verifiedCatalogShowIds(profile, email);
   let catalogShowId: string | null = null;
   let catalogOwnedByOther = false;

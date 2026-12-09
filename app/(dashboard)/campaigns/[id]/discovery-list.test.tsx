@@ -80,7 +80,7 @@ describe("DiscoveryList audience", () => {
   it("hides audience figures and keeps the spend", () => {
     render(<DiscoveryList campaign={campaign} />);
     expect(screen.queryByRole("option", { name: "Audience size" })).not.toBeInTheDocument();
-    expect(screen.getAllByText("Unmeasured").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("Downloads not shared yet").length).toBeGreaterThanOrEqual(2);
     expect(screen.queryByText("100K")).not.toBeInTheDocument();
     expect(screen.queryByText("5k\u201325k")).not.toBeInTheDocument();
     expect(screen.getByText("Est. Spend")).toBeInTheDocument();

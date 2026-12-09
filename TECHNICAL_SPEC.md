@@ -899,9 +899,7 @@ At $49/mo for 5 campaigns = $1.30 AI cost. Healthy margin.
 - 3M+ podcasts with demographics, reach estimates, sponsor history, contacts
 - Most permissive commercial terms
 
-**Podscan — Alternative:**
-- 4.4M podcasts, 51M episodes, real-time API, MCP server integration
-- Founder encourages building on their API
+**Podscan — removed Dec 8, 2026.** The app does not call it. Show data is the open catalog and YouTube. See `docs/PODSCAN_DATA_POLICY.md`.
 
 ### Enrichment Logic
 
@@ -1033,7 +1031,7 @@ Build in this sequence. Each phase is deployable and testable before moving to t
 
 - [ ] Build show CRUD endpoints
 - [ ] Build CSV import endpoint (parse roster → create shows + agent relationships)
-- [ ] Build enrichment client stubs (Rephonic, Podscan — ready to plug in)
+- [ ] Build enrichment client stubs (Rephonic). Podscan was removed Dec 8, 2026.
 - [ ] Build single-show and batch enrichment endpoints
 - [ ] Update onboarding flow: role selection → CSV upload → dashboard
 - [ ] Update shows page to pull from Supabase
@@ -1045,7 +1043,7 @@ Build in this sequence. Each phase is deployable and testable before moving to t
 
 - [ ] Stripe Connect integration (payment facilitation, 2.5% early payment fee)
 - [ ] MCP server for agent-native distribution
-- [ ] Data enrichment API integration (Rephonic/Podscan)
+- [ ] Data enrichment API integration (Rephonic). Podscan was removed Dec 8, 2026.
 - [ ] Brand-side campaign planning with real show data
 - [ ] Vercel cron jobs for automated data refresh
 - [ ] Tier enforcement + billing

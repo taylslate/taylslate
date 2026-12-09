@@ -254,7 +254,6 @@ beforeEach(() => {
                     id: "33333333-3333-4333-8333-333333333333",
                     contact_email: "host@example.test",
                     is_discoverable: true,
-                    podscan_id: "show-1",
                   },
                 ]
               : [],
@@ -266,7 +265,7 @@ beforeEach(() => {
             data: {
               id: "camp-1",
               user_id: "user-1",
-              recommendations: [{ show_id: "show-1", contact_email: "host@show.example" }],
+              recommendations: [{ show_id: "33333333-3333-4333-8333-333333333333", contact_email: "host@show.example" }],
               youtube_recommendations: [],
               expansion_opportunities: [],
             },
@@ -677,7 +676,7 @@ describe("wired routes", () => {
 
   it("stops campaign outreach send at the limit and still sends under it", async () => {
     const draft = {
-      show_id: "show-1",
+      show_id: "33333333-3333-4333-8333-333333333333",
       show_name: "Daily",
       contact_email: "host@show.example",
       subject: "Hello",
@@ -694,7 +693,7 @@ describe("wired routes", () => {
     const ok = await send();
     expect(ok.status).toBe(200);
     expect(await ok.json()).toEqual({
-      results: [{ show_id: "show-1", success: true }],
+      results: [{ show_id: "33333333-3333-4333-8333-333333333333", success: true }],
     });
 
     for (let i = 1; i < OUTREACH_SEND_USER_HOUR_MAX; i++) {

@@ -43,7 +43,6 @@ export const SHOW_READ_COLUMN_LIST = [
   "surfaces",
   "medium_priors",
   "is_discoverable",
-  "podscan_id",
   "ownership_status",
 ] as const;
 
@@ -52,7 +51,6 @@ export const OUTREACH_READ_COLUMN_LIST = [
   "brand_profile_id",
   "campaign_id",
   "show_id",
-  "podscan_id",
   "show_name",
   "proposed_cpm",
   "proposed_episode_count",

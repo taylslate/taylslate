@@ -20,9 +20,8 @@ import {
 } from "@/lib/data/queries";
 import { transformShow } from "@/lib/data/show-transform";
 import { normalizeShowName } from "@/lib/discovery/discover-shows";
-import { openCatalogRowToShow } from "@/lib/discovery/format-discovered-show";
-import { persistPayloadForShow } from "@/lib/discovery/podscan-persist";
-import { isPodscanPayloadShow } from "@/lib/podscan/live";
+import { openCatalogRowToShow, persistPayloadForShow } from "@/lib/discovery/format-discovered-show";
+import { showOwnsNumbers, showProvidedAudience } from "@/lib/discovery/plan-audience";
 import { isBrandSide } from "@/lib/nav/items";
 import { audienceForViewer, type AudienceViewer } from "@/lib/shows/audience-visibility";
 import {
@@ -51,8 +50,9 @@ const UUID =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SHOW_KEY =
   /^show:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
-const PODSCAN_KEY = /^podscan:(pd_[A-Za-z0-9]{1,40})$/;
 const CATALOG_KEY = /^catalog:([1-9][0-9]{0,15})$/;
+// Old plan keys still use this prefix. They parse and return not found.
+const RETIRED_KEY = /^podscan:(pd_[A-Za-z0-9]{1,40})$/;
 
 export interface DirectSearchHit {
   key: string;
@@ -69,7 +69,7 @@ export interface DirectSearchHit {
 
 export interface DirectSearchResponse {
   results: DirectSearchHit[];
-  podscanAvailable: boolean;
+  catalogAvailable: boolean;
 }
 
 export type PlanAccess =
@@ -82,8 +82,8 @@ export type AddShowResult =
 
 type ShowKey =
   | { ok: true; kind: "show"; id: string }
-  | { ok: true; kind: "podscan"; id: string }
   | { ok: true; kind: "catalog"; id: string }
+  | { ok: true; kind: "retired" }
   | { ok: false };
 
 // Trim, cap at 100, then escape LIKE wildcards. Same rules as
@@ -106,8 +106,7 @@ export function parseShowKey(raw: unknown): ShowKey {
   if (typeof raw !== "string") return { ok: false };
   const show = SHOW_KEY.exec(raw);
   if (show?.[1]) return { ok: true, kind: "show", id: show[1].toLowerCase() };
-  const podscan = PODSCAN_KEY.exec(raw);
-  if (podscan?.[1]) return { ok: true, kind: "podscan", id: podscan[1] };
+  if (RETIRED_KEY.test(raw)) return { ok: true, kind: "retired" };
   const catalog = CATALOG_KEY.exec(raw);
   if (catalog?.[1]) return { ok: true, kind: "catalog", id: catalog[1] };
   return { ok: false };
@@ -205,25 +204,23 @@ export async function searchShowsByName(
       if (name) takenNames.add(name);
     }
   }
-  return { results, podscanAvailable: openCatalog.ok };
+  return { results, catalogAvailable: openCatalog.ok };
 }
 
 export function toSearchedScoredShowRecord(show: Show): ScoredShowRecord {
   const measured = finiteNumber(show.audience_size);
   const onboarded = hasOnboardedRateCard(show);
-  const podscanCopy = isPodscanPayloadShow(show);
-  // Podscan audience is not stored on the plan. CPM math still sees the
-  // live number for this request so the band does not change.
-  const audience = podscanCopy ? 0 : measured;
+  const ownedAudience = showProvidedAudience(show);
+  const audience = ownedAudience ?? 0;
   return {
     podcastId: show.id,
     name: show.name,
     description: "",
-    imageUrl: podscanCopy ? null : (nonEmpty(show.image_url) ?? null),
+    imageUrl: nonEmpty(show.image_url) ?? null,
     websiteUrl: null,
-    rssUrl: show.rss_url && !podscanCopy ? show.rss_url : null,
-    categories: podscanCopy ? [] : stringList(show.categories).slice(0, 5),
-    publisherName: podscanCopy ? null : (nonEmpty(show.network) ?? null),
+    rssUrl: show.rss_url ?? null,
+    categories: stringList(show.categories).slice(0, 5),
+    publisherName: nonEmpty(show.network) ?? null,
     language: null,
     episodeCount: 0,
     lastPostedAt: null,
@@ -238,12 +235,12 @@ export function toSearchedScoredShowRecord(show: Show): ScoredShowRecord {
     },
     estimatedCpm: baseCpm(show, measured),
     demographics: null,
-    sponsorCount: podscanCopy ? 0 : (show.current_sponsors?.length ?? 0),
+    sponsorCount: show.current_sponsors?.length ?? 0,
     adEngagementRate: null,
     brandSafety: null,
     source: "search",
-    costIsEstimate: !onboarded,
-    audienceIsEstimate: audienceFromPodscan(show, onboarded),
+    costIsEstimate: !onboarded && !showOwnsNumbers(show),
+    audienceIsEstimate: ownedAudience == null,
     ...audienceRangeProps(show),
   };
 }
@@ -327,12 +324,11 @@ export async function addShowFromSearch(
       return appendShowToPlan(campaign, toSearchedScoredShowRecord(show));
     }
 
-    if (key.kind === "catalog") {
-      return addOpenCatalogShow(campaign, key.id);
+    if (key.kind === "retired") {
+      return { ok: false, status: 404, error: SHOW_NOT_FOUND };
     }
 
-    // A podscan: key still parses. There is no live fetch, so it is not found.
-    return { ok: false, status: 404, error: SHOW_NOT_FOUND };
+    return addOpenCatalogShow(campaign, key.id);
   } catch {
     return { ok: false, status: 500, error: SEARCH_FAILED };
   }
@@ -410,14 +406,12 @@ async function loadOpenCatalogByTitle(query: string): Promise<{ ok: boolean; row
 
 async function findDiscoverableShow(filter: {
   id?: string;
-  podscanId?: string;
   appleId?: string;
   rssUrl?: string;
 }): Promise<Show | null> {
   const supabase = await createClient();
   let query = supabase.from("shows").select(SHOW_READ_COLUMNS).eq("is_discoverable", true);
   if (filter.id) query = query.eq("id", filter.id);
-  if (filter.podscanId) query = query.eq("podscan_id", filter.podscanId);
   if (filter.appleId) query = query.eq("apple_id", filter.appleId);
   if (filter.rssUrl) query = query.eq("rss_url", filter.rssUrl);
   const { data, error } = await query.maybeSingle();
@@ -501,20 +495,6 @@ function defaultPodcastMidroll(audience: number): number {
 
 function hasOnboardedRateCard(show: Show): boolean {
   return typeof show.min_buy === "number" && show.min_buy > 0;
-}
-
-function audienceFromPodscan(show: Show, onboarded: boolean): boolean {
-  if (onboarded) return false;
-  const sources = show.data_sources ?? [];
-  if (sources.includes("open_catalog")) return true;
-  if (
-    sources.includes("direct_search") ||
-    sources.includes("podscan") ||
-    sources.includes("discovery")
-  ) {
-    return true;
-  }
-  return Boolean(show.podscan_id);
 }
 
 function baseCpm(show: Show, audience: number): number {

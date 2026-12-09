@@ -10,7 +10,7 @@
 - **PRODUCT_BACKLOG.md** — the queue: pre-launch backlog, post-launch / customer-driven, killed ideas.
 - **docs/WAVE_HISTORY.md** — wave-by-wave build narrative (Waves 1-14), Wave 12/13/14 integration references, and the as-of-a-date sections moved out of this file (pricing model, attribution philosophy, data schema detail, project structure, discovery reasoning, competitive, build queue).
 - **TAYLSLATE_CONTEXT.md** — deep strategy, discovery-agent thesis, competitive research, domain depth.
-- **docs/WAVE_14_PHASE_2*_SPEC.md**, **docs/podscan-api.md**, **docs/FUTURE_FEATURE_ROADMAP.md** — per-wave specs + API reference.
+- **docs/WAVE_14_PHASE_2*_SPEC.md**, **docs/PODSCAN_DATA_POLICY.md**, **docs/FUTURE_FEATURE_ROADMAP.md** — per-wave specs. Podscan was removed Dec 8, 2026.
 
 ## What is Taylslate
 
@@ -68,7 +68,7 @@ Load-bearing standing rules swept from every wave. Reintroducing any of these si
 - **`LLM_MAX_RETRIES` stays 0** — do not wrap Claude API calls in retry loops; the setting is deliberate.
 - **Turbopack + Stripe/DocuSign SDKs (UMD) need THREE things together** (`lib/stripe/server.ts`, `lib/docusign/client.ts`, `next.config.ts`); removing any one breaks prod. (1) Load via `createRequire(import.meta.url)` inside a `new Function("require", …)` body — NOT `(0,eval)("require")`, which threw `require is not defined` at runtime because Turbopack emits these as ESM server modules with no global `require`. (2) The `new Function` keeps the specifier opaque so the bundler can't trace the AMD/UMD wrapper (`TP1200` build failure). (3) BUT that opacity also hides the packages from Next's file tracer, so `serverExternalPackages` alone does NOT pack them → runtime `Cannot find module 'docusign-esign'`. `next.config.ts` force-includes each SDK's **full transitive closure** (computed from `node_modules` at build time) via `outputFileTracingIncludes["/api/**"]`. Verify after changes by grepping the route's `.next/server/**/route.js.nft.json` for `node_modules/docusign-esign/`. Do NOT revert to eval-require or drop the tracing includes.
 - **Brand safety is metadata — shown but never used to exclude shows** from discovery.
-- **The catalog is `open_catalog` (Podcast Index).** The live Podscan code is archived under `archive/podscan/`. Do not wire a Podscan client back into discovery, enrich, or the Wave 5 scorer.
+- **The catalog is `open_catalog` (Podcast Index).** Podscan was removed on Dec 8, 2026. Do not wire that client back into discovery, enrich, or the scorer.
 
 ## Supabase Conventions (REQUIRED)
 
@@ -95,7 +95,7 @@ Grants go before the RLS/policy block. Migrations 001–019 are grandfathered; c
 - **Payments:** Stripe Connect (Express, SetupIntent card-on-file, pay-as-delivers per episode)
 - **E-signature:** DocuSign (sandbox configured; production gated on Starter plan)
 - **Email:** Resend (taylslate.com verified)
-- **Show data:** open_catalog (Podcast Index). The live Podscan code is archived. · **YouTube:** YouTube Data API v3 · **Verification (future):** Podscribe preferred, RSS/transcript fallback
+- **Show data:** open_catalog (Podcast Index). Podscan was removed Dec 8, 2026. · **YouTube:** YouTube Data API v3 · **Verification (future):** Podscribe preferred, RSS/transcript fallback
 
 ## Data Schema
 

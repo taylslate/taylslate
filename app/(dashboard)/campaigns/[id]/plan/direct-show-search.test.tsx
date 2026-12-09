@@ -71,7 +71,7 @@ describe("DirectShowSearch", () => {
     expect(screen.getByText("Searching...")).toBeInTheDocument();
 
     await act(async () => {
-      resolveSearch(jsonResponse({ results: [], podscanAvailable: true }));
+      resolveSearch(jsonResponse({ results: [], catalogAvailable: true }));
     });
     expect(screen.getByText("No shows match that name.")).toBeInTheDocument();
   });
@@ -101,7 +101,7 @@ describe("DirectShowSearch", () => {
       "fetch",
       vi.fn(async () =>
         jsonResponse({
-          podscanAvailable: false,
+          catalogAvailable: false,
           results: [
             {
               key: `show:${SHOW_ID}`,
@@ -156,7 +156,7 @@ describe("DirectShowSearch", () => {
       "fetch",
       vi.fn(async () =>
         jsonResponse({
-          podscanAvailable: true,
+          catalogAvailable: true,
           results: [
             {
               key: "catalog:42",
@@ -191,7 +191,7 @@ describe("DirectShowSearch", () => {
         return jsonResponse({ ok: true, showId: SHOW_ID, alreadyInPlan: false });
       }
       return jsonResponse({
-        podscanAvailable: true,
+        catalogAvailable: true,
         results: [
           {
             key: `show:${SHOW_ID}`,
@@ -229,7 +229,7 @@ describe("DirectShowSearch", () => {
       .fn()
       .mockResolvedValueOnce(
         jsonResponse({
-          podscanAvailable: true,
+          catalogAvailable: true,
           results: [
             {
               key: `show:${SHOW_ID}`,

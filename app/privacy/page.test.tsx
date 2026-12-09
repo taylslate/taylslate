@@ -162,7 +162,7 @@ describe("Privacy Policy page", () => {
       "Podscan: public podcast show data.",
     );
     expect(document.body.textContent).toContain(
-      "Some shows also include a publisher name that was collected earlier from Podscan. A brand can see that name listed with the show. We also store emails collected earlier from Podscan, and from a show's public RSS feed, on an internal contact list. Signed-in users cannot read that list. The server uses those emails only to match a show to the account that accepted or signed a deal, and only when the outreach address is one of those emails.",
+      "Taylslate no longer uses Podscan. A brand can see a publisher name listed with the show. Contact emails come from public RSS feeds and from shows themselves, and are kept on an internal contact list. Signed-in users cannot read that list. The server uses those emails only to match a show to the account that accepted or signed a deal, and only when the outreach address is one of those emails.",
     );
     expect(document.body.textContent).toContain(
       "If you are the owner named on a public feed and you want that email corrected or removed, write to hello@taylslate.com.",

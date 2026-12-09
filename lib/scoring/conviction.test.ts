@@ -7,7 +7,7 @@ import {
   type ConvictionScore,
 } from "./conviction";
 import {
-  podscanPodcastToShow,
+  openCatalogRowToShow,
   youtubeChannelToShow,
 } from "@/lib/discovery/format-discovered-show";
 import { getEffectiveWeights } from "./weights";
@@ -27,7 +27,7 @@ import type {
 
 function makeShow(overrides: Partial<Show> = {}): Show {
   const base = {
-    id: "discovered-podscan-x",
+    id: "discovered-show-x",
     name: "Test Show",
     platform: "podcast",
     description: "",
@@ -242,7 +242,7 @@ describe("missing audience data is unmeasured for YouTube and podcast alike", ()
       pattern
     );
     const podcast = scoreShowConviction(
-      makeShow({ ...shared, id: "discovered-podscan-x", platform: "podcast" }),
+      makeShow({ ...shared, id: "discovered-show-x", platform: "podcast" }),
       ring,
       pattern
     );
@@ -272,7 +272,7 @@ describe("missing audience data is unmeasured for YouTube and podcast alike", ()
       pattern
     );
     const podcast = scoreShowConviction(
-      makeShow({ ...shared, id: "discovered-podscan-x", platform: "podcast" }),
+      makeShow({ ...shared, id: "discovered-show-x", platform: "podcast" }),
       ring,
       pattern
     );
@@ -328,7 +328,6 @@ describe("missing audience data is unmeasured for YouTube and podcast alike", ()
   });
 
   it("scores fitness and nutrition topics on YouTube through the same path as a podcast with those genres", () => {
-    const genres = ["Fitness", "Nutrition"];
     const ring = makeRing({
       label: "fitness and nutrition",
       reasoning: "home workouts and nutrition",
@@ -345,10 +344,10 @@ describe("missing audience data is unmeasured for YouTube and podcast alike", ()
       topicCategories: ["https://en.wikipedia.org/wiki/Physical_fitness", "Nutrition"],
       keywords: ["fitness", "home workout"],
     });
-    const podcastShow = podscanPodcastToShow({
-      podcast_id: "pd_fit",
-      podcast_name: "Fit Pod",
-      podcast_categories: youtubeShow.categories,
+    const podcastShow = openCatalogRowToShow({
+      podcast_index_id: 1,
+      title: "Fit Pod",
+      categories: youtubeShow.categories,
     });
 
     expect(youtubeShow.categories).toEqual(podcastShow.categories);

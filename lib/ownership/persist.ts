@@ -6,7 +6,7 @@
 // Claimed is not "any deal" and not "any show_owner email".
 // A deal counts only when the show party accepted or signed, the
 // show_profile user is the actor recorded on that action, the outreach
-// address is a podscan or apple_rss show_contacts row, and that auth
+// address is an apple_rss show_contacts row, and that auth
 // user has email_confirmed_at. Declined and unsigned deals do not count.
 // A show_owner row counts only when its slug is ownerShowSlug(userId),
 // the contact email is that confirmed login, and a show_profiles row
@@ -19,7 +19,7 @@ import { ownershipTier, type OwnershipTier } from "@/lib/ownership/tier";
 export const OWNERSHIP_CHECK_VIOLATION = "23514";
 
 const SHOW_ACTION_EVENTS = ["deal.created", "io.show_signed", "io.counter_accepted"] as const;
-const SOURCED_CONTACT = ["podscan", "apple_rss"] as const;
+const SOURCED_CONTACT = ["apple_rss"] as const;
 const OWNER_SLUG = /^owner-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
 
 export interface ClaimRow {
@@ -27,7 +27,6 @@ export interface ClaimRow {
   contact_email?: unknown;
   data_sources?: unknown;
   slug?: unknown;
-  podscan_id?: unknown;
 }
 
 export type ClaimLookup =
@@ -120,7 +119,7 @@ function sourcedEmail(contacts: DbRow[], showId: string, sentTo: string): boolea
   if (!wanted) return false;
   return contacts.some((row) => {
     const source = text(row.source);
-    if (source !== "podscan" && source !== "apple_rss") return false;
+    if (source !== "apple_rss") return false;
     if (lower(row.email) !== wanted) return false;
     return text(row.show_id) === showId;
   });
@@ -309,7 +308,7 @@ export async function syncShowClaim(showId: string): Promise<void> {
   try {
     const { data, error } = await supabaseAdmin
       .from("shows")
-      .select("id, ownership_status, contact_email, data_sources, slug, podscan_id")
+      .select("id, ownership_status, contact_email, data_sources, slug")
       .eq("id", id)
       .maybeSingle();
     if (error) {
@@ -325,7 +324,6 @@ export async function syncShowClaim(showId: string): Promise<void> {
         contact_email: data.contact_email,
         data_sources: data.data_sources,
         slug: data.slug,
-        podscan_id: data.podscan_id,
       },
     ]);
     if (!lookup.ok) return;

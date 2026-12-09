@@ -20,7 +20,7 @@ import type {
   PlanSpacing,
 } from "@/lib/data/types";
 import { adjustedCpm, spotPrice } from "@/lib/utils/pricing";
-import { positiveCount, resolveAudienceSize } from "@/lib/podscan/live";
+import { showProvidedAudience, showProvidedCpm } from "@/lib/discovery/plan-audience";
 import { addDaysDateOnly } from "@/lib/format/date-only";
 import { resolveDealFlight } from "@/lib/deals/campaign-flight";
 import { fetchSurfaceAttachment } from "@/lib/data/show-surfaces";
@@ -73,8 +73,9 @@ async function persistScoredShow(
     image_url: record.imageUrl ?? undefined,
     categories: record.categories ?? [],
     network: record.publisherName ?? undefined,
-    audience_size: record.audienceSize,
-    rate_card: { midroll_cpm: record.estimatedCpm },
+    audience_size: record.audienceIsEstimate === false ? record.audienceSize : 0,
+    rate_card:
+      record.costIsEstimate === false ? { midroll_cpm: record.estimatedCpm } : {},
     price_type: "cpm",
     ad_formats: ["host_read"],
     episode_cadence: "weekly",
@@ -224,13 +225,15 @@ export async function POST(request: NextRequest) {
     try {
       const placement: Placement = lineItem.placement;
       const numEpisodes = Math.max(1, Math.round(lineItem.num_episodes));
-      const baseCpm = scoredShow.estimatedCpm;
+      // Price only from a rate and an audience the show or an operator
+      // entered, or a YouTube measurement. A discovery band is not a price.
+      const ownedCpm = showProvidedCpm(show, placement);
+      const baseCpm =
+        ownedCpm ?? (scoredShow.costIsEstimate === false ? scoredShow.estimatedCpm : 0);
       const adjCpm = adjustedCpm(baseCpm, placement);
-      // scored_shows stores 0 for a Podscan audience. Price from the show
-      // row: claimed, then a non-Podscan measurement, then a live lookup.
-      const resolvedAudience = await resolveAudienceSize(show);
       const audience =
-        resolvedAudience ?? positiveCount(scoredShow.audienceSize) ?? 0;
+        showProvidedAudience(show) ??
+        (scoredShow.audienceIsEstimate === false ? scoredShow.audienceSize : 0);
       const netPerEpisode = Math.round(spotPrice(audience, baseCpm, placement));
 
       const flight = resolveDealFlight({

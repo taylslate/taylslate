@@ -5,10 +5,8 @@ import OnboardingShell from "../onboarding-shell";
 
 export default function AudienceForm({
   initialValue,
-  podscanEstimate,
 }: {
   initialValue: number | null;
-  podscanEstimate: number | null;
 }) {
   const [value, setValue] = useState<string>(
     initialValue != null ? String(initialValue) : ""
@@ -43,12 +41,6 @@ export default function AudienceForm({
       <p className="mt-2 text-xs text-[var(--ts-ink-muted-on-paper)]">
         Check your hosting platform dashboard if you&apos;re not sure (Megaphone, Libsyn, Transistor, etc.).
       </p>
-      {podscanEstimate != null && (
-        <div className="mt-4 rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-3 text-xs text-[var(--ts-ink-muted-on-paper)]">
-          Estimate: <strong className="text-[var(--ts-ink-on-paper)]">{podscanEstimate.toLocaleString()}</strong> downloads/ep.
-          Use your own number if you have it. It&apos;s more accurate.
-        </div>
-      )}
     </OnboardingShell>
   );
 }

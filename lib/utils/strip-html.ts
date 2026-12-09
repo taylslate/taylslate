@@ -1,6 +1,6 @@
 /**
  * Remove HTML tags and decode common named entities from a string.
- * Used for rendering third-party feed content (Podscan show descriptions
+ * Used for rendering third-party feed content (show descriptions
  * often come through with raw <p>, <a>, and <br> tags).
  *
  * Intentionally minimal — we don't need a full HTML parser; we just want

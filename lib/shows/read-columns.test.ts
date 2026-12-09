@@ -28,15 +28,25 @@ function grantList(table: string): string[] {
 
 const withheld = ["contact_email", "sent_to_email", "publisher_contact_email"];
 
+const retiredColumn = "podscan_id";
+
+function withRetired(list: readonly string[], before: string): string[] {
+  const out = [...list];
+  out.splice(out.indexOf(before), 0, retiredColumn);
+  return out;
+}
+
 describe("read columns match migration 102", () => {
   it("uses the granted shows columns and nothing withheld", () => {
-    expect(grantList("shows")).toEqual([...SHOW_READ_COLUMN_LIST]);
-    expect(SHOW_READ_COLUMN_LIST).toHaveLength(41);
+    expect(grantList("shows")).toEqual(withRetired(SHOW_READ_COLUMN_LIST, "ownership_status"));
+    expect(SHOW_READ_COLUMN_LIST).toHaveLength(40);
+    expect(SHOW_READ_COLUMN_LIST as readonly string[]).not.toContain(retiredColumn);
   });
 
   it("uses the granted outreach columns and nothing withheld", () => {
-    expect(grantList("outreaches")).toEqual([...OUTREACH_READ_COLUMN_LIST]);
-    expect(OUTREACH_READ_COLUMN_LIST).toHaveLength(21);
+    expect(grantList("outreaches")).toEqual(withRetired(OUTREACH_READ_COLUMN_LIST, "show_name"));
+    expect(OUTREACH_READ_COLUMN_LIST).toHaveLength(20);
+    expect(OUTREACH_READ_COLUMN_LIST as readonly string[]).not.toContain(retiredColumn);
   });
 
   it("uses the granted insertion order columns and nothing withheld", () => {

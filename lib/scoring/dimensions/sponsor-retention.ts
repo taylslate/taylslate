@@ -6,7 +6,9 @@
 // its own transaction data.
 // ============================================================
 
-import type { PodscanAnalysisResponse } from "@/lib/podscan/types";
+interface SponsorAnalysis {
+  sponsors?: Array<{ episode_count: number }> | null;
+}
 
 /**
  * Score sponsor retention for a podcast.
@@ -18,7 +20,7 @@ import type { PodscanAnalysisResponse } from "@/lib/podscan/types";
  * - Total unique sponsors (30 points) — breadth of advertiser interest
  */
 export function scoreSponsorRetention(
-  analysis: PodscanAnalysisResponse | null
+  analysis: SponsorAnalysis | null
 ): number | null {
   if (!analysis) return null;
 

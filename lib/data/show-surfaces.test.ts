@@ -20,16 +20,14 @@ const db = {
   deals: [] as Row[],
   show_surfaces: [] as Row[],
   show_ownership_proofs: [] as Row[],
-  agent_show_relationships: [] as Row[],
-};
+  agent_show_relationships: [] as Row[]};
 
 const filtersSeen: Array<{ table: string; filters: Filter[] }> = [];
 const selectsSeen: Array<{ table: string; columns: string }> = [];
 
 const { createShow, contactVisibleShowIds } = vi.hoisted(() => ({
   createShow: vi.fn(),
-  contactVisibleShowIds: vi.fn(),
-}));
+  contactVisibleShowIds: vi.fn()}));
 
 function matches(row: Row, filters: Filter[]): boolean {
   return filters.every((filter) => {
@@ -60,12 +58,10 @@ function rowsFor(table: string): Row[] {
 }
 
 vi.mock("@/lib/data/queries", () => ({
-  createShow: (...args: unknown[]) => createShow(...args),
-}));
+  createShow: (...args: unknown[]) => createShow(...args)}));
 
 vi.mock("@/lib/relay/contact-visibility", () => ({
-  contactVisibleShowIds: (...args: unknown[]) => contactVisibleShowIds(...args),
-}));
+  contactVisibleShowIds: (...args: unknown[]) => contactVisibleShowIds(...args)}));
 
 vi.mock("@/lib/supabase/admin", () => ({
   supabaseAdmin: {
@@ -80,14 +76,9 @@ vi.mock("@/lib/supabase/admin", () => ({
               user: {
                 id,
                 email: "host@recovery.test",
-                email_confirmed_at: "2026-01-01T00:00:00.000Z",
-              },
-            },
-            error: null,
-          });
-        },
-      },
-    },
+                email_confirmed_at: "2026-01-01T00:00:00.000Z"}},
+            error: null});
+        }}},
     from(table: string) {
       const filters: Filter[] = [];
       let mode: "select" | "insert" | "delete" | "update" = "select";
@@ -170,20 +161,16 @@ vi.mock("@/lib/supabase/admin", () => ({
           } catch (err) {
             return Promise.reject(err).then(resolve, reject);
           }
-        },
-      };
+        }};
       return api;
-    },
-  },
-}));
+    }}}));
 
 import { findAudienceLeaks } from "@/lib/shows/audience-visibility";
 import {
   fetchSurfaceAttachment,
   listPublishedSurfacesForShows,
   listPublishedSurfacesForViewer,
-  replaceOwnerSurfaces,
-} from "./show-surfaces";
+  replaceOwnerSurfaces} from "./show-surfaces";
 
 const CATALOG = "11111111-1111-4111-8111-111111111111";
 const OWNER_SHOW = "22222222-2222-4222-8222-222222222222";
@@ -194,11 +181,9 @@ function profile(over: Partial<ShowProfile> = {}): ShowProfile {
     user_id: "user-1",
     show_name: "Recovery Lab",
     platform: "podcast",
-    podscan_id: "pd_recovery",
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-01T00:00:00.000Z",
-    ...over,
-  };
+    ...over};
 }
 
 function draft(): ShowSurfaceDraft {
@@ -214,19 +199,16 @@ function draft(): ShowSurfaceDraft {
     notes: null,
     published: false,
     handle: null,
-    profile_url: null,
-  };
+    profile_url: null};
 }
 
 beforeEach(() => {
   db.shows = [
     {
       id: CATALOG,
-      podscan_id: "pd_recovery",
       slug: "recovery-lab",
       contact_email: "someone-else@recovery.test",
-      data_sources: ["podscan"],
-    },
+      data_sources: ["podscan"]},
   ];
   db.show_profiles = [{ id: "prof-1", user_id: "user-1" }];
   db.profiles = [{ id: "user-1", email: "host@recovery.test" }];
@@ -274,11 +256,9 @@ describe("replaceOwnerSurfaces catalog show", () => {
   it("attaches the show_owner row whose contact email matches the login", async () => {
     db.shows.push({
       id: OWNER_SHOW,
-      podscan_id: "pd_other",
       slug: "owner-user-1",
       contact_email: "host@recovery.test",
-      data_sources: ["show_owner"],
-    });
+      data_sources: ["show_owner"]});
     const saved = await replaceOwnerSurfaces("user-1", "host@recovery.test", profile(), [draft()]);
     expect(saved?.[0]?.show_id).toBe(OWNER_SHOW);
     expect(createShow).not.toHaveBeenCalled();
@@ -311,8 +291,7 @@ function storedSurface(over: Row = {}): Row {
     published: true,
     handle: "zz-hidden-handle",
     profile_url: "https://zz-hidden.example/p",
-    ...over,
-  };
+    ...over};
 }
 
 describe("replaceOwnerSurfaces keeps surface ids", () => {
@@ -385,22 +364,20 @@ describe("listPublishedSurfacesForShows social gate", () => {
 
   it("masks only the show that is not visible", async () => {
     db.shows = [
-      { id: "show-a", podscan_id: null },
-      { id: "show-b", podscan_id: null },
+      { id: "show-a"},
+      { id: "show-b"},
     ];
     db.show_surfaces = [
       storedSurface({
         id: "11111111-1111-4111-8111-111111111111",
         show_id: "show-a",
         handle: "visible-handle",
-        profile_url: "https://visible.example/a",
-      }),
+        profile_url: "https://visible.example/a"}),
       storedSurface({
         id: "22222222-2222-4222-8222-222222222222",
         show_id: "show-b",
         handle: "masked-handle",
-        profile_url: "https://masked.example/b",
-      }),
+        profile_url: "https://masked.example/b"}),
     ];
     contactVisibleShowIds.mockResolvedValue(new Set(["show-a"]));
     const result = await listPublishedSurfacesForShows(["show-a", "show-b"], "brand-user");
@@ -412,28 +389,27 @@ describe("listPublishedSurfacesForShows social gate", () => {
     expect(hidden).not.toContain("https://masked.example/b");
   });
 
-  it("masks an aliased owner row by the catalog id", async () => {
+  it("does not copy a surface from another show onto the catalog id", async () => {
     db.shows = [
-      { id: "catalog", podscan_id: "pd_alias" },
-      { id: "private", podscan_id: "pd_alias" },
+      { id: "catalog" },
+      { id: "private" },
     ];
     db.show_surfaces = [
       storedSurface({
         show_id: "private",
         handle: "zz-alias-handle",
-        profile_url: "https://zz-alias.example/p",
-      }),
+        profile_url: "https://zz-alias.example/p"}),
     ];
     contactVisibleShowIds.mockResolvedValue(new Set());
     const masked = await listPublishedSurfacesForShows(["catalog"], "brand-user");
-    expect(masked.catalog?.[0]?.show_id).toBe("private");
-    expect(masked.catalog?.[0]?.handle).toBeNull();
+    expect(masked.catalog).toBeUndefined();
     expect(JSON.stringify(masked)).not.toContain("zz-alias-handle");
     expect(JSON.stringify(masked)).not.toContain("https://zz-alias.example/p");
 
     contactVisibleShowIds.mockResolvedValue(new Set(["catalog"]));
     const open = await listPublishedSurfacesForShows(["catalog"], "brand-user");
-    expect(open.catalog?.[0]?.handle).toBe("zz-alias-handle");
+    expect(open.catalog).toBeUndefined();
+    expect(JSON.stringify(open)).not.toContain("zz-alias-handle");
   });
 });
 
@@ -446,8 +422,7 @@ describe("fetchSurfaceAttachment", () => {
         id: surfaceId,
         show_id: "show-1",
         handle: "zz-attach-handle",
-        profile_url: "https://zz-attach.example/p",
-      }),
+        profile_url: "https://zz-attach.example/p"}),
     ];
     const result = await fetchSurfaceAttachment("show-1", [surfaceId]);
     expect(result.ok).toBe(true);
@@ -504,7 +479,7 @@ function walkTs(dir: string, out: string[]) {
 
 describe("listPublishedSurfacesForViewer audience", () => {
   it("nulls audience_size for a brand and keeps it for the owner", async () => {
-    db.shows = [{ id: "show-1", podscan_id: null }];
+    db.shows = [{ id: "show-1"}];
     db.show_surfaces = [storedSurface({ audience_size: 4000 })];
     const brand = await listPublishedSurfacesForViewer(["show-1"], "brand-user");
     expect(brand["show-1"]?.[0]?.audience_size).toBeNull();
@@ -533,8 +508,7 @@ describe("published surface call sites", () => {
     const viewerCalls = sources.flatMap((file) =>
       awaitCalls(readFileSync(file, "utf8"), "await listPublishedSurfacesForViewer(").map((args) => ({
         file,
-        args,
-      }))
+        args}))
     );
     expect(viewerCalls).toHaveLength(3);
     expect(viewerCalls.every((call) => secondArg(call.args))).toBe(true);

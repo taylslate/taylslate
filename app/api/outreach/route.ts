@@ -33,7 +33,6 @@ interface CreateOutreachBody {
   campaign_id: string;
   show: {
     show_id?: string | null;
-    podscan_id?: string | null;
     show_name: string;
     contact_email?: string;
     categories?: string[];
@@ -60,8 +59,8 @@ function siteOrigin(req: NextRequest): string {
 function validate(body: CreateOutreachBody): string | null {
   if (!body.campaign_id) return "campaign_id is required";
   if (!body.show?.show_name) return "show.show_name is required";
-  if (!body.show?.show_id && !body.show?.podscan_id) {
-    return "show must include show_id or podscan_id";
+  if (!body.show?.show_id) {
+    return "show must include show_id";
   }
   const p = body.proposed;
   if (!p) return "proposed terms are required";
@@ -115,7 +114,6 @@ export async function POST(request: NextRequest) {
     userId: user.id,
     campaignId: campaign.id,
     showId: body.show.show_id,
-    podscanId: body.show.podscan_id,
   });
   if (!recipient.ok) {
     if (recipient.reason === "no_contact") {
@@ -138,7 +136,6 @@ export async function POST(request: NextRequest) {
     brand_profile_id: brandProfile.id,
     campaign_id: campaign.id,
     show_id: body.show.show_id ?? recipient.catalogShowId ?? null,
-    podscan_id: body.show.podscan_id ?? null,
     show_name: body.show.show_name,
     proposed_cpm: Math.round(body.proposed.cpm * 100) / 100,
     proposed_episode_count: Math.round(body.proposed.episode_count),

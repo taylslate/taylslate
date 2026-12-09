@@ -18,7 +18,7 @@ import type { Placement as MediaPlanPlacement, ScoredShowRecord } from "@/lib/da
 import type { TieredShow } from "./tiered-universe";
 import type { Placement as DiscoveryPlacement } from "./spot-cost";
 import { PLACEMENT_MULTIPLIERS } from "@/lib/utils/pricing";
-import { isPodscanPayloadShow } from "@/lib/podscan/live";
+import { storedAudience } from "@/lib/discovery/plan-audience";
 
 /**
  * The discovery placement vocabulary (preroll/midroll/postroll) and the Wave 7
@@ -107,25 +107,21 @@ export function tieredShowToScoredShowRecord(
   // discovery per-spot price instead of double-adjusting for placement.
   const placement = PLACEMENT_TO_MEDIA_PLAN[entry.placement];
   const estimatedCpm = baseCpmForBuilder(effectiveCpmDollars(entry), placement);
-  const podscanCopy = isPodscanPayloadShow(show);
+  const audience = storedAudience(show);
 
   return {
     podcastId: entry.showId,
     name: show.name,
-    description: podscanCopy ? "" : (show.description ?? ""),
-    imageUrl: podscanCopy ? null : (show.image_url ?? null),
+    description: show.description ?? "",
+    imageUrl: show.image_url ?? null,
     websiteUrl: null,
     rssUrl: show.rss_url ?? null,
-    categories: podscanCopy ? [] : (show.categories ?? []),
-    publisherName: podscanCopy ? null : (show.network ?? null),
+    categories: show.categories ?? [],
+    publisherName: show.network ?? null,
     language: null,
     episodeCount: 0,
     lastPostedAt: null,
-    audienceSize: podscanCopy
-      ? 0
-      : Number.isFinite(show.audience_size)
-        ? show.audience_size
-        : 0,
+    audienceSize: audience ?? 0,
     prsScore: null,
     compositeScore: entry.composite ?? 0,
     dimensionScores: {
@@ -136,7 +132,7 @@ export function tieredShowToScoredShowRecord(
     },
     estimatedCpm,
     demographics: null,
-    sponsorCount: podscanCopy ? 0 : (show.current_sponsors?.length ?? 0),
+    sponsorCount: show.current_sponsors?.length ?? 0,
     adEngagementRate: null,
     brandSafety: null,
     source: "discover",
@@ -144,13 +140,9 @@ export function tieredShowToScoredShowRecord(
     // The builder seeds the line item's placement from this and prices the base
     // CPM above against it — reproducing the discovery per-spot price.
     placement,
-    // Estimate provenance (Wave 14): carry the cost/audience "is this a guess?"
-    // flags into the plan so it marks Podscan-derived numbers as estimates.
-    // costIsEstimate mirrors the discovery card (band CPM = estimate; a real
-    // onboarded rate card or a brand CPM override is not). audienceIsEstimate is
-    // true for a discovered show (Podscan reach) and false once onboarded — an
-    // onboarded show carries a real rate_card, so costBasis 'rate_card' is the
-    // onboarding signal (see spot-cost.deriveSpotCost).
+    // A discovery band is an estimate. A rate card the show entered, or a
+    // brand CPM override, is not. Audience stays an estimate until the cost
+    // basis is a real rate card.
     costIsEstimate: entry.isEstimate,
     audienceIsEstimate: entry.costBasis !== "rate_card",
     ...audienceRangeProps(show),

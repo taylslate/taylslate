@@ -26,7 +26,7 @@ export interface MakeGoodRecord {
   io_id: string;
   io_line_item_id: string;
   aircheck_id: string | null;
-  /** deals.show_id. Never show_profiles.podscan_id. */
+  /** deals.show_id. */
   show_id: string;
   kind: MakeGoodKind;
   status: MakeGoodStatus;

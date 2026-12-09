@@ -9,7 +9,6 @@ import { tokens } from "@/lib/brand/tokens";
 
 export interface ComposerShow {
   show_id?: string | null;
-  podscan_id?: string | null;
   show_name: string;
   audience_size?: number | null;
   audienceLow?: number | null;
@@ -139,7 +138,6 @@ export default function ComposerModal({ show, campaignId, onClose, onSent }: Pro
           campaign_id: campaignId,
           show: {
             show_id: show.show_id,
-            podscan_id: show.podscan_id,
             show_name: show.show_name,
             categories: show.categories,
             audience_size: show.audience_size,

@@ -1,10 +1,10 @@
 // ============================================================
 // FORMAT DISCOVERED SHOWS
-// Converts Podscan and YouTube API responses into the Show type
-// so they can be processed identically to database shows.
+// Converts open-catalog rows and YouTube channel responses into
+// the Show type so they can be processed like database shows.
 // ============================================================
 
-import type { Show, ShowRateCard, ShowDemographics } from "@/lib/data/types";
+import type { Platform, Show, ShowRateCard, ShowDemographics } from "@/lib/data/types";
 import {
   wikipediaTopicUrlToLabel,
   type YouTubeChannelDetails,
@@ -12,35 +12,9 @@ import {
 } from "@/lib/enrichment/youtube";
 import { cadenceFromEpisodesPerWeek } from "@/lib/catalog/audience-range";
 
-export interface PodcastReachInput {
-  audience_size?: number;
-  email?: string;
-}
-
-export interface PodcastInput {
-  podcast_id: string;
-  podcast_name: string;
-  podcast_description?: string;
-  podcast_image_url?: string;
-  podcast_categories?: Array<string | { category_name?: string }>;
-  publisher_name?: string;
-  rss_url?: string;
-  reach?: PodcastReachInput;
-}
-
-export interface PodscanDemographicsInput {
-  age_distribution?: Array<{ age?: string; percentage?: number } | null> | null;
-  age_gender_distribution?: Array<{
-    age?: string;
-    gender?: string;
-    percentage?: number;
-  } | null> | null;
-  gender_skew?: string | null;
-}
-
 /**
- * Decode HTML entities that Podscan returns in podcast names/descriptions.
- * Handles &amp; &lt; &gt; &quot; &#39; and numeric entities (&#123; &#x1F4A1;).
+ * Decode HTML entities in catalog titles and descriptions.
+ * Handles &amp; &lt; &gt; &quot; &#39; and numeric entities.
  */
 function decodeHTMLEntities(text: string): string {
   return text
@@ -82,89 +56,6 @@ function getDefaultYouTubeFlatRate(subscriberCount: number): number {
   return 2000;
 }
 
-/**
- * Convert a Podscan podcast to a Taylslate Show.
- */
-/**
- * Extract audience size from Podscan's reach object.
- * reach can be: { audience_size: number, email, website, ... } or undefined
- */
-function extractAudienceSize(reach?: PodcastReachInput): number {
-  if (!reach) return 0;
-  return reach.audience_size ?? 0;
-}
-
-/**
- * Extract contact email from Podscan's reach object.
- */
-function extractEmail(reach?: PodcastReachInput): string {
-  return reach?.email ?? "";
-}
-
-export function podscanPodcastToShow(
-  podcast: PodcastInput,
-  sponsors?: string[]
-): Show {
-  const audienceSize = extractAudienceSize(podcast.reach);
-  const now = new Date().toISOString();
-
-  return {
-    id: `discovered-podscan-${podcast.podcast_id}`,
-    name: decodeHTMLEntities(podcast.podcast_name),
-    platform: "podcast",
-    description: decodeHTMLEntities(podcast.podcast_description ?? ""),
-    image_url: podcast.podcast_image_url ?? undefined,
-
-    categories: (podcast.podcast_categories ?? []).map((c: unknown) =>
-      typeof c === "object" && c !== null && "category_name" in (c as Record<string, unknown>)
-        ? (c as { category_name: string }).category_name
-        : String(c)
-    ),
-    tags: [],
-
-    network: podcast.publisher_name ?? undefined,
-    contact: {
-      name: podcast.publisher_name ?? "",
-      email: extractEmail(podcast.reach),
-      method: "email",
-    },
-    agent_id: undefined,
-
-    audience_size: audienceSize,
-    demographics: {} as ShowDemographics,
-    audience_interests: (podcast.podcast_categories ?? []).map((c: unknown) =>
-      typeof c === "object" && c !== null && "category_name" in (c as Record<string, unknown>)
-        ? (c as { category_name: string }).category_name
-        : String(c)
-    ),
-
-    rate_card: getDefaultPodcastRateCard(audienceSize),
-    price_type: "cpm",
-    min_buy: undefined,
-
-    ad_formats: ["host_read"],
-    episode_cadence: "weekly",
-    avg_episode_length_min: 45,
-
-    current_sponsors: sponsors ?? [],
-    past_sponsors: [],
-
-    podscan_id: podcast.podcast_id,
-    apple_id: undefined,
-    spotify_id: undefined,
-    youtube_channel_id: undefined,
-    rss_url: podcast.rss_url ?? undefined,
-
-    is_claimed: false,
-    is_verified: false,
-
-    available_slots: undefined,
-    next_available_date: undefined,
-
-    created_at: now,
-    updated_at: now,
-  };
-}
 
 export interface OpenCatalogShowSource {
   podcast_index_id: number;
@@ -230,82 +121,40 @@ export function openCatalogRowToShow(row: OpenCatalogShowSource): Show {
   };
 }
 
-// ---- Podscan demographics → ShowDemographics ----
 
-/**
- * Podscan's 7 age buckets → the 5 ShowDemographics buckets the conviction
- * scorer reads (conviction.ts AGE_BUCKETS). "0-18" is dropped deliberately —
- * scoreAge normalizes over the buckets present, so omission is sound, and
- * under-18 listeners aren't an addressable ad audience. "55-64" and "65+"
- * fold into age_55_plus.
- */
-const PODSCAN_AGE_TO_BUCKET: Record<string, keyof ShowDemographics> = {
-  "18-24": "age_18_24",
-  "25-34": "age_25_34",
-  "35-44": "age_35_44",
-  "45-54": "age_45_54",
-  "55-64": "age_55_plus",
-  "65+": "age_55_plus",
-};
+export type ShowPersistInput = Partial<Show> & { name: string; platform: Platform };
 
-/**
- * Categorical gender_skew → male-share anchors. Only the RATIO matters
- * (scoreGender normalizes by male+female), so the anchors encode skew
- * strength, not measured percentages. Used only when age_gender_distribution
- * gives no real numbers.
- */
-const GENDER_SKEW_MALE_SHARE: Record<string, number> = {
-  heavily_male: 85,
-  mostly_male: 70,
-  leaning_male: 60,
-  balanced: 50,
-  diverse: 50,
-  mixed: 50,
-  leaning_female: 40,
-  mostly_female: 30,
-  heavily_female: 15,
-};
-
-/**
- * Map a Podscan demographics payload onto ShowDemographics. Pure; any
- * missing/malformed section just leaves its fields unset (the scorer
- * degrades per-signal). Geography is skipped deliberately: Podscan is
- * region-level ("North America"), ShowDemographics is country-level.
- */
-export function podscanDemographicsToShowDemographics(
-  d: PodscanDemographicsInput
-): ShowDemographics {
-  const out: ShowDemographics = {};
-
-  for (const entry of d.age_distribution ?? []) {
-    if (!entry || typeof entry.age !== "string" || typeof entry.percentage !== "number") continue;
-    const key = PODSCAN_AGE_TO_BUCKET[entry.age];
-    if (!key) continue;
-    out[key] = (out[key] ?? 0) + entry.percentage;
-  }
-
-  // Gender: real numbers summed from age_gender_distribution when present;
-  // the categorical gender_skew anchor otherwise.
-  let male = 0;
-  let female = 0;
-  for (const entry of d.age_gender_distribution ?? []) {
-    if (!entry || typeof entry.percentage !== "number") continue;
-    const g = (entry.gender ?? "").toLowerCase();
-    if (g === "male") male += entry.percentage;
-    else if (g === "female") female += entry.percentage;
-  }
-  if (male > 0 || female > 0) {
-    out.male = male;
-    out.female = female;
-  } else if (d.gender_skew) {
-    const share = GENDER_SKEW_MALE_SHARE[d.gender_skew.toLowerCase()];
-    if (share !== undefined) {
-      out.male = share;
-      out.female = 100 - share;
-    }
-  }
-
-  return out;
+/** Fields discovery may store for an open-catalog or YouTube show. */
+export function persistPayloadForShow(show: Show): ShowPersistInput {
+  return {
+    name: show.name,
+    platform: show.platform,
+    description: show.description,
+    image_url: show.image_url,
+    categories: show.categories ?? [],
+    audience_interests: show.audience_interests ?? [],
+    tags: show.tags ?? [],
+    network: show.network,
+    contact: show.contact,
+    audience_size: show.audience_size,
+    audience_low: show.audience_low,
+    audience_high: show.audience_high,
+    demographics: show.demographics,
+    audience_purchase_power: show.audience_purchase_power,
+    rate_card: show.rate_card,
+    price_type: show.price_type,
+    ad_formats: show.ad_formats,
+    current_sponsors: show.current_sponsors ?? [],
+    apple_id: show.apple_id,
+    spotify_id: show.spotify_id,
+    youtube_channel_id: show.youtube_channel_id,
+    rss_url: show.rss_url,
+    surfaces: show.surfaces,
+    medium_priors: show.medium_priors,
+    data_sources: show.data_sources ?? ["discovery"],
+    is_claimed: false,
+    is_verified: false,
+  };
 }
 
 /**

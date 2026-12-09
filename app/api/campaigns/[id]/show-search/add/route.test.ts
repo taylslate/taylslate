@@ -87,7 +87,6 @@ function dbShow(over: Record<string, unknown> = {}): Record<string, unknown> {
     is_claimed: true,
     is_verified: true,
     is_discoverable: true,
-    podscan_id: PODSCAN,
     data_sources: ["onboarding"],
     created_at: OLD,
     updated_at: OLD,
@@ -137,7 +136,6 @@ function savedPodscanShow(over: Record<string, unknown> = {}) {
     is_claimed: false,
     is_verified: false,
     is_discoverable: true,
-    podscan_id: PODSCAN,
     data_sources: ["direct_search"],
     created_at: OLD,
     updated_at: OLD,
@@ -230,8 +228,6 @@ async function read(res: Response) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.stubEnv("PODSCAN_API_KEY", "test-key");
-  delete process.env.PODSCAN_LIVE;
   installDb();
   mocks.getOpenCatalogRow.mockResolvedValue(null);
   mocks.getAuthenticatedUser.mockResolvedValue({
@@ -627,7 +623,6 @@ describe("POST /api/campaigns/[id]/show-search/add", () => {
       savedPodscanShow({
         name: "Night Desk",
         audience_size: 0,
-        podscan_id: undefined,
         data_sources: ["open_catalog"],
         apple_id: "55",
         rss_url: "https://feeds.example/night.xml",
@@ -651,7 +646,6 @@ describe("POST /api/campaigns/[id]/show-search/add", () => {
       id: NEW_ID,
       name: "Night Desk",
       apple_id: "55",
-      podscan_id: null,
       audience_size: 0,
       data_sources: ["open_catalog"],
     });

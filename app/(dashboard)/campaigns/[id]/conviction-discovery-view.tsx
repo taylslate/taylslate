@@ -27,7 +27,8 @@
 // mid-run in a second tab — is out of this latch's reach; see runDiscovery.)
 //
 // HONEST-LAUNCH RENDER (matches the Layer 2/4 reality, not the score numbers):
-//   - Audience fit is rendered "Unmeasured" GLOBALLY for 2B. Every discovered
+//   - Audience fit is rendered "Downloads not shared yet" while
+//     AUDIENCE_MEASURED is false. Every discovered
 //     show has empty demographics and every ring carries no structured target,
 //     so Layer 2 scores audience a neutral degraded 50 for all of them. The
 //     conviction_scores row persists only the number, not the degraded flag, so
@@ -123,7 +124,10 @@ const PLACEMENTS: { value: Placement; label: string }[] = [
 const SPOT_COUNT_OPTIONS = [1, 2, 3];
 
 function isSourceOutage(message: string): boolean {
-  return /podscan|youtube|timed out|timeout|source|fetch|network|discovery failed/i.test(message);
+  // Old error text still names this vendor. Hide it with the other outage words.
+  return /podscan|youtube|timed out|timeout|source|fetch|network|discovery failed/i.test(
+    message
+  );
 }
 
 function discoveryProblemCopy(source: boolean, other: boolean): string {
@@ -1730,10 +1734,8 @@ function signalsForShow(
 // Estimate marker (shared)
 // ============================================================
 
-/** Marks a number as a Podscan-derived estimate — cost, CPM, or audience — as
- *  opposed to a real onboarded rate card / self-reported figure. One affordance
- *  everywhere so "estimated" reads the same across every surface. Podscan-only:
- *  a brand's own CPM override or an onboarded rate card is NOT tagged. */
+/** Marks a number as an estimate: cost, CPM, or audience. A rate the show
+ *  entered, or a brand's own CPM override, is not tagged. */
 function EstimateTag({ label = "estimated" }: { label?: string }) {
   return (
     <span
@@ -2192,7 +2194,7 @@ function SubScore({
         </span>
         {unmeasured ? (
           <span className={`text-[11px] font-medium italic ${mutedText}`}>
-            Unmeasured
+            Downloads not shared yet
           </span>
         ) : (
           <span className={`text-[11px] font-semibold ${inkText}`}>

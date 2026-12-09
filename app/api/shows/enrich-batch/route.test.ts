@@ -102,7 +102,7 @@ describe("POST /api/shows/enrich-batch", () => {
         show_id: "show-1",
         name: "Night Desk",
         status: "skipped",
-        source: "no_podscan_key",
+        source: "no_catalog_match",
       },
       {
         show_id: "show-2",
@@ -119,8 +119,6 @@ describe("POST /api/shows/enrich-batch", () => {
       throw new Error(`unexpected ${String(input)}`);
     });
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubEnv("PODSCAN_API_KEY", "test-key");
-    delete process.env.PODSCAN_LIVE;
     getShowsNeedingEnrichment.mockResolvedValue([
       { id: "show-1", name: "Night Desk", platform: "podcast", rss_url: null, podscan_id: null },
     ]);
@@ -131,7 +129,7 @@ describe("POST /api/shows/enrich-batch", () => {
     expect(backfillShowPodscanData).not.toHaveBeenCalled();
     const body = await res.json();
     expect(body.skipped).toBe(1);
-    expect(body.details[0].source).toBe("no_podscan_key");
+    expect(body.details[0].source).toBe("no_catalog_match");
     expect(JSON.stringify(body)).not.toContain("LMNT");
     expect(JSON.stringify(body)).not.toContain("44000");
     expect(fetchMock).not.toHaveBeenCalled();

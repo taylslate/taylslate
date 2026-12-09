@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { cadenceSpacedPostDates } from "@/lib/deals/package-lines";
 import { derivePostDates, generateIoPdfFromDeal, type IoLineItemDraft } from "./io-generator";
-import { clearLivePodscanCache } from "@/lib/podscan/live";
 import type { IoPdfSaved } from "./io-terms";
 import { formatDateOnly } from "@/lib/format/date-only";
 import { SIGNATURE_ANCHORS } from "@/lib/docusign/anchors";
@@ -10,8 +9,7 @@ import type {
   Wave12Deal,
   BrandProfile,
   ShowProfile,
-  Outreach,
-} from "@/lib/data/types";
+  Outreach} from "@/lib/data/types";
 
 const baseDeal: Wave12Deal = {
   id: "deal-uuid-aaaa-bbbb",
@@ -33,8 +31,7 @@ const baseDeal: Wave12Deal = {
   cancelled_at: null,
   cancellation_reason: null,
   created_at: "2026-04-23T00:00:00Z",
-  updated_at: "2026-04-23T00:00:00Z",
-};
+  updated_at: "2026-04-23T00:00:00Z"};
 
 const baseBrand: BrandProfile = {
   id: "bp1",
@@ -42,8 +39,7 @@ const baseBrand: BrandProfile = {
   brand_identity: "Aurora Sleep — better mattresses",
   brand_website: "https://aurora.example",
   created_at: "",
-  updated_at: "",
-};
+  updated_at: ""};
 
 const baseShow: ShowProfile = {
   id: "sp1",
@@ -57,8 +53,7 @@ const baseShow: ShowProfile = {
   billing_email: "money@daily.fm",
   platform: "podcast",
   created_at: "",
-  updated_at: "",
-};
+  updated_at: ""};
 
 const baseOutreach: Outreach = {
   id: "out-1",
@@ -75,8 +70,7 @@ const baseOutreach: Outreach = {
   response_status: "accepted",
   token: "tok",
   created_at: "",
-  updated_at: "",
-};
+  updated_at: ""};
 
 describe("derivePostDates", () => {
   it("emits the requested number of dates", async () => {
@@ -132,8 +126,7 @@ describe("generateIoPdfFromDeal", () => {
       showProfile: baseShow,
       outreach: baseOutreach,
       brandSigningEmail: "brand@aurora.example",
-      showSigningEmail: "host@daily.fm",
-    });
+      showSigningEmail: "host@daily.fm"});
     expect(out.pdfBuffer.length).toBeGreaterThan(2000);
     // Totals use audience × episodes
     expect(out.totalDownloads).toBe(48_000);
@@ -150,30 +143,25 @@ describe("generateIoPdfFromDeal", () => {
       showProfile: baseShow,
       outreach: baseOutreach,
       brandSigningEmail: "x",
-      showSigningEmail: "y",
-    });
+      showSigningEmail: "y"});
     const b = await generateIoPdfFromDeal({
       deal: baseDeal,
       brandProfile: baseBrand,
       showProfile: baseShow,
       outreach: baseOutreach,
       brandSigningEmail: "x",
-      showSigningEmail: "y",
-    });
+      showSigningEmail: "y"});
     expect(a.ioNumber).toBe(b.ioNumber);
   });
 
   it("does not invent downloads for an unclaimed Podscan id when the profile stores 0", async () => {
-    clearLivePodscanCache();
     const out = await generateIoPdfFromDeal({
       deal: baseDeal,
       brandProfile: baseBrand,
-      showProfile: { ...baseShow, audience_size: 0, podscan_id: "pd_night" },
+      showProfile: { ...baseShow, audience_size: 0 },
       outreach: baseOutreach,
       brandSigningEmail: "x",
-      showSigningEmail: "y",
-    });
-    clearLivePodscanCache();
+      showSigningEmail: "y"});
     expect(out.lineItems[0].guaranteed_downloads).toBe(0);
     expect(out.totalDownloads).toBe(0);
     expect(out.totalGross).toBe(0);
@@ -188,8 +176,7 @@ describe("generateIoPdfFromDeal", () => {
       outreach: baseOutreach,
       brandSigningEmail: "brand@example.test",
       showSigningEmail: "host@example.test",
-      packageDeal: { adType: "package", totalCents: 10000, reads: 3 },
-    });
+      packageDeal: { adType: "package", totalCents: 10000, reads: 3 }});
     expect(out.lineItems).toHaveLength(3);
     expect(out.lineItems.map((line) => Math.round(line.gross_rate * 100))).toEqual([3333, 3333, 3334]);
     expect(out.lineItems.every((line) => line.price_type === "flat_rate" && line.guaranteed_downloads === 0)).toBe(
@@ -211,15 +198,13 @@ describe("generateIoPdfFromDeal", () => {
         ...baseDeal,
         agreed_episode_count: 8,
         agreed_flight_start: "2026-05-01",
-        agreed_flight_end: "2026-05-31",
-      },
+        agreed_flight_end: "2026-05-31"},
       brandProfile: baseBrand,
       showProfile: { ...baseShow, episode_cadence: "weekly" },
       outreach: baseOutreach,
       brandSigningEmail: "brand@example.test",
       showSigningEmail: "host@example.test",
-      packageDeal: { adType: "package", totalCents: 80000, reads: 8 },
-    });
+      packageDeal: { adType: "package", totalCents: 80000, reads: 8 }});
     const spaced = cadenceSpacedPostDates("2026-05-01", 8, "weekly");
     const squeezed = derivePostDates("2026-05-01", "2026-05-31", 8, "weekly");
     expect(spaced).not.toEqual(squeezed);
@@ -234,8 +219,7 @@ describe("generateIoPdfFromDeal", () => {
       showProfile: baseShow,
       outreach: baseOutreach,
       brandSigningEmail: "x",
-      showSigningEmail: "y",
-    });
+      showSigningEmail: "y"});
     expect(out.lineItems.every((line) => line.price_type === "cpm")).toBe(true);
     expect(out.pdfBuffer.toString("latin1")).not.toContain("Package:");
   });
@@ -247,8 +231,7 @@ describe("generateIoPdfFromDeal", () => {
       showProfile: { ...baseShow, audience_size: null as never },
       outreach: baseOutreach,
       brandSigningEmail: "x",
-      showSigningEmail: "y",
-    });
+      showSigningEmail: "y"});
     expect(out.totalDownloads).toBe(0);
     expect(out.totalGross).toBe(0);
   });
@@ -268,8 +251,7 @@ describe("IO PDF date-only rendering (matches pitch/deal/email)", () => {
       showProfile: baseShow,
       outreach: baseOutreach,
       brandSigningEmail: "x",
-      showSigningEmail: "y",
-    });
+      showSigningEmail: "y"});
     return { text: out.pdfBuffer.toString("latin1"), postDates: out.postDates };
   };
 
@@ -331,8 +313,7 @@ describe("io-generator renders DocuSign signature anchors", () => {
       showProfile: baseShow,
       outreach: baseOutreach,
       brandSigningEmail: "x",
-      showSigningEmail: "y",
-    });
+      showSigningEmail: "y"});
     const text = out.pdfBuffer.toString("latin1");
     expect(text).toContain(SIGNATURE_ANCHORS.advertiser);
     expect(text).toContain(SIGNATURE_ANCHORS.publisher);
@@ -354,8 +335,7 @@ describe("generateIoPdfFromDeal lineItems (persistence source of truth)", () => 
       showProfile: { ...baseShow, ...showOverrides } as ShowProfile,
       outreach: baseOutreach,
       brandSigningEmail: "x",
-      showSigningEmail: "y",
-    });
+      showSigningEmail: "y"});
 
   it("emits one draft per episode with cents-rounded economics the PDF also renders", async () => {
     // 12,345 downloads × $28.50 CPM = $351.8325 → must round to $351.83 in
@@ -434,8 +414,7 @@ async function dealPdf(
     brandSigningEmail: "x",
     showSigningEmail: "y",
     saved,
-    ...opts,
-  });
+    ...opts});
   return rendered.pdfBuffer.toString("latin1");
 }
 
@@ -457,8 +436,7 @@ function savedLine(overrides: Partial<IoLineItemDraft> = {}): IoLineItemDraft {
     net_due: 342,
     verified: false,
     make_good_triggered: false,
-    ...overrides,
-  };
+    ...overrides};
 }
 
 describe("negotiated IO terms on the DocuSign PDF", () => {
@@ -484,8 +462,7 @@ describe("negotiated IO terms on the DocuSign PDF", () => {
   it("prints the free-text payment term and drops Taylslate fee wording when off-platform", async () => {
     const text = await dealPdf({
       payment_off_platform: true,
-      payment_terms: "Net 30 via ACH",
-    });
+      payment_terms: "Net 30 via ACH"});
     expect(text).toContain("Net 30 via ACH");
     expect(text).not.toContain("platform fee");
     expect(text).not.toContain("Pay-as-delivers");
@@ -509,11 +486,8 @@ describe("negotiated IO terms on the DocuSign PDF", () => {
             gross_rate: 2500,
             net_due: 2500,
             gross_cpm: 40,
-            guaranteed_downloads: 50_000,
-          }),
-        ],
-      },
-    });
+            guaranteed_downloads: 50_000}),
+        ]}});
     const text = out.pdfBuffer.toString("latin1");
     expect(text).toContain("Flat, $2,500.00 per spot");
     expect(text).toContain("2,500.00");
@@ -544,11 +518,8 @@ describe("negotiated IO terms on the DocuSign PDF", () => {
             net_due: 500,
             gross_cpm: 0,
             guaranteed_downloads: 8000,
-            post_date: "2026-05-01",
-          }),
-        ],
-      },
-    });
+            post_date: "2026-05-01"}),
+        ]}});
     const text = out.pdfBuffer.toString("latin1");
     expect(text).toContain("Add-on: Newsletter mention");
     expect(text).toContain("Flat, $500.00 per spot");
@@ -566,10 +537,8 @@ describe("negotiated IO terms on the DocuSign PDF", () => {
         savedLine({
           placement: "post-roll",
           spot_format: "Produced",
-          post_date: "2026-05-08",
-        }),
-      ],
-    });
+          post_date: "2026-05-08"}),
+      ]});
     expect(text).toContain("Pre-roll");
     expect(text).toContain("Post-roll");
     expect(text).toContain("Host-read");
@@ -582,8 +551,7 @@ describe("negotiated IO terms on the DocuSign PDF", () => {
       agency_name: "Left Field",
       agency_contact_name: "Alex Rivera",
       agency_contact_email: "alex@leftfield.example",
-      payer: "agency",
-    });
+      payer: "agency"});
     expect(text).toContain("AGENCY OF RECORD");
     expect(text).toContain("Left Field");
     expect(text).toContain("Alex Rivera, Sent through Taylslate");
@@ -630,10 +598,8 @@ describe("IO contact masking on the Wave 12 PDF", () => {
         agency_name: "Left Field",
         agency_contact_name: "Alex Rivera",
         agency_contact_email: "alex@leftfield.example",
-        payer: "brand",
-      },
-      ...opts,
-    });
+        payer: "brand"},
+      ...opts});
     return rendered.pdfBuffer.toString("latin1");
   }
 

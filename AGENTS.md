@@ -42,7 +42,7 @@ The most valuable data in podcast advertising — real CPM rates, verified downl
 
 Waves 1-3 laid the foundation (Supabase migration from seed data, deal transaction loop, show roster/import). Since then:
 
-**Wave 4-5: Show discovery & scoring engine** — Podscan Category Leaders (pool building, 500 shows/category) + Podcast Search filters + Discover endpoint (vector similarity) + YouTube Data API for YouTube channels. Multi-platform discovery in `lib/discovery/discover-shows.ts`. Scoring weights: audience fit 40%, ad engagement 30%, sponsor retention 20%, reach 10%. Brand safety shown as metadata but never excludes shows.
+**Wave 4-5: Show discovery & scoring engine** — category search plus YouTube Data API. Podscan was removed Dec 8, 2026. Multi-platform discovery in `lib/discovery/discover-shows.ts` now reads the open catalog and YouTube. Scoring weights: audience fit 40%, ad engagement 30%, sponsor retention 20%, reach 10%. Brand safety shown as metadata but never excludes shows.
 
 **Wave 6: Discovery list UI** — Brand sees scored list of 50-100 shows; checkboxes to pick the ones that fit. AI no longer generates complete media plans autonomously — the brand picks, platform builds. Market education happens through the discovery experience itself.
 
@@ -208,7 +208,7 @@ STRIPE_AGENCY_SEAT_PRICE_ID=price_...   # $500/seat add-on
 2. **Idempotency on Stripe webhooks.** Every webhook handler checks for prior processing via `payments.stripe_payment_intent_id` unique index before mutating state.
 3. **Payouts wait for settlement.** Show payout never fires until inbound payment is `succeeded`, not `processing`. Hard rule.
 4. **Domain events never throw.** `logEvent()` and `logEventLog()` swallow errors and log. Audit-log failures must never block main flow.
-5. **Test mode caveat:** No clean way today to simulate full brand-side discovery → outreach → deal → IO → payment flow with two accounts you control. Discovery returns real Podscan shows whose email you don't control. Workaround in PRODUCT_BACKLOG.md (Operational Unblock).
+5. **Test mode caveat:** No clean way today to simulate full brand-side discovery → outreach → deal → IO → payment flow with two accounts you control. Discovery returns catalog shows whose email you don't control. Workaround in PRODUCT_BACKLOG.md (Operational Unblock). Podscan was removed Dec 8, 2026.
 
 ### Outstanding manual follow-ups (pre-production)
 
@@ -293,7 +293,7 @@ A product that asks the user to type what it can derive is badly designed. Forms
 - **Payments:** Stripe Connect (Express accounts, SetupIntent for card-on-file, pay-as-delivers per episode)
 - **E-signature:** DocuSign (sandbox configured, production gated on Starter plan purchase)
 - **Email:** Resend (taylslate.com verified, send-domain cutover applied)
-- **Show data enrichment:** open_catalog (Podcast Index). The live Podscan code is archived.
+- **Show data enrichment:** open_catalog (Podcast Index). Podscan was removed Dec 8, 2026.
 - **YouTube enrichment:** YouTube Data API v3 — channel + video stats
 - **Verification (future):** Podscribe API integration preferred, RSS/transcript scanning fallback
 
@@ -389,8 +389,7 @@ lib/
   billing/                          # Plan management + subscription
   pdf/                              # PDF generation
   email/                            # Resend + templates
-  podscan/                          # Podscan API client + Discover
-  enrichment/                       # Podscan + YouTube enrichment
+  enrichment/                       # YouTube enrichment. Podscan was removed Dec 8, 2026.
   discovery/                        # Multi-platform discovery orchestrator
   scoring/
     weights.ts                      # Per-request overrides + AOV tilt (Wave 14 Phase 1)
@@ -402,7 +401,7 @@ lib/
   nav/                              # Role-aware nav items
 supabase/migrations/                # SQL migrations 001-019 applied
 docs/
-  podscan-api.md                    # Podscan API reference
+  PODSCAN_DATA_POLICY.md            # Removal notice. Podscan was removed Dec 8, 2026.
 ```
 
 ## Podcast & YouTube Advertising Domain Knowledge
@@ -561,7 +560,7 @@ Dashboard uses light theme. Landing and public pitch pages use dark/brand-forwar
 - **LiveRead.io** — IO/invoice management, real integrations. No AI, no discovery, no campaign planning. Operations only.
 - **Gumball.fm (Headgum)** — Host-read ad marketplace. Limited to own network inventory. 10K download minimum.
 - **Podscribe** — Verification + attribution (IAB-certified). Industry standard. Integrate, don't compete.
-- **Open catalog (Podcast Index)** — the show catalog. The live Podscan code is archived.
+- **Open catalog (Podcast Index)** — the show catalog. Podscan was removed Dec 8, 2026.
 - **Rephonic** — Alternative data provider. Backup option.
 - **Traditional agencies (VeritoneOne, Ad Results Media)** — 15-20% markup, manual processes, ignore small shows. Their planners' 20+ years of pattern recognition is what Wave 14 substitutes via pattern library + LLM reasoning.
 

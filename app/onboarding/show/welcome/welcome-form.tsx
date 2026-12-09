@@ -3,8 +3,6 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import OnboardingShell from "../onboarding-shell";
-import { profilePatchFromLookup } from "@/lib/shows/profile-podscan";
-
 function looksLikeUrl(v: string): boolean {
   const trimmed = v.trim();
   if (trimmed.length === 0) return false;
@@ -24,8 +22,6 @@ function normalize(v: string): string {
 }
 
 interface Looked {
-  /** Display of the URL lookup. The save below does not send this field. */
-  podscan_id?: string | null;
   show_name: string;
   show_description: string | null;
   show_image_url: string | null;
@@ -60,8 +56,8 @@ export default function WelcomeForm({ initialValue }: { initialValue: string }) 
       return;
     }
 
-    // 2. Fire off the Podscan lookup. Failure here is non-fatal — the user
-    //    lands on the confirm step and fills things in manually.
+    // 2. Look the show up from the public feed. Failure here is non-fatal.
+    //    The confirm step is where the host fills anything still blank.
     try {
       const lookup = await fetch("/api/show-profile/lookup", {
         method: "POST",
@@ -71,12 +67,21 @@ export default function WelcomeForm({ initialValue }: { initialValue: string }) 
       if (lookup.ok) {
         const data = (await lookup.json()) as { found: boolean; podcast?: Looked };
         if (data.found && data.podcast) {
-          // Show details from the URL lookup. The Podscan id stays on the
-          // lookup response as a display label and is left out of this save.
+          const podcast = data.podcast;
+          const patch: Record<string, unknown> = {
+            show_name: podcast.show_name,
+            show_description: podcast.show_description,
+            show_image_url: podcast.show_image_url,
+            episode_count: podcast.episode_count,
+            audience_size: podcast.audience_size,
+          };
+          if (podcast.show_categories.length > 0) {
+            patch.show_categories = podcast.show_categories;
+          }
           await fetch("/api/show-profile", {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(profilePatchFromLookup(data.podcast)),
+            body: JSON.stringify(patch),
           });
         }
       }

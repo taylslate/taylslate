@@ -71,10 +71,10 @@ create table public.brand_profiles (
 );
 
 create table public.shows (
-  ${cols(SHOW_READ_COLUMN_LIST, ["contact_email"])}
+  ${cols(SHOW_READ_COLUMN_LIST, ["contact_email", "podscan_id"])}
 );
 create table public.outreaches (
-  ${cols(OUTREACH_READ_COLUMN_LIST, ["sent_to_email"])}
+  ${cols(OUTREACH_READ_COLUMN_LIST, ["sent_to_email", "podscan_id"])}
 );
 create table public.insertion_orders (
   id uuid primary key default gen_random_uuid(),
@@ -186,8 +186,12 @@ describe("migration 102 text", () => {
   });
 
   it("grants column select without the contact columns and does not touch policies", () => {
-    expect(grantLists(statements, "shows")).toEqual([[...SHOW_READ_COLUMN_LIST]]);
-    expect(grantLists(statements, "outreaches")).toEqual([[...OUTREACH_READ_COLUMN_LIST]]);
+    const shows = [...SHOW_READ_COLUMN_LIST] as string[];
+    shows.splice(shows.indexOf("ownership_status"), 0, "podscan_id");
+    const outreaches = [...OUTREACH_READ_COLUMN_LIST] as string[];
+    outreaches.splice(outreaches.indexOf("show_name"), 0, "podscan_id");
+    expect(grantLists(statements, "shows")).toEqual([shows]);
+    expect(grantLists(statements, "outreaches")).toEqual([outreaches]);
     expect(grantLists(statements, "insertion_orders")).toEqual([[...IO_READ_COLUMN_LIST]]);
     for (const table of ["shows", "outreaches", "insertion_orders"]) {
       for (const list of grantLists(statements, table)) {

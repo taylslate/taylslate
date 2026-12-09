@@ -10,7 +10,7 @@
 //    with the interest query and shorter ring tails when the ring list is short.
 // 3. Deduplicate YouTube hits by channel.
 // 4. Claude scores the final fit using brand context + keywords.
-// sources.podscan stays on the result and is always 0.
+// Podcasts come from the open catalog. YouTube is searched beside them.
 // ============================================================
 
 import type { Show, ShowSurface } from "@/lib/data/types";
@@ -72,7 +72,7 @@ export interface DiscoveryBrief {
 
 export interface DiscoveryResult {
   discovered: Show[];
-  sources: { podscan: number; youtube: number; open_catalog: number };
+  sources: { youtube: number; open_catalog: number };
   errors: string[];
 }
 
@@ -176,7 +176,7 @@ export async function discoverShows(brief: DiscoveryBrief): Promise<DiscoveryRes
   const [podcast, youtubeShows] = await Promise.all([
     wantsPodcast
       ? discoverPodcastSources(brief, errors)
-      : Promise.resolve({ shows: [] as Show[], podscan: 0, openCatalog: 0 }),
+      : Promise.resolve({ shows: [] as Show[], openCatalog: 0 }),
     wantsYoutube
       ? discoverFromYoutube(
           youtubeQueries,
@@ -202,7 +202,6 @@ export async function discoverShows(brief: DiscoveryBrief): Promise<DiscoveryRes
   return {
     discovered,
     sources: {
-      podscan: podcast.podscan,
       open_catalog: podcast.openCatalog,
       youtube: youtubeShows.length,
     },
@@ -213,11 +212,11 @@ export async function discoverShows(brief: DiscoveryBrief): Promise<DiscoveryRes
 async function discoverPodcastSources(
   brief: DiscoveryBrief,
   errors: string[]
-): Promise<{ shows: Show[]; podscan: number; openCatalog: number }> {
+): Promise<{ shows: Show[]; openCatalog: number }> {
   const openShows = openCatalogReadEnabled()
     ? await discoverFromOpenCatalog(brief, errors)
     : [];
-  return { shows: openShows, podscan: 0, openCatalog: openShows.length };
+  return { shows: openShows, openCatalog: openShows.length };
 }
 
 export interface YoutubeLibraryRing {
@@ -771,7 +770,7 @@ export function passesYouTubeMarketFilter(
 //
 // Tolerant of taxonomy variants: matches the genre word at a word boundary
 // across a show's categories, audience_interests, AND name (so a sleep cast
-// whose Podscan category is generic but whose identity is unmistakable —
+// whose category label is generic but whose identity is unmistakable —
 // "Get Sleepy" — is still caught). Conservative families only: sleep,
 // meditation, asmr. The tradeoff — a metaphorical title ("Sleepless CEO")
 // could be over-excluded — is deliberately accepted: this is a hard platform
@@ -833,7 +832,7 @@ export function excludeExcludedGenres(shows: Show[]): Show[] {
 // conviction-scored or surfaced.
 //
 // Asymmetry with podcasts is intentional: a podcast with 0 downloads is
-// kept (Podscan often lacks reach data for a live show; it flows to
+// kept (a podcast often has no download count yet; it flows to
 // needs_quote in Layer 1), but a public YouTube view count of 0 is
 // trustworthy enough to drop the channel outright.
 // ============================================================

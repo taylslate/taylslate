@@ -62,7 +62,6 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 import { POST } from "./route";
-import { clearLivePodscanCache } from "@/lib/podscan/live";
 
 function campaign(brief: unknown) {
   return {
@@ -123,7 +122,6 @@ beforeEach(() => {
   getNextIONumber.mockResolvedValue("IO-2026-0009");
   createIO.mockResolvedValue({ id: "io-1" });
   fetchSurfaceAttachment.mockResolvedValue({ ok: true, surfaces: [], shows: [] });
-  clearLivePodscanCache();
 });
 
 afterEach(() => {
@@ -163,7 +161,6 @@ describe("POST /api/campaigns/plan/generate-ios", () => {
       name: "Daily Briefing",
       platform: "podcast",
       audience_size: 0,
-      podscan_id: "pd_night",
       is_claimed: false,
       data_sources: ["discovery"],
       contact: { name: "Host", email: "" },

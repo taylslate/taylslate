@@ -250,7 +250,6 @@ function resetDb(): void {
     {
       id: SHOW_A,
       name: SHOW_NAME,
-      podscan_id: PODSCAN,
       rss_url: "https://Feeds.Example.com/Show",
       youtube_channel_id: UC,
       ownership_status: "unclaimed",

@@ -17,7 +17,6 @@ const ADMIN_WRITE_FIELDS = [
   "agent_id",
   "is_verified",
   "is_claimed",
-  "podscan_id",
   "is_discoverable",
   "data_sources",
   "slug",

@@ -37,7 +37,7 @@ import {
 } from "@/lib/pdf/io-terms";
 import { MASKED_CONTACT } from "@/lib/relay/io-contact";
 import { ioLineSurfaceCaption } from "@/lib/shows/surfaces";
-import { positiveCount, resolveAudienceSize } from "@/lib/podscan/live";
+import { positiveCount } from "@/lib/discovery/plan-audience";
 
 // ---- Visual constants (mirror lib/pdf/io-pdf.ts) ----
 
@@ -199,20 +199,11 @@ export interface RenderedIo {
 
 /**
  * Downloads used to price an IO. A positive show-profile audience is the
- * show's own number. Otherwise a live Podscan value, then a YouTube
- * measurement, else unknown (0 so the existing $0 draft path still rejects).
+ * show's own number. Otherwise unknown (0 so the existing $0 draft path
+ * still rejects). A discovery band is not used.
  */
 export async function audienceForIoPdf(showProfile: ShowProfile): Promise<number> {
-  const reported = positiveCount(showProfile.audience_size);
-  const platform = showProfile.platform === "youtube" ? "youtube" : "podcast";
-  const resolved = await resolveAudienceSize({
-    audience_size: showProfile.audience_size,
-    platform,
-    podscan_id: reported != null ? null : (showProfile.podscan_id ?? null),
-    is_claimed: reported != null,
-    data_sources: reported != null ? ["onboarding"] : showProfile.podscan_id ? ["discovery"] : [],
-  });
-  return resolved ?? 0;
+  return positiveCount(showProfile.audience_size) ?? 0;
 }
 
 export async function generateIoPdfFromDeal(input: IoPdfInput): Promise<RenderedIo> {

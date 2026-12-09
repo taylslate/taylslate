@@ -108,9 +108,29 @@ afterEach(() => {
 });
 
 describe("sourced deal edit grant", () => {
+  it("does not grant a retired contact source", async () => {
+    seed();
+    db.show_contacts.push({
+      show_id: SHOW,
+      email: "host@show.test",
+      source: "podscan",
+    });
+    db.domain_events.push({
+      actor_id: USER,
+      entity_type: "outreach",
+      entity_id: OUTREACH,
+      event_type: "io.show_signed",
+    });
+    expect(await canEditShow(USER, SHOW)).toBe(false);
+  });
+
   it("refuses a sourced accept when no show actor was recorded", async () => {
     seed();
-    db.show_contacts.push({ show_id: SHOW, email: "host@show.test", source: "podscan" });
+    db.show_contacts.push({
+      show_id: SHOW,
+      email: "host@show.test",
+      source: "podscan",
+    });
     expect(await canEditShow(USER, SHOW)).toBe(false);
   });
 

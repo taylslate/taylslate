@@ -7,8 +7,8 @@
 // does not. A show_owner contact email without the server owner slug
 // does not. A profile with no user_id writes nothing.
 //
-// show_profiles.podscan_id is self-reported. It is not a tie. A profile
-// that stores another show's Podscan id does not read or write that show.
+// A name or slug match is not a tie. The profile does not write a show
+// it is not granted.
 //
 // show_slug / generateSlug(show_name) is display-only. A profile
 // named after a catalog show must not write that show's demographics.
@@ -28,8 +28,7 @@ import {
   mergeGeographyIntoDemographics,
 } from "@/lib/shows/media-kit-geo";
 
-/** `podscan_id` may be present on the row. Geography ignores it. */
-type GeoProfile = Pick<ShowProfile, "id" | "podscan_id" | "audience_geography"> & {
+type GeoProfile = Pick<ShowProfile, "id" | "audience_geography"> & {
   user_id?: string | null;
 };
 
@@ -42,18 +41,11 @@ interface GeoShow {
 export interface ShowGeoIdentity {
   /** Catalog `shows.id` from the stored row. Never a discovery candidate id. */
   showId?: string;
-  /** Catalog `shows.podscan_id`. Not a join onto show_profiles. */
-  podscanId?: string;
   contactEmail?: string;
   dataSources?: string[];
 }
 
 export interface VerifiedGeography {
-  /**
-   * Ignored by geographyForIdentity. A Podscan id is not a profile tie.
-   * Callers match on showId.
-   */
-  podscanId?: string;
   showId?: string;
   geography: AudienceGeography;
 }
@@ -61,7 +53,7 @@ export interface VerifiedGeography {
 /**
  * A show profile tied to a catalog show by a deal (`deals.show_profile_id`)
  * or by the private show_owner row whose contact email matches the profile
- * owner's auth login. `show_profiles.podscan_id` is not a tie: the host can type it.
+ * owner's auth login. A self-reported id on the profile is not a tie.
  */
 export interface VerifiedProfileTie {
   showId: string;
@@ -101,7 +93,7 @@ export async function applyAudienceGeographyToShow(profile: GeoProfile): Promise
 
 /**
  * Country shares from show_profiles that have a verified tie to one of
- * these catalog identities. A shared name, slug, or podscan id is not a tie.
+ * these catalog identities. A shared name or slug is not a tie.
  */
 export async function getVerifiedAudienceGeography(
   identities: ShowGeoIdentity[]
@@ -144,8 +136,8 @@ export async function getVerifiedAudienceGeography(
 
 /**
  * Profile ids tied to these catalog shows. A deal link, a show_owner
- * contact email, or a verified ownership proof counts. A podscan id
- * on the profile does not. Fail-soft: a read error yields whatever
+ * contact email, or a verified ownership proof counts. A name match
+ * does not. Fail-soft: a read error yields whatever
  * ties were found, or none.
  */
 export async function getVerifiedProfileTies(
@@ -219,7 +211,7 @@ export async function getVerifiedProfileTies(
   return out;
 }
 
-/** Geography tied to this catalog show id. A podscan-id-only row is ignored. */
+/** Geography tied to this catalog show id. A row with no show id is ignored. */
 export function geographyForIdentity(
   identity: ShowGeoIdentity,
   rows: VerifiedGeography[]

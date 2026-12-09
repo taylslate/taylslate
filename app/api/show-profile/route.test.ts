@@ -16,23 +16,19 @@ vi.mock("@/lib/data/queries", () => ({
   upsertShowProfile: (...args: unknown[]) => upsertShowProfile(...args),
   completeShowProfile: (...args: unknown[]) => completeShowProfile(...args),
   generateSlug: (name: string) =>
-    name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
-}));
+    name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}));
 
 vi.mock("@/lib/shows/apply-geography", () => ({
-  applyAudienceGeographyToShow: (...args: unknown[]) => applyAudienceGeographyToShow(...args),
-}));
+  applyAudienceGeographyToShow: (...args: unknown[]) => applyAudienceGeographyToShow(...args)}));
 
 import { GET, PUT, sanitizeShowProfilePatch } from "./route";
-import { SHOW_PROFILE_PODSCAN_ID_LABEL } from "@/lib/shows/profile-podscan";
 import { POST as LOOKUP_POST } from "./lookup/route";
 
 function jsonRequest(body: unknown): Request {
   return new Request("http://x/api/show-profile", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+    body: JSON.stringify(body)});
 }
 
 describe("sanitizeShowProfilePatch", () => {
@@ -40,12 +36,9 @@ describe("sanitizeShowProfilePatch", () => {
     const patch = sanitizeShowProfilePatch({
       feed_url: "  https://example.com/rss  ",
       show_name: " My Show ",
-      show_description: "desc",
-      podscan_id: "pd_smartless",
-    });
+      show_description: "desc"});
     expect(patch.feed_url).toBe("https://example.com/rss");
     expect(patch.show_name).toBe("My Show");
-    expect(patch.podscan_id).toBeUndefined();
   });
 
   it("collapses empty strings to null", () => {
@@ -57,8 +50,7 @@ describe("sanitizeShowProfilePatch", () => {
   it("clamps audience + episode count to non-negative integers", () => {
     const patch = sanitizeShowProfilePatch({
       audience_size: 12345.7,
-      episode_count: 50,
-    });
+      episode_count: 50});
     expect(patch.audience_size).toBe(12346);
     expect(patch.episode_count).toBe(50);
   });
@@ -84,8 +76,7 @@ describe("sanitizeShowProfilePatch", () => {
     const patch = sanitizeShowProfilePatch({
       ad_formats: ["host_read_baked", "junk", "host_read_baked", "dynamic_insertion"],
       placements: ["pre_roll", "mid_roll", "post_roll", "nonsense"],
-      category_exclusions: ["gambling", "alcohol", "none"],
-    });
+      category_exclusions: ["gambling", "alcohol", "none"]});
     expect(patch.ad_formats).toEqual(["host_read_baked", "dynamic_insertion"]);
     expect(patch.placements).toEqual(["pre_roll", "mid_roll", "post_roll"]);
     expect(patch.category_exclusions).toEqual(["gambling", "alcohol", "none"]);
@@ -94,8 +85,7 @@ describe("sanitizeShowProfilePatch", () => {
   it("accepts ad_copy_email and billing_email and trims them", () => {
     const patch = sanitizeShowProfilePatch({
       ad_copy_email: "  ads@show.com  ",
-      billing_email: "billing@show.com",
-    });
+      billing_email: "billing@show.com"});
     expect(patch.ad_copy_email).toBe("ads@show.com");
     expect(patch.billing_email).toBe("billing@show.com");
   });
@@ -103,8 +93,7 @@ describe("sanitizeShowProfilePatch", () => {
   it("collapses empty contact emails to null (use signing email fallback)", () => {
     const patch = sanitizeShowProfilePatch({
       ad_copy_email: "   ",
-      billing_email: "",
-    });
+      billing_email: ""});
     expect(patch.ad_copy_email).toBeNull();
     expect(patch.billing_email).toBeNull();
   });
@@ -114,8 +103,7 @@ describe("sanitizeShowProfilePatch", () => {
       drop_database: true,
       user_id: "attacker",
       id: "malicious",
-      onboarded_at: "2026-01-01",
-    } as Record<string, unknown>);
+      onboarded_at: "2026-01-01"} as Record<string, unknown>);
     expect(patch).toEqual({});
   });
 
@@ -125,8 +113,7 @@ describe("sanitizeShowProfilePatch", () => {
         brand_history: [
           { brand_name: "  Athletic Greens  ", category: " Supplements ", deal_type: "annual", notes: " ran twice " },
           { brand_name: "Eight Sleep", deal_type: "one-off" },
-        ],
-      } as Record<string, unknown>);
+        ]} as Record<string, unknown>);
       expect(patch.brand_history).toEqual([
         { brand_name: "Athletic Greens", category: "Supplements", notes: "ran twice", deal_type: "annual" },
         { brand_name: "Eight Sleep", deal_type: "one-off" },
@@ -139,8 +126,7 @@ describe("sanitizeShowProfilePatch", () => {
           { brand_name: "   " },
           { category: "Supplements" },
           { brand_name: "Keeps" },
-        ],
-      } as Record<string, unknown>);
+        ]} as Record<string, unknown>);
       expect(patch.brand_history).toEqual([{ brand_name: "Keeps" }]);
     });
 
@@ -151,8 +137,7 @@ describe("sanitizeShowProfilePatch", () => {
           { brand_name: "B", deal_type: "annual " },
           { brand_name: "C", deal_type: 1 },
           { brand_name: "D", deal_type: "one-off" },
-        ],
-      } as Record<string, unknown>);
+        ]} as Record<string, unknown>);
       expect(patch.brand_history).toEqual([
         { brand_name: "A" },
         { brand_name: "B" },
@@ -165,15 +150,13 @@ describe("sanitizeShowProfilePatch", () => {
       const patch = sanitizeShowProfilePatch({
         brand_history: [
           { brand_name: "Ramp", is_admin: true, user_id: "x", nested: { a: 1 } },
-        ],
-      } as Record<string, unknown>);
+        ]} as Record<string, unknown>);
       expect(patch.brand_history).toEqual([{ brand_name: "Ramp" }]);
     });
 
     it("caps the array at 10 entries", () => {
       const patch = sanitizeShowProfilePatch({
-        brand_history: Array.from({ length: 50 }, (_, i) => ({ brand_name: `Brand ${i}` })),
-      } as Record<string, unknown>);
+        brand_history: Array.from({ length: 50 }, (_, i) => ({ brand_name: `Brand ${i}` }))} as Record<string, unknown>);
       expect(patch.brand_history).toHaveLength(10);
       expect(patch.brand_history?.[0]).toEqual({ brand_name: "Brand 0" });
     });
@@ -182,8 +165,7 @@ describe("sanitizeShowProfilePatch", () => {
       const patch = sanitizeShowProfilePatch({
         brand_history: [
           { brand_name: "x".repeat(200), category: "y".repeat(200), notes: "z".repeat(1000) },
-        ],
-      } as Record<string, unknown>);
+        ]} as Record<string, unknown>);
       expect(patch.brand_history?.[0].brand_name).toHaveLength(100);
       expect(patch.brand_history?.[0].category).toHaveLength(80);
       expect(patch.brand_history?.[0].notes).toHaveLength(500);
@@ -191,8 +173,7 @@ describe("sanitizeShowProfilePatch", () => {
 
     it("does not throw on malformed elements and skips them", () => {
       const patch = sanitizeShowProfilePatch({
-        brand_history: [null, "Acme", 42, ["nested"], { brand_name: "Survivor" }],
-      } as Record<string, unknown>);
+        brand_history: [null, "Acme", 42, ["nested"], { brand_name: "Survivor" }]} as Record<string, unknown>);
       expect(patch.brand_history).toEqual([{ brand_name: "Survivor" }]);
     });
 
@@ -205,8 +186,7 @@ describe("sanitizeShowProfilePatch", () => {
     it("parses media-kit geography and ignores a client-supplied share", () => {
       const patch = sanitizeShowProfilePatch({
         media_kit_text: "United States: 62%\nCanada 8%",
-        audience_geography: { us: 99, uk: 99 },
-      } as Record<string, unknown>);
+        audience_geography: { us: 99, uk: 99 }} as Record<string, unknown>);
       expect(patch.audience_geography).toEqual({ us: 62, canada: 8 });
     });
 
@@ -218,8 +198,7 @@ describe("sanitizeShowProfilePatch", () => {
 
     it("writes an empty array when all entries are junk (skip semantics)", () => {
       const patch = sanitizeShowProfilePatch({
-        brand_history: [{ category: "no name" }, null],
-      } as Record<string, unknown>);
+        brand_history: [{ category: "no name" }, null]} as Record<string, unknown>);
       expect(patch.brand_history).toEqual([]);
     });
   });
@@ -242,7 +221,7 @@ describe("GET /api/show-profile", () => {
     const body = await res.json();
     expect(res.status).toBe(200);
     expect(body.show_profile.id).toBe("sp1");
-    expect(body.podscan_id_label).toBe(SHOW_PROFILE_PODSCAN_ID_LABEL);
+    expect(body).not.toHaveProperty("podscan_id_label");
   });
 });
 
@@ -265,8 +244,7 @@ describe("PUT /api/show-profile", () => {
         show_name: "Saunas",
         platform: "malicious", // rejected
         onboarded_at: "2026-01-01", // rejected
-        audience_size: 12000,
-      }) as never
+        audience_size: 12000}) as never
     );
 
     expect(res.status).toBe(200);
@@ -283,9 +261,7 @@ describe("PUT /api/show-profile", () => {
 
     const res = await PUT(
       jsonRequest({
-        show_name: "Mine",
-        podscan_id: "pd_smartless",
-      }) as never
+        show_name: "Mine"}) as never
     );
 
     expect(res.status).toBe(200);
@@ -299,14 +275,12 @@ describe("PUT /api/show-profile", () => {
     upsertShowProfile.mockResolvedValue({
       id: "sp1",
       show_name: "Saunas",
-      audience_geography: { us: 62, uk: 11 },
-    });
+      audience_geography: { us: 62, uk: 11 }});
 
     const res = await PUT(
       jsonRequest({
         media_kit_text: "United States 62%\nUnited Kingdom 11%",
-        audience_geography: { us: 1 },
-      }) as never
+        audience_geography: { us: 1 }}) as never
     );
 
     expect(res.status).toBe(200);
@@ -325,8 +299,7 @@ function lookupReq(body: unknown): Request {
   return new Request("http://x/api/show-profile/lookup", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+    body: JSON.stringify(body)});
 }
 
 describe("POST /api/show-profile/lookup", () => {
@@ -365,8 +338,7 @@ describe("POST /api/show-profile/lookup", () => {
       podcast_image_url: "https://img/x.jpg",
       podcast_categories: ["Business", { category_id: "c1", category_name: "Tech" }],
       episode_count: 42,
-      reach: { audience_size: 12500, email: null, website: null, social_links: [], itunes: [], spotify: [] },
-    });
+      reach: { audience_size: 12500, email: null, website: null, social_links: [], itunes: [], spotify: [] }});
     const res = await LOOKUP_POST(lookupReq({ url: "feeds.example.com/rss" }) as never);
     const body = await res.json();
     expect(body.found).toBe(false);
@@ -386,8 +358,7 @@ describe("POST /api/show-profile/lookup", () => {
       podcast_image_url: null,
       podcast_categories: [],
       episode_count: 10,
-      reach: null,
-    });
+      reach: null});
     const res = await LOOKUP_POST(lookupReq({ url: "https://feeds.example.com/rss" }) as never);
     const body = await res.json();
     expect(body.podcast).toBeUndefined();

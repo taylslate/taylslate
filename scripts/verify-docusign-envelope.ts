@@ -34,8 +34,7 @@ import { createRequire } from "node:module";
 (globalThis as Record<string, unknown>).require ??= createRequire(import.meta.url);
 
 import { jsPDF } from "jspdf";
-// Relative imports (not "@/…") — tsx does not read tsconfig path aliases;
-// matches the convention in verify-podscan-email-fill.ts.
+// Relative imports (not "@/…"). tsx does not read tsconfig path aliases.
 import { getDocuSignClient } from "../lib/docusign/client";
 import { createEnvelope, getBrandSigningUrl } from "../lib/docusign/envelope";
 

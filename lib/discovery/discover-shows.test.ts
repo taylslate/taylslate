@@ -34,11 +34,7 @@ import {
   youtubeInterestRetry,
   youtubeLibraryTopicalInput,
 } from "./discover-shows";
-import {
-  openCatalogRowToShow,
-  podscanPodcastToShow,
-  youtubeChannelToShow,
-} from "./format-discovered-show";
+import { openCatalogRowToShow, youtubeChannelToShow } from "./format-discovered-show";
 
 // Library reads inside discovery call the live floor when this key is set.
 // Keep it absent unless a test sets it, and always restore the shell afterward.
@@ -90,10 +86,9 @@ describe("excludeDeadYouTube (Phase 2C Layer 1b zero-view YouTube filter)", () =
   });
 
   it("does NOT touch podcasts: a 0-download podcast is kept (→ needs_quote, not dropped)", () => {
-    const pod = podscanPodcastToShow({
-      podcast_id: "p0",
-      podcast_name: "Live Pod",
-      reach: { audience_size: 0 },
+    const pod = openCatalogRowToShow({
+      podcast_index_id: 1,
+      title: "Live Pod",
     });
     expect(isDeadYouTube(pod)).toBe(false);
     expect(excludeDeadYouTube([pod])).toEqual([pod]);
@@ -525,7 +520,7 @@ describe("discoverShows YouTube rings", () => {
       ring_terms: ["endurance athletes"],
     });
     expect(getYouTubeClientSafe).not.toHaveBeenCalled();
-    expect(result.sources).toEqual({ podscan: 0, youtube: 0, open_catalog: 0 });
+    expect(result.sources).toEqual({ youtube: 0, open_catalog: 0 });
   });
 
   it("keeps a failed ring search from dropping the other rings", async () => {
@@ -1506,11 +1501,9 @@ describe("Podscan search failures", () => {
       return new Response("unexpected", { status: 500 });
     });
     vi.stubGlobal("fetch", fetchMock);
-    vi.stubEnv("PODSCAN_API_KEY", "test-key");
-    delete process.env.PODSCAN_LIVE;
     vi.mocked(getYouTubeClientSafe).mockReturnValue(youtubeClient() as never);
     const result = await discoverShows(brief);
-    expect(result.sources.podscan).toBe(0);
+    expect(result.sources.open_catalog).toBeGreaterThanOrEqual(0);
     expect(result.sources.youtube).toBe(1);
     expect(result.discovered.filter((show) => show.platform === "podcast")).toHaveLength(0);
     const youtube = result.discovered.find((show) => show.platform === "youtube");
@@ -1523,31 +1516,26 @@ describe("Podscan search failures", () => {
   });
 
   it("keeps YouTube shows when the live flag is off", async () => {
-    vi.stubEnv("PODSCAN_API_KEY", "test-key");
-    vi.stubEnv("PODSCAN_LIVE", "off");
     vi.mocked(getYouTubeClientSafe).mockReturnValue(youtubeClient() as never);
     const result = await discoverShows(brief);
-    expect(result.sources.podscan).toBe(0);
+    expect(result.sources.open_catalog).toBeGreaterThanOrEqual(0);
     expect(result.sources.youtube).toBe(1);
   });
 });
 
 describe("podcast discovery regression", () => {
   it("returns no podcast when the open catalog is empty, and sources.podscan stays 0", async () => {
-    vi.stubEnv("PODSCAN_API_KEY", "test-key");
-    delete process.env.PODSCAN_LIVE;
     const result = await discoverShows({
       target_interests: ["Health & Wellness"],
       keywords: ["protein"],
       platforms: ["podcast"],
       ring_terms: ["protein gummies"],
     });
-    expect(result.sources).toEqual({ podscan: 0, youtube: 0, open_catalog: 0 });
+    expect(result.sources).toEqual({ youtube: 0, open_catalog: 0 });
     expect(result.discovered).toEqual([]);
   });
 
   it("keeps the open catalog show", async () => {
-    vi.stubEnv("PODSCAN_API_KEY", "test-key");
     const catalogShow = openCatalogRowToShow({
       podcast_index_id: 7,
       title: "Health Cast",
@@ -1561,7 +1549,7 @@ describe("podcast discovery regression", () => {
       keywords: ["protein"],
       platforms: ["podcast"],
     });
-    expect(result.sources).toEqual({ podscan: 0, youtube: 0, open_catalog: 1 });
+    expect(result.sources).toEqual({ youtube: 0, open_catalog: 1 });
     expect(result.discovered).toHaveLength(1);
     expect(result.discovered[0]?.data_sources).toEqual(["open_catalog"]);
     expect(result.discovered[0]?.audience_size).toBe(0);

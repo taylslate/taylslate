@@ -177,8 +177,6 @@ function mockNetwork(
 
 beforeEach(() => {
   resetTables();
-  process.env.PODSCAN_API_KEY = "test-key";
-  delete process.env.PODSCAN_LIVE;
   delete process.env.DEEPGRAM_API_KEY;
   delete process.env.OPENAI_API_KEY;
   delete process.env.AIRCHECK_TRANSCRIPTION_PROVIDER;
@@ -311,7 +309,6 @@ describe("transcribeIoLine", () => {
 
   it("does not fetch when the live flag is off and no provider is configured", async () => {
     seedLine();
-    process.env.PODSCAN_LIVE = "off";
     const fetchMock = mockNetwork({ episodes: [] });
 
     const row = await transcribeIoLine("li_1");
@@ -326,7 +323,6 @@ describe("transcribeIoLine", () => {
 
   it("does not fetch when the key is missing and no provider is configured", async () => {
     seedLine();
-    delete process.env.PODSCAN_API_KEY;
     const fetchMock = mockNetwork({ episodes: [] });
 
     const row = await transcribeIoLine("li_1");
@@ -340,7 +336,6 @@ describe("transcribeIoLine", () => {
 
   it("stores a Deepgram transcript when the live flag is off and the audio URL is known", async () => {
     seedLine();
-    process.env.PODSCAN_LIVE = "off";
     process.env.DEEPGRAM_API_KEY = "dg-test";
     const text = "Deepgram transcript of the read.";
     const fetchMock = mockNetwork({ episodes: [] }, (url) => {
@@ -379,7 +374,6 @@ describe("transcribeIoLine", () => {
 
   it("stores a Whisper transcript when Deepgram is unset and the live flag is off", async () => {
     seedLine();
-    process.env.PODSCAN_LIVE = "off";
     process.env.OPENAI_API_KEY = "sk-test";
     const text = "Whisper transcript of the read.";
     const fetchMock = mockNetwork({ episodes: [] }, (url) => {
@@ -412,7 +406,6 @@ describe("transcribeIoLine", () => {
 
   it("prefers Deepgram over the generic transcription endpoint", async () => {
     seedLine();
-    process.env.PODSCAN_LIVE = "off";
     process.env.DEEPGRAM_API_KEY = "dg-test";
     process.env.AIRCHECK_TRANSCRIPTION_PROVIDER = "whisper";
     process.env.AIRCHECK_TRANSCRIPTION_URL =
@@ -458,7 +451,6 @@ describe("transcribeIoLine", () => {
 
   it("stores the selected provider when Deepgram transcription fails", async () => {
     seedLine();
-    delete process.env.PODSCAN_API_KEY;
     process.env.DEEPGRAM_API_KEY = "dg-test";
     const fetchMock = mockNetwork({ episodes: [] }, (url) => {
       if (url.includes("cdn.example.com/ep42.mp3")) {

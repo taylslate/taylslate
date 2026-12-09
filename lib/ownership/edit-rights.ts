@@ -18,7 +18,7 @@ import { isInternalAdmin } from "@/lib/auth/admin";
 import { ownerShowSlug } from "@/lib/shows/surfaces";
 
 const SHOW_ACTION_EVENTS = ["deal.created", "io.show_signed", "io.counter_accepted"] as const;
-const SOURCED_CONTACT = ["podscan", "apple_rss"] as const;
+const SOURCED_CONTACT = ["apple_rss"] as const;
 
 type DbRow = Record<string, unknown>;
 

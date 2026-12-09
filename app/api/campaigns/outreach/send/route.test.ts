@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 
 const USER_ID = "22222222-2222-4222-8222-222222222222";
 const CAMPAIGN_ID = "11111111-1111-4111-8111-111111111111";
+const SHOW_ID = "33333333-3333-4333-8333-333333333333";
 
 const { resendSend, resolveManagedDelivery, getAuthenticatedUser, maybeSingle, rpc, showsById } = vi.hoisted(() => ({
   resendSend: vi.fn(),
@@ -76,7 +77,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 import { POST } from "./route";
 
 const draft = {
-  show_id: "show-1",
+  show_id: SHOW_ID,
   show_name: "The Daily Briefing",
   contact_email: "brand@example.test",
   subject: "A March test",
@@ -88,7 +89,7 @@ function ownedCampaign(userId = USER_ID) {
     data: {
       id: CAMPAIGN_ID,
       user_id: userId,
-      recommendations: [{ show_id: "show-1", contact_email: "brand@example.test" }],
+      recommendations: [{ show_id: SHOW_ID, contact_email: "brand@example.test" }],
       youtube_recommendations: [],
       expansion_opportunities: [],
     },
@@ -110,15 +111,12 @@ beforeEach(() => {
   resendSend.mockResolvedValue({ data: { id: "msg" }, error: null });
   getAuthenticatedUser.mockResolvedValue({ id: USER_ID, email: "owner@example.com" });
   showsById.clear();
-  const catalogId = "33333333-3333-4333-8333-333333333333";
   const catalog = {
-    id: catalogId,
+    id: SHOW_ID,
     contact_email: "brand@example.test",
     is_discoverable: true,
-    podscan_id: "show-1",
   };
-  showsById.set("show-1", catalog);
-  showsById.set(catalogId, catalog);
+  showsById.set(SHOW_ID, catalog);
   maybeSingle.mockResolvedValue(ownedCampaign());
   resolveManagedDelivery.mockImplementation(
     async (input: { to: string; subject: string }) => ({
@@ -134,7 +132,7 @@ describe("POST /api/campaigns/outreach/send", () => {
     const res = await POST(post());
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.results).toEqual([{ show_id: "show-1", success: true }]);
+    expect(body.results).toEqual([{ show_id: SHOW_ID, success: true }]);
     expect(body.results[0]).not.toHaveProperty("to");
     expect(resolveManagedDelivery).toHaveBeenCalledWith({
       to: "brand@example.test",
@@ -160,7 +158,7 @@ describe("POST /api/campaigns/outreach/send", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.results[0]).toEqual({
-      show_id: "show-1",
+      show_id: SHOW_ID,
       success: true,
     });
     expect(body.results[0]).not.toHaveProperty("to");
@@ -237,7 +235,7 @@ describe("POST /api/campaigns/outreach/send", () => {
     );
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.results[0]).toEqual({ show_id: "show-1", success: true });
+    expect(body.results[0]).toEqual({ show_id: SHOW_ID, success: true });
     expect(body.results[0]).not.toHaveProperty("to");
     expect(body.results[1]).toMatchObject({
       show_id: "show-2",

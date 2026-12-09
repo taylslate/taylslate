@@ -128,12 +128,6 @@ export interface Show {
   past_sponsors?: string[];
 
   // External IDs
-  /**
-   * Podscan podcast id (pd_...) — key for Podscan podcast-level endpoints
-   * (demographics, migration 035). Set at discovery ingest / backfill;
-   * undefined for YouTube-only and unmatched shows.
-   */
-  podscan_id?: string;
   apple_id?: string;
   spotify_id?: string;
   youtube_channel_id?: string;
@@ -160,7 +154,7 @@ export interface Show {
    * Discovery visibility (migration 031). FALSE excludes the show from all
    * shared brand-facing discovery/catalog reads (getAllShows / getShowsFiltered).
    * Written FALSE for accept-materialized non-catalog shows and seeded ([SEED])
-   * test shows; TRUE (the DB default) for catalog + Podscan/YouTube-discovered
+   * test shows; TRUE (the DB default) for open-catalog and YouTube-discovered
    * shows. Optional in the type — undefined is treated as discoverable.
    */
   is_discoverable?: boolean;
@@ -170,7 +164,7 @@ export interface Show {
   next_available_date?: string;
 
   // Metadata
-  data_sources?: string[]; // e.g. ["seed"], ["discovery"], ["podscan"], ["agent_import"]
+  data_sources?: string[]; // e.g. ["seed"], ["discovery"], ["agent_import"]
   last_api_refresh?: string;
 
   /**
@@ -516,14 +510,7 @@ export interface ShowProfile {
   // Step 1
   feed_url?: string | null;
 
-  // Step 2 — self-reported Podscan id from the onboarding URL lookup.
-  // Display only (SHOW_PROFILE_PODSCAN_ID_LABEL). Scoring and geography
-  // use a deal or a show_owner email match. Payouts use deals.show_profile_id.
-  // The profile route omits a client-supplied value. Migration 046 stores
-  // a new value only when it equals shows.podscan_id on a show this
-  // profile is tied to by that same deal or show_owner email.
-  // Migration 050 drops the podscan equality path from user_owns_show.
-  podscan_id?: string | null;
+  // Step 2
   show_name?: string | null;
   show_description?: string | null;
   show_image_url?: string | null;
@@ -640,14 +627,14 @@ export interface ScoredShowRecord {
    *  'pre-roll'/'mid-roll'/'post-roll'). Optional — legacy scored shows omit it
    *  and the builder falls back to its default placement. */
   placement?: Placement;
-  /** True when `estimatedCpm` is a Podscan-derived band CPM (a guess), false when
+  /** True when `estimatedCpm` is a discovery band (a guess), false when
    *  it is a real onboarded rate card or a brand's own CPM override. Carried from
-   *  discovery so the media plan can mark the CPM/spend as an estimate. Optional —
-   *  legacy scored shows omit it (treated as not-an-estimate). */
+   *  discovery so the media plan can mark the CPM/spend as an estimate. Optional.
+   *  Legacy scored shows omit it. */
   costIsEstimate?: boolean;
-  /** True when `audienceSize` is a Podscan-derived figure (a discovered show),
+  /** True when `audienceSize` is not a number the show provided,
    *  false when the show is onboarded (self-reported reach). Lets the plan mark
-   *  the audience/downloads number as an estimate. Optional — legacy omit. */
+   *  the audience/downloads number as an estimate. Optional. Legacy rows omit it. */
   audienceIsEstimate?: boolean;
 }
 
@@ -679,7 +666,6 @@ export interface Outreach {
   brand_profile_id: string;
   campaign_id: string;
   show_id?: string | null;
-  podscan_id?: string | null;
   show_name: string;
 
   proposed_cpm: number;

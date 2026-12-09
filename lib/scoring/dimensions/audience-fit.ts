@@ -4,8 +4,14 @@
 // match the brand's target audience from their campaign brief.
 // ============================================================
 
-import type { PodscanDemographics } from "@/lib/podscan/types";
 import type { CampaignBrief } from "@/lib/data/types";
+
+interface AudienceDemographics {
+  age_distribution?: Array<{ age: string; percentage: number }>;
+  gender_skew?: string | null;
+  purchasing_power?: string | null;
+  professional_industry?: Array<{ industry: string; percentage: number }>;
+}
 
 /**
  * Score a show's audience fit against a brand's target demographics.
@@ -18,7 +24,7 @@ import type { CampaignBrief } from "@/lib/data/types";
  * - Professional industry relevance via keyword matching (25 points)
  */
 export function scoreAudienceFit(
-  demographics: PodscanDemographics | null,
+  demographics: AudienceDemographics | null,
   brief: CampaignBrief
 ): number | null {
   if (!demographics) return null;
@@ -73,7 +79,7 @@ function parseTargetAgeBrackets(targetRange?: string): string[] {
   });
 }
 
-function scoreAge(demo: PodscanDemographics, targetRange?: string): number {
+function scoreAge(demo: AudienceDemographics, targetRange?: string): number {
   if (!demo.age_distribution || demo.age_distribution.length === 0) return 17; // neutral
 
   const targetBrackets = parseTargetAgeBrackets(targetRange);
@@ -98,7 +104,7 @@ function scoreAge(demo: PodscanDemographics, targetRange?: string): number {
 
 // ---- Gender scoring ----
 
-function scoreGender(demo: PodscanDemographics, targetGender?: string): number {
+function scoreGender(demo: AudienceDemographics, targetGender?: string): number {
   if (!targetGender || targetGender === "all" || !demo.gender_skew) return 10; // neutral
 
   const skew = demo.gender_skew.toLowerCase();
@@ -123,7 +129,7 @@ function scoreGender(demo: PodscanDemographics, targetGender?: string): number {
 
 // ---- Purchasing power ----
 
-function scorePurchasingPower(demo: PodscanDemographics): number {
+function scorePurchasingPower(demo: AudienceDemographics): number {
   if (!demo.purchasing_power) return 10; // neutral
 
   // Higher purchasing power = more valuable for advertisers
@@ -138,7 +144,7 @@ function scorePurchasingPower(demo: PodscanDemographics): number {
 // ---- Industry relevance ----
 
 function scoreIndustryRelevance(
-  demo: PodscanDemographics,
+  demo: AudienceDemographics,
   brief: CampaignBrief
 ): number {
   if (!demo.professional_industry || demo.professional_industry.length === 0) return 12;

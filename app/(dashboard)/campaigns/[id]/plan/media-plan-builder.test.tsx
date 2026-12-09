@@ -243,7 +243,7 @@ describe("MediaPlanBuilder — paper/ink", () => {
         }),
       ],
     });
-    expect(screen.getAllByText("Unmeasured").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Downloads not shared yet").length).toBeGreaterThan(0);
     expect(screen.queryByText("100K")).not.toBeInTheDocument();
     expect(screen.queryByText("5k\u201325k")).not.toBeInTheDocument();
     expect(screen.getAllByText(money(7500)).length).toBeGreaterThan(0);
@@ -295,7 +295,7 @@ describe("MediaPlanBuilder — paper/ink", () => {
         }),
       ],
     });
-    expect(screen.getAllByText("Unmeasured").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Downloads not shared yet").length).toBeGreaterThan(0);
     expect(screen.queryByText("100K")).not.toBeInTheDocument();
   });
 
