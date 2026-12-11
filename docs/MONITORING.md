@@ -15,8 +15,8 @@ Source map upload runs only when `SENTRY_AUTH_TOKEN` is set. Without that token,
 - `sendDefaultPii` is false. SDK 11 reads `dataCollection` instead, and every category is set off: user info, cookies, headers, HTTP bodies, query strings, database parameters, queue payloads, stack-frame variables, and AI or MCP content.
 - Session replay is not installed. There is no replay sample rate and no feedback widget.
 - `tracesSampleRate` is `0.1`.
-- `beforeSend` and `beforeBreadcrumb` strip emails, auth headers, cookies, Stripe ids, tokens, and query strings. A scrub failure drops the event.
-- Request bodies are removed for sign-in routes and for money routes (`/api/stripe`, `/api/billing`, `/api/payouts`, `/api/invoices`, `/api/statements`, `/api/webhooks/stripe`, deal charge and setup-intent, payout and statement crons).
+- `beforeSend` and `beforeBreadcrumb` strip emails (including `%40`), auth headers, cookies, Stripe ids, tokens (`sb_secret_` and `re_` included), and query strings. A query or fragment is removed from any http(s) URL or path inside a string, including `GET /callback?code=...`. A scrub failure drops the event.
+- Request bodies are removed for sign-in routes and for money routes (`/api/stripe`, `/api/billing`, `/api/payouts`, `/api/invoices`, `/api/statements`, `/api/webhooks/stripe`, `/api/webhooks/docusign`, deal charge, setup-intent, DocuSign send and return, `/api/youtube/callback`, payout and statement crons).
 
 ## Content Security Policy
 

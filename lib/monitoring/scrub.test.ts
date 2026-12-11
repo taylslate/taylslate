@@ -110,6 +110,93 @@ describe("scrubSentryPayload", () => {
     });
     expect(event.message).toBe("What happened to the draft?");
   });
+
+  it("strips a query embedded in a method line, breadcrumb, exception, and span name", () => {
+    const event = scrubSentryPayload({
+      message: "GET /callback?code=supabase-code-value&token_hash=abc",
+      breadcrumbs: [
+        {
+          category: "console",
+          message: "failed GET /api/auth/login/otp/verify?code=999888",
+        },
+      ],
+      exception: {
+        values: [
+          {
+            type: "Error",
+            value: "sign-in failed GET /callback?code=exception-code",
+          },
+        ],
+      },
+      name: "GET /callback?code=span-code-value",
+      attributes: {
+        "sentry.segment.name": "GET /callback?code=segment-code",
+      },
+      extra: { code_verifier: "verifier-secret-value" },
+    });
+
+    expect(event.message).toBe("GET /callback");
+    expect(event.breadcrumbs[0]?.message).toBe(
+      "failed GET /api/auth/login/otp/verify",
+    );
+    expect(event.exception.values[0]?.value).toBe(
+      "sign-in failed GET /callback",
+    );
+    expect(event.name).toBe("GET /callback");
+    expect(event.attributes["sentry.segment.name"]).toBe("GET /callback");
+    expect(event.extra.code_verifier).toBe("[Filtered]");
+    const serialized = JSON.stringify(event);
+    expect(serialized).not.toContain("supabase-code-value");
+    expect(serialized).not.toContain("token_hash");
+    expect(serialized).not.toContain("999888");
+    expect(serialized).not.toContain("exception-code");
+    expect(serialized).not.toContain("span-code-value");
+    expect(serialized).not.toContain("segment-code");
+    expect(serialized).not.toContain("verifier-secret-value");
+    expect(serialized).not.toContain("?code=");
+  });
+
+  it("drops bodies on DocuSign and YouTube callback routes", () => {
+    for (const url of [
+      "/api/webhooks/docusign",
+      "/api/deals/deal-1/send-to-docusign",
+      "/api/deals/deal-1/io/docusign",
+      "/api/deals/deal-1/docusign-return",
+      "/api/youtube/callback",
+    ]) {
+      const event = scrubSentryPayload({
+        request: { url, data: { envelopeId: "env-1", code: "secret-code" } },
+      });
+      expect(event.request.data).toBeUndefined();
+    }
+  });
+
+  it("redacts encoded emails, basic auth, bearer tokens, and vendor key prefixes", () => {
+    const event = scrubSentryPayload({
+      message:
+        "user ada%40example.com sent Authorization: Basic dXNlcjpwYXNz and Bearer raw-token-value with sb_secret_abcdefghijklmnopqrst and re_AbCdEfGhIjKlMn",
+    });
+    expect(event.message).not.toContain("ada%40example.com");
+    expect(event.message).not.toContain("dXNlcjpwYXNz");
+    expect(event.message).not.toContain("raw-token-value");
+    expect(event.message).not.toContain("sb_secret_");
+    expect(event.message).not.toContain("re_AbCdEfGhIjKlMn");
+    expect(event.message).toContain("Authorization: Basic [Filtered]");
+    expect(event.message).toContain("Bearer [Filtered]");
+  });
+
+  it("scrubs a repeated object and still cuts a real cycle", () => {
+    const shared = { note: "hello ada@example.com" };
+    const repeated = scrubSentryPayload({ first: shared, second: shared });
+    expect(repeated.first.note).toBe("hello [Filtered]");
+    expect(repeated.second.note).toBe("hello [Filtered]");
+
+    const loop: { name: string; self?: unknown } = { name: "loop" };
+    loop.self = loop;
+    const cycled = scrubSentryPayload(loop);
+    expect(cycled.name).toBe("loop");
+    expect(cycled.self).toBe("[Filtered]");
+  });
 });
 
 describe("isMoneyOrAuthUrl", () => {
@@ -119,7 +206,14 @@ describe("isMoneyOrAuthUrl", () => {
     expect(isMoneyOrAuthUrl("/api/webhooks/stripe")).toBe(true);
     expect(isMoneyOrAuthUrl("/api/payouts/early")).toBe(true);
     expect(isMoneyOrAuthUrl("POST /api/cron/payout-releases")).toBe(true);
+    expect(isMoneyOrAuthUrl("/api/webhooks/docusign")).toBe(true);
+    expect(isMoneyOrAuthUrl("/api/deals/deal-1/send-to-docusign")).toBe(true);
+    expect(isMoneyOrAuthUrl("/api/deals/deal-1/io/docusign")).toBe(true);
+    expect(isMoneyOrAuthUrl("/api/deals/deal-1/docusign-return")).toBe(true);
+    expect(isMoneyOrAuthUrl("/api/youtube/callback")).toBe(true);
+    expect(isMoneyOrAuthUrl("GET /callback?code=abc")).toBe(true);
     expect(isMoneyOrAuthUrl("/api/campaigns/abc/discover")).toBe(false);
+    expect(isMoneyOrAuthUrl("/api/youtube/status")).toBe(false);
     expect(isMoneyOrAuthUrl("/privacy")).toBe(false);
   });
 });

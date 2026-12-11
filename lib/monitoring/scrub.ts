@@ -7,19 +7,24 @@ const JWT =
   /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g;
 
 const SECRET_TOKEN =
-  /\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]+\b|\bwhsec_[A-Za-z0-9]+\b/g;
+  /\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]+\b|\bwhsec_[A-Za-z0-9]+\b|\bsb_secret_[A-Za-z0-9_-]+\b|\bre_[A-Za-z0-9_-]{8,}\b/g;
 
 const STRIPE_ID =
   /\b(?:pi|pm|ch|cs|seti|cus|acct|sub|price|prod|po|py|txn|src|card|evt|req|tok)_[A-Za-z0-9]{8,}\b/g;
 
-const BEARER = /\bBearer\s+[A-Za-z0-9\-._~+/]+=*/gi;
+const BEARER = /\bBearer\s+\S+/gi;
+
+const BASIC_AUTH = /\bAuthorization:\s*Basic\s+\S+/gi;
+
+const ENCODED_EMAIL =
+  /\b[A-Z0-9._%+-]+%40[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
 
 const ASSIGNED_SECRET =
-  /\b(token|access_token|refresh_token|token_hash|api_key|apikey|password|secret)=([^\s&]+)/gi;
+  /\b(code_verifier|access_token|refresh_token|token_hash|api_key|apikey|password|secret|token|code|otp)=([^\s&]+)/gi;
 
 // Payment and sign-in paths. Request bodies on these routes are dropped.
 const MONEY_OR_AUTH =
-  /^\/(?:login|signup|callback|forgot-password|reset-password|auth|oauth)(?:\/|$)|\/api\/(?:auth|oauth|stripe|billing|payouts|invoices|statements)(?:\/|$)|\/api\/webhooks\/stripe(?:\/|$)|\/api\/deals\/[^/]+\/(?:charge-episode|setup-intent)(?:\/|$)|\/api\/cron\/(?:payout-releases|monthly-statements)(?:\/|$)|\/api\/admin\/test-login(?:\/|$)/;
+  /^\/(?:login|signup|callback|forgot-password|reset-password|auth|oauth)(?:\/|$)|\/api\/(?:auth|oauth|stripe|billing|payouts|invoices|statements)(?:\/|$)|\/api\/webhooks\/(?:stripe|docusign)(?:\/|$)|\/api\/deals\/[^/]+\/(?:charge-episode|setup-intent|send-to-docusign|docusign-return|io\/docusign)(?:\/|$)|\/api\/youtube\/callback(?:\/|$)|\/api\/cron\/(?:payout-releases|monthly-statements)(?:\/|$)|\/api\/admin\/test-login(?:\/|$)/;
 
 const MAX_DEPTH = 20;
 
@@ -51,6 +56,10 @@ function isSensitiveKey(key: string): boolean {
     normalized === "email_address" ||
     normalized === "query_string" ||
     normalized === "querystring" ||
+    normalized === "code" ||
+    normalized === "otp" ||
+    normalized === "code_verifier" ||
+    normalized === "verification_code" ||
     normalized.endsWith("_token") ||
     normalized.endsWith("_secret") ||
     normalized.endsWith("_password")
@@ -58,32 +67,24 @@ function isSensitiveKey(key: string): boolean {
 }
 
 function stripQueryAndHash(value: string): string {
-  const question = value.indexOf("?");
-  if (question === -1) {
-    const hash = value.indexOf("#");
-    if (hash === -1) return value;
-    if (/^https?:\/\//i.test(value) || value.startsWith("/")) {
-      return value.slice(0, hash);
-    }
-    return value;
-  }
-  const looksLikeUrl =
-    /^https?:\/\//i.test(value) ||
-    value.startsWith("/") ||
-    /^[^\s?]+\?[^\s]*$/.test(value);
-  if (!looksLikeUrl) return value;
-  const hash = value.indexOf("#");
-  const cut = hash >= 0 && hash < question ? hash : question;
-  return value.slice(0, cut);
+  // A query can sit inside a longer line, as in "GET /callback?code=...".
+  // The path or absolute URL is kept. A question mark in ordinary prose has
+  // no URL in front of it, so it stays.
+  return value.replace(
+    /((?:https?:\/\/|\/)[^\s?#"'<>]*)[?#][^\s"'<>]*/gi,
+    "$1",
+  );
 }
 
 function scrubString(value: string): string {
   return stripQueryAndHash(value)
+    .replace(BASIC_AUTH, "Authorization: Basic [Filtered]")
     .replace(BEARER, "Bearer [Filtered]")
     .replace(ASSIGNED_SECRET, "$1=[Filtered]")
     .replace(JWT, REDACTED)
     .replace(SECRET_TOKEN, REDACTED)
     .replace(STRIPE_ID, REDACTED)
+    .replace(ENCODED_EMAIL, REDACTED)
     .replace(EMAIL, REDACTED);
 }
 
@@ -102,18 +103,23 @@ function scrubValue(
     return value;
   }
   if (typeof value !== "object") return REDACTED;
+  // Only ancestors count. A second reference to the same object is not a cycle.
   if (seen.has(value)) return REDACTED;
   seen.add(value);
-  if (Array.isArray(value)) {
-    return value.map((item) => scrubValue(item, depth + 1, seen));
+  try {
+    if (Array.isArray(value)) {
+      return value.map((item) => scrubValue(item, depth + 1, seen));
+    }
+    const out: Record<string, unknown> = {};
+    for (const [key, child] of Object.entries(value)) {
+      out[key] = isSensitiveKey(key)
+        ? REDACTED
+        : scrubValue(child, depth + 1, seen);
+    }
+    return out;
+  } finally {
+    seen.delete(value);
   }
-  const out: Record<string, unknown> = {};
-  for (const [key, child] of Object.entries(value)) {
-    out[key] = isSensitiveKey(key)
-      ? REDACTED
-      : scrubValue(child, depth + 1, seen);
-  }
-  return out;
 }
 
 export function requestPath(value: string): string {
