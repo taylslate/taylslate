@@ -167,7 +167,14 @@ describe("Privacy Policy page", () => {
     expect(document.body.textContent).toContain(
       "If you are the owner named on a public feed and you want that email corrected or removed, write to hello@taylslate.com.",
     );
-    expect(document.body.textContent).toContain("Effective date: December 6, 2026");
+    expect(document.body.textContent).toContain("Effective date: December 11, 2026");
+    expect(document.body.textContent).toContain(
+      "We use Vercel Analytics, which is cookieless, and Sentry for error diagnostics, with no ad tracking.",
+    );
+    expect(document.body.textContent).toContain(
+      "Taylslate does not install an advertising pixel.",
+    );
+    expect(document.body.textContent).not.toContain("third-party analytics script");
     expect(document.body.textContent).toContain(
       "Connecting a YouTube channel sets a short-lived cookie (10 minutes) that protects the Google sign-in step.",
     );
