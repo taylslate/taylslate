@@ -5286,3 +5286,31 @@ Earlier sections in this file that describe Podscan imports, live calls, or migr
 Current-state docs updated in this sweep: `STATUS.md`, `PRODUCT_BACKLOG.md`, `README.md`, `CLAUDE.md`, `AGENTS.md`, `TAYLSLATE_CONTEXT.md`, `TECHNICAL_SPEC.md`, `WAVE_14_STRATEGY.md`, `SCORING_CALIBRATION.md`, `docs/PODSCAN_DATA_POLICY.md`, `docs/OPEN_CATALOG.md`, `docs/architecture-logs/TAYLSLATE_MASTER_ARCHITECTURE.md`, `company-brain/SOURCE_MAP.md`, and `company-brain/COMPANY_BRIEF.md`. Open backlog items that depend on Podscan are marked dropped. The item text is kept.
 
 Historical records were not rewritten: this file's earlier sections, `docs/WAVE_HISTORY.md`, `docs/architecture-logs/TAYLSLATE_DECISION_LOG.md`, the Wave 14 phase specs, the security inventories, and `docs/jobs/*`. Each of those gained a dated note where a reader could treat Podscan as current. The comment on `public.cleanup_test_data` was left as it is.
+
+## MONITOR1 (2026-12-11)
+
+Vercel Web Analytics, Vercel Speed Insights, and Sentry are wired for launch. No screen, style, or animation was edited except one privacy paragraph. No migration. No Supabase change. No Stripe change. `plans.ts` was not edited. No Vercel env var was set. Nothing was deployed.
+
+### What was built
+
+`Analytics` and `SpeedInsights` mount in `app/layout.tsx`. They need no key.
+
+Sentry (`@sentry/nextjs` 11) initializes on the client (`instrumentation-client.ts`), the Node server (`sentry.server.config.ts`), and the edge runtime (`sentry.edge.config.ts`). `instrumentation.ts` exports `onRequestError`. `app/global-error.tsx` reports a root render error when a DSN is set. With `NEXT_PUBLIC_SENTRY_DSN` and `SENTRY_DSN` both unset, `Sentry.init` is not called and the build still passes. Source map upload runs only when `SENTRY_AUTH_TOKEN` is set. Otherwise `sourcemaps.disable` is true and no release is created.
+
+`sendDefaultPii` is false. SDK 11 reads `dataCollection`, and user info, cookies, headers, bodies, query strings, database parameters, and AI content are off. There is no session replay. `tracesSampleRate` is 0.1. `lib/monitoring/scrub.ts` strips emails, auth headers, cookies, Stripe ids, tokens, and query strings from events and breadcrumbs. A query or fragment is removed from a URL or path anywhere in a string, including `GET /callback?code=...`. Request bodies are dropped on sign-in routes and on the money routes named in `docs/MONITORING.md`, including DocuSign webhook and signing routes and `/api/youtube/callback`.
+
+`/oauth/consent/:path*` still sends `X-Frame-Options: DENY` and `frame-ancestors 'none'`. The CSP adds `https://va.vercel-scripts.com`, `https://vitals.vercel-insights.com`, and the Sentry ingest hosts (`*.ingest.sentry.io`, `*.ingest.us.sentry.io`, `*.ingest.de.sentry.io`). HSTS stays the Vercel header. It is not set in this repo. Other routes still have no `script-src`.
+
+The privacy page says Vercel Analytics is cookieless and Sentry is used for error diagnostics, with no ad tracking. The effective date is December 11, 2026. The cookies section no longer says the app installs no analytics script.
+
+### Where
+
+- `app/layout.tsx`, `app/global-error.tsx`, `app/privacy/page.tsx`
+- `instrumentation.ts`, `instrumentation-client.ts`, `sentry.server.config.ts`, `sentry.edge.config.ts`
+- `lib/monitoring/scrub.ts`, `lib/monitoring/sentry.ts`
+- `lib/security/content-security-policy.ts`, `next.config.ts`
+- `.env.example`, `docs/MONITORING.md`
+
+### What Chris does
+
+See `docs/MONITORING.md`. Create a free Sentry project for Next.js. Add `NEXT_PUBLIC_SENTRY_DSN` in Vercel Production. Optionally add `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, and `SENTRY_PROJECT`. Turn on Web Analytics and Speed Insights in the Vercel project dashboard. This change does not do those steps.

@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs/config";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { OAUTH_CONSENT_CSP } from "./lib/security/content-security-policy";
 
 // Compute the full transitive dependency closure of an installed npm package and
 // return outputFileTracing globs for the package plus every dependency.
@@ -70,11 +72,36 @@ const nextConfig: NextConfig = {
         source: "/oauth/consent/:path*",
         headers: [
           { key: "X-Frame-Options", value: "DENY" },
-          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "Content-Security-Policy", value: OAUTH_CONSENT_CSP },
         ],
       },
     ];
   },
 };
 
-export default nextConfig;
+const sentryAuthToken = process.env.SENTRY_AUTH_TOKEN?.trim();
+
+export default withSentryConfig(
+  nextConfig,
+  sentryAuthToken
+    ? {
+        authToken: sentryAuthToken,
+        org: process.env.SENTRY_ORG,
+        project: process.env.SENTRY_PROJECT,
+        silent: true,
+        telemetry: false,
+        widenClientFileUpload: true,
+        errorHandler() {
+          console.warn("Sentry source map upload failed.");
+        },
+      }
+    : {
+        silent: true,
+        telemetry: false,
+        sourcemaps: { disable: true },
+        release: { create: false, finalize: false },
+        errorHandler() {
+          // No SENTRY_AUTH_TOKEN: skip source map upload and do not fail the build.
+        },
+      },
+);

@@ -17,7 +17,7 @@ export default function PrivacyPage() {
       <p>
         This policy describes what Taylslate LLC collects and how that
         information is used. It is not legal advice. Effective date:
-        December 6, 2026.
+        December 11, 2026.
       </p>
 
       <LegalSection heading="What we collect">
@@ -262,12 +262,15 @@ export default function PrivacyPage() {
           step.
         </p>
         <p>
-          Taylslate does not install an advertising pixel or a third-party
-          analytics script in this application. Login, signup, and
+          Taylslate does not install an advertising pixel. Login, signup, and
           forgot-password load a Cloudflare Turnstile script for a bot check.
           That script may store a short-lived token in the browser for the
           check. A host such as Vercel or Supabase may also set cookies that
           Taylslate does not control.
+        </p>
+        <p>
+          We use Vercel Analytics, which is cookieless, and Sentry for error
+          diagnostics, with no ad tracking.
         </p>
       </LegalSection>
 
