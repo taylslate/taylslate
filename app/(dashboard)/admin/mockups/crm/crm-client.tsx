@@ -34,6 +34,7 @@ export function CrmClient() {
   const unlocked = previewCanUseCrm(planId);
   const free = PLANS.pay_as_you_go;
   const starter = PLANS.starter;
+  const operator = PLANS.operator;
 
   return (
     <MockupPage
@@ -83,12 +84,12 @@ export function CrmClient() {
         >
           <p className={mockupKicker}>Free plan</p>
           <h2 id="crm-upgrade-title" className="mt-2 text-xl font-semibold">
-            CRM is included with Starter
+            CRM is included with {starter.label}
           </h2>
           <p className={`mt-2 ${mockupMuted}`}>
-            Free includes {campaignLine(free.concurrentCampaignCap)}. Starter is{" "}
+            Free includes {campaignLine(free.concurrentCampaignCap)}. {starter.label} is{" "}
             {monthly(starter.monthlyBaseCents)} a month and includes CRM, with{" "}
-            {campaignLine(starter.concurrentCampaignCap)}. Operator includes CRM as well.
+            {campaignLine(starter.concurrentCampaignCap)}. {operator.label} includes CRM as well.
           </p>
           <button
             type="button"
@@ -96,10 +97,10 @@ export function CrmClient() {
             style={mockupRadius}
             onClick={() => setPlanId("starter")}
           >
-            Upgrade to Starter
+            Upgrade to {starter.label}
           </button>
           <p className={`mt-2 ${mockupMuted}`}>
-            This button only opens the Starter preview.
+            This button only opens the {starter.label} preview.
           </p>
         </section>
       )}

@@ -15,12 +15,12 @@ The Free plan id stays `pay_as_you_go` so existing `profiles.plan` rows keep res
 | Plan | Monthly price | Card fee | Bank transfer | Active campaigns |
 | --- | --- | --- | --- | --- |
 | Free | $0 | 10% | 7% | 1 |
-| Starter | $79 | 8% | 5% | 5 |
-| Operator | $299 | 6% | 3% | Unlimited |
+| Pilot | $79 | 8% | 5% | 5 |
+| Scale | $299 | 6% | 3% | Unlimited |
 
-Starter's active-campaign limit was amended from 3 to 5 on 2026-09-28.
+Customer-facing names as of 2026-12-12 are Pilot and Scale. Internal ids stay `starter` and `operator`. No schema change. The $79 plan's active-campaign limit was amended from 3 to 5 on 2026-09-28, while the label was still Starter.
 
-`seatsIncluded` remains on the plan record as a soft cap in data only: Free 1, Starter 3, Operator 10. It is not enforced and not billed. `additionalSeatCents` is 0 on every plan.
+`seatsIncluded` remains on the plan record as a soft cap in data only: Free 1, Pilot 3, Scale 10. It is not enforced and not billed. `additionalSeatCents` is 0 on every plan.
 
 There is no public Agency tier. The Agency record stays in `lib/billing/plans.ts` and in the `profiles.plan` check constraint so legacy references still resolve. It is `public: false` and is excluded from upgrade options and pricing copy.
 

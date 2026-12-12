@@ -251,7 +251,7 @@ describe("ApiKeysClient", () => {
         ]}
       />
     );
-    expect(screen.getByText(/API keys are part of the Operator plan/)).toBeInTheDocument();
+    expect(screen.getByText(/API keys are part of the Scale plan/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Billing" })).toHaveAttribute("href", "/settings/billing");
     expect(screen.queryByRole("button", { name: "Create key" })).not.toBeInTheDocument();
     expect(screen.getByText("Active")).toBeInTheDocument();
@@ -299,7 +299,7 @@ describe("API keys settings page", () => {
     cleanup();
     mocks.serverProfile = { role: "brand", plan: "pay_as_you_go" };
     render(await ApiKeysSettingsPage());
-    expect(screen.getByText(/API keys are part of the Operator plan/)).toBeInTheDocument();
+    expect(screen.getByText(/API keys are part of the Scale plan/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Create key" })).not.toBeInTheDocument();
   });
 });
@@ -313,7 +313,7 @@ describe("settings index card", () => {
     );
     expect(without).not.toContain("/settings/api-keys");
     expect(createHash("sha256").update(without).digest("hex")).toBe(
-      "65b01b4ab579df8d40406c7761676bfc4c012da9f6a7406cd2d1cafceda45e3e"
+      "416458575de174fb08f421c1de95dbf093472911c8773736ea2f747dc0a0a6bd"
     );
     expect(readFileSync(join(process.cwd(), "app/(dashboard)/settings/api-keys/api-keys-client.tsx"), "utf8"))
       .not.toMatch(/localStorage|sessionStorage|console\.log/);

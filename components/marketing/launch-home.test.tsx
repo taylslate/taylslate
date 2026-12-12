@@ -88,11 +88,11 @@ describe("LaunchHome", () => {
     expect(screen.queryByText(/launch pricing for January 2027/i)).toBeNull();
     expect(screen.getByRole("heading", { level: 3, name: "Free" })).toBeInTheDocument();
     expect(screen.getByText("10% card / 7% bank")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 3, name: "Starter" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "Pilot" })).toBeInTheDocument();
     expect(screen.getByText("$79")).toBeInTheDocument();
     expect(screen.getByText("8% card / 5% bank")).toBeInTheDocument();
     expect(screen.getByText("5 active campaigns")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 3, name: "Operator" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "Scale" })).toBeInTheDocument();
     expect(screen.getByText("$299")).toBeInTheDocument();
     expect(screen.getByText("6% card / 3% bank")).toBeInTheDocument();
     expect(screen.getByText("Unlimited campaigns")).toBeInTheDocument();

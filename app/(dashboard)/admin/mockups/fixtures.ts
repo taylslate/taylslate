@@ -395,8 +395,8 @@ export const API_KEYS: MockApiKey[] = [
 export const APPROVALS: MockApproval[] = [
   {
     id: "approval-starter",
-    title: "Sauna Box requested Starter",
-    detail: "Plan change from Free to Starter. This preview does not bill.",
+    title: "Sauna Box requested Pilot",
+    detail: "Plan change from Free to Pilot. This preview does not bill.",
     requestedAt: "2026-10-18T13:00:00Z",
     status: "pending",
   },

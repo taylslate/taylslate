@@ -216,7 +216,7 @@ function appPreviews(): EmailPreview[] {
       subject: "Insertion order IO-2027-0088 for Aurora Sleep and The Daily Briefing",
       ...ioMail,
     },
-    { id: "conversion-alert", title: "Operator conversion alert", from: EMAIL_FROM_NOTIFICATIONS, ...conversion },
+    { id: "conversion-alert", title: "Scale conversion alert", from: EMAIL_FROM_NOTIFICATIONS, ...conversion },
     {
       id: "roster-admin-alert",
       title: "Roster links waiting for review",

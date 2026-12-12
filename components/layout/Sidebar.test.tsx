@@ -111,6 +111,8 @@ describe("Sidebar chrome", () => {
     expect(screen.getByRole("link", { name: "Upgrade" })).toHaveClass(
       "text-[var(--ts-accent-text)]",
     );
+    expect(screen.getByText("Free")).toBeInTheDocument();
+    expect(screen.queryByText("Free Plan")).not.toBeInTheDocument();
     expect(screen.getByText("CT")).toBeInTheDocument();
 
     expect(container.innerHTML).not.toMatch(BANNED);
@@ -294,6 +296,21 @@ describe("Sidebar chrome", () => {
     });
     expect(mockReplace).toHaveBeenCalledWith("/dashboard");
     expect(mockRefresh).toHaveBeenCalled();
+  });
+
+  it("shows the signed-in plan name", () => {
+    const { rerender } = render(
+      <Sidebar role="brand" displayName="Chris Taylor" planLabel="Pilot" />,
+    );
+    expect(screen.getByText("Pilot")).toBeInTheDocument();
+    expect(screen.queryByText("Free Plan")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Upgrade" })).toHaveAttribute("href", "/settings");
+
+    rerender(<Sidebar role="brand" displayName="Chris Taylor" planLabel="Scale" />);
+    expect(screen.getByText("Scale")).toBeInTheDocument();
+
+    rerender(<Sidebar role="brand" displayName="Chris Taylor" planLabel="Agency" />);
+    expect(screen.getByText("Agency")).toBeInTheDocument();
   });
 
   it("posts show from the admin view switch", async () => {

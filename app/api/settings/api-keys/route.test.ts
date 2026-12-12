@@ -173,7 +173,7 @@ describe("GET and POST /api/settings/api-keys", () => {
       const denied = await post({ name: "Planner", scopes: ["read"] });
       expect(denied.status).toBe(403);
       expect(await denied.json()).toEqual({
-        error: "API keys are part of the Operator plan.",
+        error: "API keys are part of the Scale plan.",
       });
       const listed = await GET();
       expect(listed.status).toBe(200);

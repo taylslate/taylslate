@@ -105,11 +105,11 @@ export function buildConversionAlertPayload(
     breakevenSpendCents("pay_as_you_go", "operator") ?? 0;
 
   const label = customerLabel(profile);
-  const subject = `Conversion alert: ${label} crossed Operator breakeven`;
-  const intro = `${label} (profile id ${profile.id}) has trailing-90 monthly average GMV of ${fmtUsd(monthlyAvgCents)}/mo, above the Operator breakeven of ${fmtUsd(operatorBreakevenCents)}/mo. Starter and Operator are both priced against Free below.`;
+  const subject = `Conversion alert: ${label} crossed ${operator.label} breakeven`;
+  const intro = `${label} (profile id ${profile.id}) has trailing-90 monthly average GMV of ${fmtUsd(monthlyAvgCents)}/mo, above the ${operator.label} breakeven of ${fmtUsd(operatorBreakevenCents)}/mo. ${starter.label} and ${operator.label} are both priced against Free below.`;
   const close = "Conversion is sales-led. Reach out personally.";
   const textBody = [
-    `${label} (id ${profile.id}) crossed the Operator breakeven of ${fmtUsd(operatorBreakevenCents)}/mo.`,
+    `${label} (id ${profile.id}) crossed the ${operator.label} breakeven of ${fmtUsd(operatorBreakevenCents)}/mo.`,
     "",
     `Current monthly spend:       ${fmtUsd(monthlyAvgCents)}`,
     `Current ${free.label} annual cost:    ${fmtUsd(freeAnnualCents)}`,
@@ -122,8 +122,8 @@ export function buildConversionAlertPayload(
   ].join("\n");
 
   const laid = renderEmailLayout({
-    preheader: `${label} crossed the Operator breakeven.`,
-    headline: "Operator conversion opportunity",
+    preheader: `${label} crossed the ${operator.label} breakeven.`,
+    headline: `${operator.label} conversion opportunity`,
     bodyHtml:
       emailParagraph(escapeHtml(intro)) +
       emailDetailTable([

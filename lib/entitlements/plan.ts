@@ -40,6 +40,15 @@ export async function getProfilePlanId(userId: string): Promise<PlanId> {
 }
 
 /**
+ * Customer-facing name for a profiles.plan value already loaded for the
+ * signed-in user. Unknown values resolve to Free. Does not query.
+ */
+export function planDisplayLabel(value: unknown): string {
+  const id = knownPlanId(value) ?? FREE_PLAN_ID;
+  return getPlan(id).label;
+}
+
+/**
  * Catalogue ids only. `Object.hasOwn` rejects inherited names such as
  * "toString", which `PLANS[value]` would otherwise treat as present.
  */

@@ -72,7 +72,7 @@ export function ApiKeysClient() {
     <MockupPage
       kicker="API keys"
       title="API keys"
-      lede="Operator accounts can hold keys. The full secret is shown once, then only the prefix remains."
+      lede="Scale accounts can hold keys. The full secret is shown once, then only the prefix remains."
     >
       <form onSubmit={createKey} className={`${mockupCard} space-y-3`} style={mockupRadius}>
         <h2 className="text-lg font-semibold">Create a key</h2>

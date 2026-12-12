@@ -21,8 +21,8 @@ describe("buildConversionAlertPayload", () => {
     expect(payload.operatorSavingsAnnualCents).toBe(241_200);
     expect(payload.starterSavingsAnnualCents).toBe(205_200);
     expect(payload.text).toContain("$12,500");
-    expect(payload.text).toContain("Starter");
-    expect(payload.text).toContain("Operator");
+    expect(payload.text).toContain("Pilot");
+    expect(payload.text).toContain("Scale");
     expect(payload.text).toContain("$79/mo + 8%");
     expect(payload.text).toContain("$299/mo + 6%");
     expect(payload.html).not.toContain("$499");
@@ -70,6 +70,6 @@ describe("buildConversionAlertPayload", () => {
     expect(payload.text).toContain("$24,948");
     expect(payload.text).toContain("$21,588");
     expect(payload.html).toContain("Free");
-    expect(payload.html).toContain("Starter");
+    expect(payload.html).toContain("Pilot");
   });
 });

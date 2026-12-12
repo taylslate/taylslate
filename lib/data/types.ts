@@ -18,6 +18,11 @@ export interface Profile {
   company_url?: string;
   role: UserRole;
   tier: SubscriptionTier;
+  /**
+   * Billing catalogue id on the profiles row (`pay_as_you_go`, `starter`,
+   * `operator`, `agency`). Customer-facing names live on the plan catalogue.
+   */
+  plan?: string;
   created_at: string;
   /** Concierge account. Chris runs it. Migration 041. */
   is_managed?: boolean;

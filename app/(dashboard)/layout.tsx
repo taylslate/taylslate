@@ -11,6 +11,7 @@ import { isInternalAdmin } from "@/lib/auth/admin";
 import { TEST_ACCOUNTS } from "@/lib/admin/test-accounts";
 import { RETURN_TOKEN_COOKIE } from "@/lib/admin/return-token";
 import { appBodyFont, appDisplayFont } from "@/lib/brand/app-fonts";
+import { planDisplayLabel } from "@/lib/entitlements/plan";
 
 export default async function DashboardLayout({
   children,
@@ -78,6 +79,7 @@ export default async function DashboardLayout({
         canSwitchTo={canSwitchTo}
         isAdmin={isAdmin}
         displayName={profile.full_name?.trim() || profile.company_name?.trim() || profile.email}
+        planLabel={planDisplayLabel(profile.plan)}
         testAccounts={TEST_ACCOUNTS.map(({ key, label }) => ({ key, label }))}
       />
       <main className="ml-[240px] min-h-screen">

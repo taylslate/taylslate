@@ -34,7 +34,7 @@ describe("PLANS catalogue", () => {
     expect(PLANS.pay_as_you_go.concurrentCampaignCap).toBe(1);
     expect(PLANS.pay_as_you_go.public).toBe(true);
 
-    expect(PLANS.starter.label).toBe("Starter");
+    expect(PLANS.starter.label).toBe("Pilot");
     expect(PLANS.starter.feePercentage).toBe(0.08);
     expect(PLANS.starter.bankFeePercentage).toBe(0.05);
     expect(PLANS.starter.monthlyBaseCents).toBe(7900);
@@ -43,7 +43,7 @@ describe("PLANS catalogue", () => {
     expect(PLANS.starter.concurrentCampaignCap).toBe(5);
     expect(PLANS.starter.public).toBe(true);
 
-    expect(PLANS.operator.label).toBe("Operator");
+    expect(PLANS.operator.label).toBe("Scale");
     expect(PLANS.operator.feePercentage).toBe(0.06);
     expect(PLANS.operator.bankFeePercentage).toBe(0.03);
     expect(PLANS.operator.monthlyBaseCents).toBe(29900);
@@ -71,8 +71,8 @@ describe("PLANS catalogue", () => {
     ]);
     expect(listPublicPlans().map((plan) => plan.label)).toEqual([
       "Free",
-      "Starter",
-      "Operator",
+      "Pilot",
+      "Scale",
     ]);
   });
 
@@ -90,9 +90,9 @@ describe("PLANS catalogue", () => {
 
 describe("getPlan", () => {
   it("returns the matching record", () => {
-    expect(getPlan("operator").label).toBe("Operator");
+    expect(getPlan("operator").label).toBe("Scale");
     expect(getPlan("pay_as_you_go").label).toBe("Free");
-    expect(getPlan("starter").label).toBe("Starter");
+    expect(getPlan("starter").label).toBe("Pilot");
   });
 });
 

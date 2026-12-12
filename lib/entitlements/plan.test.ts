@@ -13,7 +13,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 import { getPlan, type PlanId } from "@/lib/billing/plans";
-import { canUseCrm, getProfilePlanId } from "./plan";
+import { canUseCrm, getProfilePlanId, planDisplayLabel } from "./plan";
 
 const FREE_PLAN_ID: PlanId = getPlan("pay_as_you_go").id;
 const PLAN_IDS: PlanId[] = ["pay_as_you_go", "starter", "operator", "agency"];
@@ -121,5 +121,18 @@ describe("canUseCrm", () => {
 
   it("is true for the legacy agency plan", () => {
     expect(canUseCrm("agency")).toBe(true);
+  });
+});
+
+describe("planDisplayLabel", () => {
+  it("uses the catalogue display name and falls back to Free", () => {
+    expect(planDisplayLabel("pay_as_you_go")).toBe("Free");
+    expect(planDisplayLabel("starter")).toBe("Pilot");
+    expect(planDisplayLabel("operator")).toBe("Scale");
+    expect(planDisplayLabel("agency")).toBe("Agency");
+    expect(planDisplayLabel(undefined)).toBe("Free");
+    expect(planDisplayLabel(null)).toBe("Free");
+    expect(planDisplayLabel("enterprise")).toBe("Free");
+    expect(planDisplayLabel("toString")).toBe("Free");
   });
 });

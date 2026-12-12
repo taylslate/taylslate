@@ -78,7 +78,7 @@ export const LAUNCH = {
       },
       {
         id: "starter",
-        name: "Starter",
+        name: "Pilot",
         price: "$79",
         cadence: "/mo",
         features: ["5 active campaigns", "CRM"],
@@ -89,7 +89,7 @@ export const LAUNCH = {
       },
       {
         id: "operator",
-        name: "Operator",
+        name: "Scale",
         price: "$299",
         cadence: "/mo",
         features: ["Unlimited campaigns", "Full CRM"],

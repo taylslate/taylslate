@@ -3,6 +3,7 @@
 import { NextResponse } from "next/server";
 import { getAuthenticatedUser, getEffectiveRole } from "@/lib/data/queries";
 import { canUseCrm, getProfilePlanId } from "@/lib/entitlements/plan";
+import { getPlan } from "@/lib/billing/plans";
 import { isBrandSide } from "@/lib/nav/items";
 
 export type CrmGate =
@@ -31,7 +32,7 @@ export async function requireCrmBrand(): Promise<CrmGate> {
     return {
       ok: false,
       response: NextResponse.json(
-        { error: "CRM is included with Starter." },
+        { error: `CRM is included with ${getPlan("starter").label}.` },
         { status: 403 },
       ),
     };
