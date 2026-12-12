@@ -733,6 +733,11 @@ export interface Wave12Deal {
   setup_intent_id?: string | null;
   setup_intent_client_secret?: string | null;
   payment_method_id?: string | null;
+  // ACH1. Null payment_method_type means card. Bank setup uses its own
+  // SetupIntent id so the card secret column stays card-only.
+  payment_method_type?: "card" | "us_bank_account" | null;
+  bank_setup_intent_id?: string | null;
+  mandate_id?: string | null;
   brand_reminder_sent_at?: string | null;
   cancelled_at?: string | null;
   cancellation_reason?: string | null;
@@ -783,6 +788,7 @@ export type DomainEventType =
   // Wave 13 — payment lifecycle (Stripe pay-as-delivers)
   | "payment.charged"
   | "payment.failed"
+  | "payment.processing"
   | "payment.settled"
   | "payment.disputed"
   // Pay-as-delivers delivery verification (mark-delivered): the verified
@@ -806,6 +812,8 @@ export type DomainEventType =
   | "deal.setup_intent_created"
   | "deal.setup_intent_failed"
   | "deal.payment_method_attached"
+  | "deal.bank_verification_pending"
+  | "deal.payment_method_conflict"
   // Stripe customer-level payment method attach (audit; deal-level attach is
   // authoritative via setup_intent.succeeded which carries the deal_id).
   | "payment_method.attached"
@@ -813,6 +821,7 @@ export type DomainEventType =
   | "payout.early_requested"
   | "payout.held"
   | "payout.released"
+  | "payout.at_risk_return"
   // Wave 14 Phase 2A — brief intake + interpretation loop
   | "brief.url_derived"
   | "brief.url_derivation_failed"
@@ -1181,6 +1190,14 @@ export interface Payment {
   stripe_payment_id?: string;
   processed_at?: string;
   created_at: string;
+  payment_method_type?: "card" | "us_bank_account" | null;
+  stripe_charge_id?: string | null;
+  returned_at?: string | null;
+  failure_code?: string | null;
+  settled_at?: string | null;
+  platform_fee_percentage_at_charge?: number | null;
+  gross_amount_cents?: number | null;
+  amount_charged_cents?: number | null;
 }
 
 // ---- Agent-Show Relationship ----

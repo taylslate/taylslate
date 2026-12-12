@@ -61,6 +61,7 @@ import { logEvent } from "@/lib/data/events";
 import { sendEmail } from "@/lib/email/send";
 import { renderPayoutHeldEmail } from "@/lib/email/templates/payout-held";
 import { isPayoutOwnerVerified } from "@/lib/ownership/payout-gate";
+import { isMissingAchColumn } from "@/lib/payments/ach-schema";
 import { stripe } from "@/lib/stripe/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
@@ -82,6 +83,15 @@ export class PayoutAlreadyExistsError extends Error {
   }
 }
 
+export class PayoutNotClearedError extends Error {
+  readonly code = "payout_not_cleared";
+
+  constructor() {
+    super("payout_not_cleared");
+    this.name = "PayoutNotClearedError";
+  }
+}
+
 export interface TransferPayoutResult {
   payoutId: string;
   stripeTransferId: string;
@@ -98,6 +108,8 @@ interface PaymentRow {
   gross_amount_cents: number | null;
   settled_at: string | null;
   status: string | null;
+  payment_method_type: "card" | "us_bank_account";
+  returned_at: string | null;
 }
 
 interface DealShowRow {
@@ -133,20 +145,55 @@ function logPayout(code: string | undefined): void {
   console.error("[payouts]", safe);
 }
 
+const PAYMENT_COLUMNS =
+  "id,deal_id,io_line_item_id,stripe_payment_intent_id,amount_charged_cents,application_fee_amount_cents,gross_amount_cents,settled_at,status";
+
+function asPaymentRow(
+  data: Omit<PaymentRow, "payment_method_type" | "returned_at"> & {
+    payment_method_type?: string | null;
+    returned_at?: string | null;
+  }
+): PaymentRow {
+  return {
+    ...data,
+    payment_method_type:
+      data.payment_method_type === "us_bank_account" ? "us_bank_account" : "card",
+    returned_at: data.returned_at ?? null,
+  };
+}
+
 async function loadPayment(paymentId: string): Promise<PaymentRow> {
-  const { data, error } = await supabaseAdmin
+  const first = await supabaseAdmin
     .from("payments")
-    .select(
-      "id,deal_id,io_line_item_id,stripe_payment_intent_id,amount_charged_cents,application_fee_amount_cents,gross_amount_cents,settled_at,status"
-    )
+    .select(`${PAYMENT_COLUMNS},payment_method_type,returned_at`)
     .eq("id", paymentId)
     .single<PaymentRow>();
-  if (error || !data) {
+  if (isMissingAchColumn(first.error)) {
+    const retry = await supabaseAdmin
+      .from("payments")
+      .select(PAYMENT_COLUMNS)
+      .eq("id", paymentId)
+      .single<Omit<PaymentRow, "payment_method_type" | "returned_at">>();
+    if (retry.error || !retry.data) {
+      throw new Error(
+        `Payment ${paymentId} not found: ${retry.error?.message ?? "missing"}`
+      );
+    }
+    return asPaymentRow(retry.data);
+  }
+  if (first.error || !first.data) {
     throw new Error(
-      `Payment ${paymentId} not found: ${error?.message ?? "missing"}`
+      `Payment ${paymentId} not found: ${first.error?.message ?? "missing"}`
     );
   }
-  return data;
+  return asPaymentRow(first.data);
+}
+
+function bankPaymentNotCleared(payment: PaymentRow): boolean {
+  return (
+    payment.payment_method_type === "us_bank_account" &&
+    (!payment.settled_at || payment.status !== "succeeded" || payment.returned_at != null)
+  );
 }
 
 async function loadDeal(dealId: string): Promise<DealShowRow> {
@@ -413,6 +460,12 @@ export async function transferPayoutForPayment(
 ): Promise<TransferPayoutResult | null> {
   const payment = await loadPayment(paymentId);
 
+  // Bank debits are not spendable until charge.succeeded. Do not hold
+  // or transfer an uncleared, failed, or returned ACH payment.
+  if (bankPaymentNotCleared(payment)) {
+    return null;
+  }
+
   // ---- THE GATE. Load-bearing financial invariant ----
   if (!payment.settled_at) {
     return null;
@@ -587,6 +640,9 @@ export async function transferEarlyPayoutForPayment(
     );
   }
   const payment = await loadPayment(paymentId);
+  if (bankPaymentNotCleared(payment)) {
+    throw new PayoutNotClearedError();
+  }
   if (!payment.settled_at) {
     throw new Error(
       `Payment ${paymentId} has not settled; early payout requires settlement`

@@ -3,8 +3,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 interface MockQueryBuilder {
   update: ReturnType<typeof vi.fn>;
   eq: ReturnType<typeof vi.fn>;
+  is: ReturnType<typeof vi.fn>;
   select: ReturnType<typeof vi.fn>;
   single: ReturnType<typeof vi.fn>;
+  maybeSingle: ReturnType<typeof vi.fn>;
   _stage: (row: unknown, error?: unknown) => void;
   _updated: () => unknown;
 }
@@ -29,8 +31,18 @@ const { stripe, supabaseAdmin, logEvent, finalizeDowngrade, transferPayoutForPay
           Promise.resolve({ data: null, error: null }).then(onFulfilled);
         return result;
       }),
+      is: vi.fn().mockImplementation(function isImpl() {
+        const result: Record<string, unknown> = { ...builder };
+        result.then = (onFulfilled: (v: unknown) => unknown) =>
+          Promise.resolve({ data: null, error: null }).then(onFulfilled);
+        return result;
+      }),
       select: vi.fn().mockReturnThis(),
       single: vi.fn().mockImplementation(async () => ({
+        data: returned.row ?? null,
+        error: returned.error ?? null,
+      })),
+      maybeSingle: vi.fn().mockImplementation(async () => ({
         data: returned.row ?? null,
         error: returned.error ?? null,
       })),

@@ -4,9 +4,12 @@ interface Builder {
   update: ReturnType<typeof vi.fn>;
   select: ReturnType<typeof vi.fn>;
   eq: ReturnType<typeof vi.fn>;
+  is: ReturnType<typeof vi.fn>;
+  maybeSingle: ReturnType<typeof vi.fn>;
   single: ReturnType<typeof vi.fn>;
   _updates: unknown[];
   _updateError: unknown;
+  _cols: string;
   _setSingle: (data: unknown, error?: unknown) => void;
 }
 
@@ -15,11 +18,14 @@ const {
   getBrandProfileByUserId,
   getWave12DealById,
   createSetupIntentForBrand,
+  createBankSetupIntentForBrand,
+  enforceDealBankSetup,
   logEvent,
   stripe,
   supabaseAdmin,
   getDealSetupSecret,
   saveDealSetupSecret,
+  probe,
 } = vi.hoisted(() => {
   const builders: Record<string, Builder> = {};
   function makeBuilder(): Builder {
@@ -27,6 +33,7 @@ const {
     const b: Builder = {
       _updates: [],
       _updateError: null,
+      _cols: "",
       _setSingle: (data: unknown, error: unknown = null) => {
         single = { data, error };
       },
@@ -34,7 +41,18 @@ const {
         b._updates.push(payload);
         return b;
       }),
-      select: vi.fn(() => b),
+      select: vi.fn((cols?: string) => {
+        if (typeof cols === "string") b._cols = cols;
+        return b;
+      }),
+      is: vi.fn(() => b),
+      maybeSingle: vi.fn(async () => {
+        if (b._cols.includes("bank_setup_intent_id")) {
+          if (probe.error) return { data: null, error: probe.error };
+          return { data: { bank_setup_intent_id: probe.id }, error: null };
+        }
+        return { data: null, error: null };
+      }),
       eq: vi.fn(() => {
         const r: Record<string, unknown> = { ...b };
         r.single = b.single;
@@ -51,6 +69,9 @@ const {
     getBrandProfileByUserId: vi.fn(),
     getWave12DealById: vi.fn(),
     createSetupIntentForBrand: vi.fn(),
+    createBankSetupIntentForBrand: vi.fn(),
+    enforceDealBankSetup: vi.fn(),
+    probe: { error: null as { code?: string; message?: string } | null, id: null as string | null },
     logEvent: vi.fn().mockResolvedValue(null),
     stripe: { setupIntents: { retrieve: vi.fn() } },
     getDealSetupSecret: vi.fn(),
@@ -74,6 +95,10 @@ vi.mock("@/lib/supabase/admin", () => ({ supabaseAdmin }));
 vi.mock("@/lib/stripe/server", () => ({ stripe }));
 vi.mock("@/lib/stripe/setup-intent", () => ({
   createSetupIntentForBrand: (...a: unknown[]) => createSetupIntentForBrand(...a),
+  createBankSetupIntentForBrand: (...a: unknown[]) => createBankSetupIntentForBrand(...a),
+}));
+vi.mock("@/lib/security/rate-limit", () => ({
+  enforceDealBankSetup: (...a: unknown[]) => enforceDealBankSetup(...a),
 }));
 vi.mock("@/lib/data/events", () => ({ logEvent: (...a: unknown[]) => logEvent(...a) }));
 vi.mock("@/lib/deals/payment-secrets", () => ({
@@ -104,6 +129,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   getDealSetupSecret.mockResolvedValue(null);
   saveDealSetupSecret.mockResolvedValue(true);
+  enforceDealBankSetup.mockResolvedValue(null);
+  probe.error = null;
+  probe.id = null;
   for (const k of Object.keys(supabaseAdmin._builders)) delete supabaseAdmin._builders[k];
 });
 
@@ -412,5 +440,113 @@ describe("POST /api/deals/[id]/setup-intent", () => {
     } finally {
       errorSpy.mockRestore();
     }
+  });
+});
+
+function bankReq(body: string): Request {
+  return new Request("http://x/api/deals/deal_1/setup-intent", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body,
+  });
+}
+
+describe("POST /api/deals/[id]/setup-intent bank", () => {
+  function readyBrand() {
+    getAuthenticatedUser.mockResolvedValue({ id: "u_brand", email: "b@x.com" });
+    getWave12DealById.mockResolvedValue(signedDeal());
+    getBrandProfileByUserId.mockResolvedValue({ id: "bp_1", brand_identity: "Acme Co." });
+    supabaseAdmin.from("profiles")._setSingle({
+      id: "u_brand",
+      email: "b@x.com",
+      full_name: "Brand Owner",
+      company_name: null,
+      stripe_customer_id: "cus_1",
+    });
+  }
+
+  it("returns 400 for a bad method before Stripe", async () => {
+    readyBrand();
+    const res = await POST(bankReq(JSON.stringify({ method: "sepa_debit" })) as never, { params });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Invalid payment method." });
+    expect(createSetupIntentForBrand).not.toHaveBeenCalled();
+    expect(createBankSetupIntentForBrand).not.toHaveBeenCalled();
+    expect(stripe.setupIntents.retrieve).not.toHaveBeenCalled();
+  });
+
+  it("returns 429 from the bank limiter before Stripe", async () => {
+    readyBrand();
+    enforceDealBankSetup.mockResolvedValue(
+      new Response(JSON.stringify({ error: "Too many requests. Try again later." }), { status: 429 })
+    );
+    const res = await POST(bankReq(JSON.stringify({ method: "us_bank_account" })) as never, { params });
+    expect(res.status).toBe(429);
+    expect(createBankSetupIntentForBrand).not.toHaveBeenCalled();
+    expect(stripe.setupIntents.retrieve).not.toHaveBeenCalled();
+  });
+
+  it("returns 409 when migration 110 is missing, before the limiter and Stripe", async () => {
+    readyBrand();
+    probe.error = { code: "42703", message: "column deals.bank_setup_intent_id does not exist" };
+    const res = await POST(bankReq(JSON.stringify({ method: "us_bank_account" })) as never, { params });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "Bank transfer isn't available yet." });
+    expect(enforceDealBankSetup).not.toHaveBeenCalled();
+    expect(createBankSetupIntentForBrand).not.toHaveBeenCalled();
+  });
+
+  it("creates a bank SetupIntent and does not store the client secret", async () => {
+    readyBrand();
+    createBankSetupIntentForBrand.mockResolvedValue({
+      setupIntentId: "seti_bank",
+      clientSecret: "seti_bank_secret",
+      stripeCustomerId: "cus_1",
+    });
+    const res = await POST(bankReq(JSON.stringify({ method: "us_bank_account" })) as never, { params });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      status: "requires_payment_method",
+      client_secret: "seti_bank_secret",
+      setup_intent_id: "seti_bank",
+    });
+    expect(saveDealSetupSecret).not.toHaveBeenCalled();
+    expect(supabaseAdmin._builders.deals._updates).toContainEqual({ bank_setup_intent_id: "seti_bank" });
+    expect(JSON.stringify(logEvent.mock.calls)).not.toContain("seti_bank_secret");
+    expect(createSetupIntentForBrand).not.toHaveBeenCalled();
+  });
+
+  it("keeps a stripe.com microdeposit url and drops any other host", async () => {
+    readyBrand();
+    probe.id = "seti_micro";
+    stripe.setupIntents.retrieve.mockResolvedValueOnce({
+      id: "seti_micro",
+      status: "requires_action",
+      metadata: { deal_id: "deal_1", payment_method_kind: "us_bank_account" },
+      next_action: {
+        type: "verify_with_microdeposits",
+        verify_with_microdeposits: {
+          hosted_verification_url: "https://verify.stripe.com/microdeposits/abc",
+        },
+      },
+    });
+    const ok = await POST(bankReq(JSON.stringify({ method: "us_bank_account" })) as never, { params });
+    expect(await ok.json()).toEqual({
+      status: "verify_microdeposits",
+      hosted_verification_url: "https://verify.stripe.com/microdeposits/abc",
+    });
+
+    stripe.setupIntents.retrieve.mockResolvedValueOnce({
+      id: "seti_micro",
+      status: "requires_action",
+      metadata: { deal_id: "deal_1", payment_method_kind: "us_bank_account" },
+      next_action: {
+        type: "verify_with_microdeposits",
+        verify_with_microdeposits: { hosted_verification_url: "https://evil.example/phish" },
+      },
+    });
+    const dropped = await POST(bankReq(JSON.stringify({ method: "us_bank_account" })) as never, { params });
+    expect(await dropped.json()).toEqual({ status: "verify_microdeposits" });
+    expect(createBankSetupIntentForBrand).not.toHaveBeenCalled();
   });
 });

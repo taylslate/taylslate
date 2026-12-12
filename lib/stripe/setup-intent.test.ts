@@ -18,7 +18,7 @@ vi.mock("./customer", () => ({
   getOrCreateStripeCustomer: (...a: unknown[]) => getOrCreateStripeCustomer(...a),
 }));
 
-import { createSetupIntentForBrand } from "./setup-intent";
+import { createBankSetupIntentForBrand, createSetupIntentForBrand } from "./setup-intent";
 
 const profile = { id: "prof_1", email: "brand@x.com" };
 
@@ -74,6 +74,27 @@ describe("createSetupIntentForBrand", () => {
     expect(stripe.subscriptions.create).not.toHaveBeenCalled();
     expect(stripe.invoices.create).not.toHaveBeenCalled();
     expect(stripe.invoiceItems.create).not.toHaveBeenCalled();
+  });
+
+  it("creates an off-session us_bank_account SetupIntent with payment_method permission only", async () => {
+    await createBankSetupIntentForBrand({ profile, dealId: "deal_1" });
+    expect(stripe.setupIntents.create).toHaveBeenCalledWith({
+      customer: "cus_1",
+      payment_method_types: ["us_bank_account"],
+      usage: "off_session",
+      payment_method_options: {
+        us_bank_account: {
+          verification_method: "automatic",
+          financial_connections: { permissions: ["payment_method"] },
+        },
+      },
+      metadata: {
+        profile_id: "prof_1",
+        deal_id: "deal_1",
+        payment_method_kind: "us_bank_account",
+      },
+    });
+    expect(stripe.subscriptions.create).not.toHaveBeenCalled();
   });
 
   it("throws if Stripe returns a SetupIntent without a client_secret", async () => {

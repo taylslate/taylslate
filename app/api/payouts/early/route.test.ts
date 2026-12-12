@@ -150,6 +150,20 @@ describe("POST /api/payouts/early", () => {
     expect(JSON.stringify(waitingBody)).not.toContain("secret-db-text");
   });
 
+  it("returns 409 when a bank payment has not cleared and does not hide the message", async () => {
+    getAuthenticatedUser.mockResolvedValue({ id: "u_owner", email: "show@x.com" });
+    rows.payment = { id: "pay_1", deal_id: "deal_1" };
+    rows.deal = { id: "deal_1", show_profile_id: "sp_1" };
+    rows.show_profile = { id: "sp_1", user_id: "u_owner" };
+    const uncleared = new Error("secret-db-text");
+    uncleared.name = "PayoutNotClearedError";
+    transferEarlyPayoutForPayment.mockRejectedValueOnce(uncleared);
+    const res = await POST(makeReq({ paymentId: "pay_1" }) as never);
+    expect(res.status).toBe(409);
+    expectNoStore(res);
+    expect(await res.json()).toEqual({ error: "This payment hasn't cleared yet." });
+  });
+
   it("returns a fixed 502 and logs only the error name", async () => {
     getAuthenticatedUser.mockResolvedValue({ id: "u_owner", email: "show@x.com" });
     rows.payment = { id: "pay_1", deal_id: "deal_1" };

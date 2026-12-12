@@ -136,7 +136,7 @@ export default function BillingClient({
                 {campaignLimit(plan.concurrentCampaignCap)}
               </p>
               <p className={`mt-2 text-xs leading-snug ${mutedText}`}>
-                Pay by bank transfer: {formatPct(plan.bankFeePercentage)} (coming soon)
+                Pay by bank transfer: {formatPct(plan.bankFeePercentage)}
               </p>
               {canUpgrade && (
                 <button

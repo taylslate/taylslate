@@ -41,6 +41,8 @@ export const ROSTER_IMPORT_USER_HOUR_MAX = 10;
 export const ROSTER_IMPORT_USER_HOUR_WINDOW_SEC = 60 * 60;
 export const ROSTER_DISPUTE_USER_HOUR_MAX = 10;
 export const ROSTER_DISPUTE_USER_HOUR_WINDOW_SEC = 60 * 60;
+export const DEAL_BANK_SETUP_USER_HOUR_MAX = 10;
+export const DEAL_BANK_SETUP_USER_HOUR_WINDOW_SEC = 60 * 60;
 export const MAGIC_START_OUTREACH_MAX = 5;
 
 export const RATE_LIMIT_MESSAGE = "Too many requests. Try again later.";
@@ -60,6 +62,7 @@ const STATEMENT_OPT_OUT_HOUR_BUCKET = "statement_opt_out_user_hour";
 const UPLOAD_USER_HOUR_BUCKET = "upload_user_hour";
 const ROSTER_IMPORT_HOUR_BUCKET = "roster_import_user_hour";
 const ROSTER_DISPUTE_HOUR_BUCKET = "roster_dispute_user_hour";
+const DEAL_BANK_SETUP_HOUR_BUCKET = "deal_bank_setup_user_hour";
 const MAGIC_START_IP_BUCKET = "magic_start_ip";
 const MAGIC_START_OUTREACH_BUCKET = "magic_start_outreach";
 const MAGIC_START_EMAIL_BUCKET = "magic_start_email";
@@ -386,6 +389,23 @@ export function enforceRosterImport(userId: string): Promise<NextResponse | null
         key: userId.trim(),
         max: ROSTER_IMPORT_USER_HOUR_MAX,
         windowSeconds: ROSTER_IMPORT_USER_HOUR_WINDOW_SEC,
+      },
+    ],
+  });
+}
+
+/** POST /api/deals/[id]/setup-intent when method is us_bank_account. 10 per hour. Closed on failure. */
+export function enforceDealBankSetup(userId: string): Promise<NextResponse | null> {
+  const key = userId.trim();
+  if (!key) return Promise.resolve(rateLimitUnavailable());
+  return enforceRules({
+    failureMode: "closed",
+    rules: [
+      {
+        bucket: DEAL_BANK_SETUP_HOUR_BUCKET,
+        key,
+        max: DEAL_BANK_SETUP_USER_HOUR_MAX,
+        windowSeconds: DEAL_BANK_SETUP_USER_HOUR_WINDOW_SEC,
       },
     ],
   });

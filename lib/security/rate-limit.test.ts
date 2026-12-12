@@ -17,6 +17,8 @@ import {
   OUTREACH_SEND_USER_HOUR_MAX,
   OUTREACH_SEND_USER_HOUR_WINDOW_SEC,
   RATE_LIMIT_MESSAGE,
+  DEAL_BANK_SETUP_USER_HOUR_MAX,
+  DEAL_BANK_SETUP_USER_HOUR_WINDOW_SEC,
   ROSTER_DISPUTE_USER_HOUR_MAX,
   ROSTER_DISPUTE_USER_HOUR_WINDOW_SEC,
   ROSTER_IMPORT_USER_HOUR_MAX,
@@ -31,6 +33,7 @@ import {
   enforceLoginCodeSend,
   enforceLoginCodeVerify,
   enforceOutreachSend,
+  enforceDealBankSetup,
   enforceRosterDispute,
   enforceRosterImport,
   enforceRules,
@@ -450,6 +453,33 @@ describe("each limit trips and resets", () => {
       ROSTER_IMPORT_USER_HOUR_MAX,
       ROSTER_IMPORT_USER_HOUR_WINDOW_SEC,
     );
+  });
+
+  it("limits deal bank setup to 10 per hour and fails closed", async () => {
+    await trip(
+      () => enforceDealBankSetup("brand-1"),
+      DEAL_BANK_SETUP_USER_HOUR_MAX,
+      DEAL_BANK_SETUP_USER_HOUR_WINDOW_SEC,
+    );
+    const hit = hits.find((row) => row.bucket === "deal_bank_setup_user_hour");
+    expect(hit?.key).toBe("brand-1");
+    expect(rpc).toHaveBeenCalledWith(
+      "rate_limit_hit",
+      expect.objectContaining({
+        p_bucket: "deal_bank_setup_user_hour",
+        p_key: "brand-1",
+        p_max: DEAL_BANK_SETUP_USER_HOUR_MAX,
+        p_window_seconds: DEAL_BANK_SETUP_USER_HOUR_WINDOW_SEC,
+      }),
+    );
+    expect(await enforceDealBankSetup("brand-2")).toBeNull();
+
+    hits = [];
+    rpcError = { message: "database unavailable" };
+    const closed = await enforceDealBankSetup("brand-1");
+    expect(closed?.status).toBe(503);
+    expect(await closed?.json()).toEqual({ error: "unavailable" });
+    rpcError = null;
   });
 
   it("limits roster disputes per user per hour and fails closed", async () => {
