@@ -46,7 +46,9 @@
 
 import type Stripe from "stripe";
 import { stripe } from "./server";
+import { getPlan, type PlanId } from "@/lib/billing/plans";
 import { isAdTypeEnabled, isMissingAdTypeColumn } from "@/lib/deals/ad-type";
+import { isMissingAchColumn } from "@/lib/payments/ach-schema";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { logEvent } from "@/lib/data/events";
 
@@ -341,6 +343,16 @@ export async function chargeForEpisode(
     return existing;
   }
 
+  const ach = await readAchChargeMethod(input.dealId);
+  if (ach.kind === "us_bank_account") {
+    return chargeUsBankAccount({
+      deal,
+      lineItem,
+      input,
+      mandateId: ach.mandateId,
+    });
+  }
+
   // ---- Resolve the brand profile and read fee percentage AT CHARGE TIME ----
   const profile = await loadBrandProfile(deal);
   if (!profile.stripe_customer_id) {
@@ -477,6 +489,160 @@ export async function chargeForEpisode(
       platform_fee_percentage_at_charge: feePercentage,
       gross_amount_cents: grossCents,
       status,
+    },
+  });
+
+  return {
+    paymentId: row.id,
+    stripePaymentIntentId: paymentIntent.id,
+    amountChargedCents,
+    applicationFeeAmountCents: applicationFeeCents,
+    platformFeePercentageAtCharge: feePercentage,
+    status,
+  };
+}
+
+interface AchChargeMethod {
+  kind: "card" | "us_bank_account";
+  mandateId: string | null;
+}
+
+async function readAchChargeMethod(dealId: string): Promise<AchChargeMethod> {
+  const { data, error } = await supabaseAdmin
+    .from("deals")
+    .select("payment_method_type,mandate_id")
+    .eq("id", dealId)
+    .single<{ payment_method_type: string | null; mandate_id: string | null }>();
+  if (isMissingAchColumn(error)) return { kind: "card", mandateId: null };
+  if (error || !data) {
+    throw new Error("Charge lookup failed.");
+  }
+  if (data.payment_method_type === "us_bank_account") {
+    return { kind: "us_bank_account", mandateId: data.mandate_id ?? null };
+  }
+  return { kind: "card", mandateId: null };
+}
+
+function bankChargeStatus(stripeStatus: string): string {
+  if (stripeStatus === "succeeded") return "succeeded";
+  if (stripeStatus === "processing") return "processing";
+  return "pending";
+}
+
+/**
+ * Off-session ACH debit. The fee is the plan's bankFeePercentage, read
+ * at charge time and snapshotted. No customer-default payment method.
+ */
+async function chargeUsBankAccount(args: {
+  deal: DealRow;
+  lineItem: IoLineItemRow;
+  input: ChargeForEpisodeInput;
+  mandateId: string | null;
+}): Promise<ChargeForEpisodeResult> {
+  const { deal, lineItem, input, mandateId } = args;
+  if (!deal.payment_method_id || !mandateId) {
+    throw new Error("Bank charge requires a saved bank account on this deal.");
+  }
+
+  const profile = await loadBrandProfile(deal);
+  if (!profile.stripe_customer_id) {
+    throw new Error(
+      `Brand profile ${profile.id} has no stripe_customer_id — SetupIntent must complete before any charge`
+    );
+  }
+
+  const { data: planRow, error: planErr } = await supabaseAdmin
+    .from("profiles")
+    .select("plan")
+    .eq("id", profile.id)
+    .single<{ plan: string | null }>();
+  if (planErr || !planRow?.plan) {
+    throw new Error("Unknown plan");
+  }
+  const feePercentage = getPlan(planRow.plan as PlanId).bankFeePercentage;
+
+  const grossDollars = Number(lineItem.gross_rate);
+  if (!Number.isFinite(grossDollars) || grossDollars <= 0) {
+    throw new Error(
+      `IO line item ${lineItem.id} has invalid gross_rate ${lineItem.gross_rate}`
+    );
+  }
+  const grossCents = Math.round(grossDollars * 100);
+  const applicationFeeCents = computeApplicationFeeCents(grossCents, feePercentage);
+  const amountChargedCents = grossCents + applicationFeeCents;
+
+  const idempotencyKey = `pi-bank:v1:${input.dealId}:${input.ioLineItemId}`;
+  const paymentIntent = (await stripe.paymentIntents.create(
+    {
+      amount: amountChargedCents,
+      currency: "usd",
+      customer: profile.stripe_customer_id,
+      payment_method: deal.payment_method_id,
+      payment_method_types: ["us_bank_account"],
+      mandate: mandateId,
+      off_session: true,
+      confirm: true,
+      metadata: {
+        deal_id: input.dealId,
+        io_line_item_id: input.ioLineItemId,
+        platform_fee_percentage_at_charge: String(feePercentage),
+        application_fee_amount_cents: String(applicationFeeCents),
+        payment_method_kind: "us_bank_account",
+      },
+    },
+    { idempotencyKey }
+  )) as Stripe.PaymentIntent;
+
+  const status = bankChargeStatus(paymentIntent.status);
+  const { data: row, error: persistErr } = await supabaseAdmin
+    .from("payments")
+    .insert({
+      deal_id: input.dealId,
+      io_line_item_id: input.ioLineItemId,
+      stripe_payment_intent_id: paymentIntent.id,
+      amount_charged_cents: amountChargedCents,
+      application_fee_amount_cents: applicationFeeCents,
+      platform_fee_percentage_at_charge: feePercentage,
+      gross_amount_cents: grossCents,
+      amount: grossDollars,
+      method: "stripe",
+      stripe_payment_id: paymentIntent.id,
+      payment_method_type: "us_bank_account",
+      status,
+      charged_at: new Date().toISOString(),
+    })
+    .select("id")
+    .single<{ id: string }>();
+  if (persistErr || !row) {
+    if (persistErr?.code === "23505") {
+      const { data: dupe, error: dupeErr } = await supabaseAdmin
+        .from("payments")
+        .select(EXISTING_PAYMENT_COLUMNS)
+        .eq("stripe_payment_intent_id", paymentIntent.id)
+        .single<ExistingPaymentRow>();
+      if (!dupeErr && dupe) {
+        return resultFromPaymentRow(dupe);
+      }
+    }
+    throw new Error(
+      `Failed to persist payments row for PaymentIntent ${paymentIntent.id}: ${persistErr?.message ?? "missing"}`
+    );
+  }
+
+  await logEvent({
+    eventType: "payment.charged",
+    entityType: "payment",
+    entityId: row.id,
+    payload: {
+      deal_id: input.dealId,
+      io_line_item_id: input.ioLineItemId,
+      stripe_payment_intent_id: paymentIntent.id,
+      amount_charged_cents: amountChargedCents,
+      application_fee_amount_cents: applicationFeeCents,
+      platform_fee_percentage_at_charge: feePercentage,
+      gross_amount_cents: grossCents,
+      status,
+      payment_method_type: "us_bank_account",
     },
   });
 

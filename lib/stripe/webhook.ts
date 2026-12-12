@@ -21,15 +21,19 @@ import { stripe } from "./server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { logEvent } from "@/lib/data/events";
 import { finalizeDowngrade } from "@/lib/billing/subscription";
+import { isMissingAchColumn } from "@/lib/payments/ach-schema";
 import { transferPayoutForPayment } from "@/lib/payouts/transfer";
 
 export const HANDLED_STRIPE_EVENTS = [
   "setup_intent.succeeded",
   "setup_intent.setup_failed",
+  "setup_intent.requires_action",
   "payment_method.attached",
   "payment_intent.succeeded",
+  "payment_intent.processing",
   "payment_intent.payment_failed",
   "charge.succeeded",
+  "charge.failed",
   "charge.dispute.created",
   "customer.subscription.updated",
   "customer.subscription.deleted",
@@ -76,7 +80,13 @@ export async function verifyAndHandleStripeEvent(
     secret
   ) as Stripe.Event;
 
+  const claim = await claimStripeEvent(event);
+  if (claim === "skip") {
+    return { eventId: event.id, eventType: event.type, handled: false };
+  }
+
   let handled = false;
+  let outcome: WebhookOutcome = "ignored";
   try {
     switch (event.type) {
       case "setup_intent.succeeded":
@@ -87,6 +97,10 @@ export async function verifyAndHandleStripeEvent(
         await handleSetupIntentFailed(event);
         handled = true;
         break;
+      case "setup_intent.requires_action":
+        await handleSetupIntentRequiresAction(event);
+        handled = true;
+        break;
       case "payment_method.attached":
         await handlePaymentMethodAttached(event);
         handled = true;
@@ -95,12 +109,20 @@ export async function verifyAndHandleStripeEvent(
         await handlePaymentIntentSucceeded(event);
         handled = true;
         break;
+      case "payment_intent.processing":
+        await handlePaymentIntentProcessing(event);
+        handled = true;
+        break;
       case "payment_intent.payment_failed":
         await handlePaymentIntentFailed(event);
         handled = true;
         break;
       case "charge.succeeded":
         await handleChargeSucceeded(event);
+        handled = true;
+        break;
+      case "charge.failed":
+        await handleChargeFailed(event);
         handled = true;
         break;
       case "charge.dispute.created":
@@ -116,7 +138,9 @@ export async function verifyAndHandleStripeEvent(
         // Unhandled but verified — return success so Stripe stops retrying.
         handled = false;
     }
+    outcome = handled ? "handled" : "ignored";
   } catch (err) {
+    outcome = "error";
     console.error(
       "[stripe.webhook] handler error:",
       err instanceof Error ? err.message : err,
@@ -127,13 +151,62 @@ export async function verifyAndHandleStripeEvent(
     );
   }
 
+  await finishStripeEvent(event.id, outcome);
   return { eventId: event.id, eventType: event.type, handled };
+}
+
+type WebhookOutcome = "handled" | "ignored" | "error";
+
+async function claimStripeEvent(event: Stripe.Event): Promise<"run" | "skip"> {
+  try {
+    const query = supabaseAdmin.from("stripe_webhook_events") as unknown as {
+      insert?: (row: unknown) => Promise<{ error: { code?: string } | null }>;
+    };
+    if (typeof query.insert !== "function") return "run";
+    const { error } = await query.insert({
+      event_id: event.id,
+      event_type: event.type,
+    });
+    if (!error) return "run";
+    if (error.code === "23505") {
+      const existing = await supabaseAdmin
+        .from("stripe_webhook_events")
+        .select("outcome")
+        .eq("event_id", event.id)
+        .maybeSingle<{ outcome: string }>();
+      if (existing.error || !existing.data) return "run";
+      if (existing.data.outcome === "handled" || existing.data.outcome === "ignored") {
+        return "skip";
+      }
+      return "run";
+    }
+    if (isMissingAchColumn(error)) return "run";
+    return "run";
+  } catch {
+    return "run";
+  }
+}
+
+async function finishStripeEvent(eventId: string, outcome: WebhookOutcome): Promise<void> {
+  try {
+    const query = supabaseAdmin.from("stripe_webhook_events") as unknown as {
+      update?: (row: unknown) => { eq: (column: string, value: string) => Promise<unknown> };
+    };
+    if (typeof query.update !== "function") return;
+    await query.update({ outcome }).eq("event_id", eventId);
+  } catch {
+    // The handler already ran. A ledger write must not change the ack.
+  }
 }
 
 // ---- Handlers ----
 
 async function handleSetupIntentSucceeded(event: Stripe.Event): Promise<void> {
   const setupIntent = event.data.object as Stripe.SetupIntent;
+  if (setupIntent.metadata?.payment_method_kind === "us_bank_account") {
+    await handleBankSetupIntentSucceeded(setupIntent);
+    return;
+  }
   // The deal is wired in via metadata stamped at SetupIntent creation by
   // createSetupIntentForBrand. Without it we can't resolve a deal record.
   const dealId = setupIntent.metadata?.deal_id ?? null;
@@ -249,6 +322,11 @@ async function handlePaymentMethodAttached(event: Stripe.Event): Promise<void> {
 
 async function handlePaymentIntentSucceeded(event: Stripe.Event): Promise<void> {
   const pi = event.data.object as Stripe.PaymentIntent;
+  const row = await readPaymentForWebhook(pi.id);
+  if (row?.payment_method_type === "us_bank_account") {
+    await markBankIntentSucceeded(row);
+    return;
+  }
   // Flip the payments row to `succeeded`. Settlement (and therefore
   // payout eligibility) waits for charge.succeeded.
   const { data, error } = await supabaseAdmin
@@ -278,6 +356,11 @@ async function handlePaymentIntentSucceeded(event: Stripe.Event): Promise<void> 
 
 async function handlePaymentIntentFailed(event: Stripe.Event): Promise<void> {
   const pi = event.data.object as Stripe.PaymentIntent;
+  const row = await readPaymentForWebhook(pi.id);
+  if (row?.payment_method_type === "us_bank_account") {
+    await failBankPayment(row, failureCode(pi.last_payment_error?.code));
+    return;
+  }
   const { data, error } = await supabaseAdmin
     .from("payments")
     .update({ status: "failed" })
@@ -311,6 +394,11 @@ async function handleChargeSucceeded(event: Stripe.Event): Promise<void> {
     : charge.payment_intent?.id ?? null;
   if (!piId) {
     console.warn(`[stripe.webhook] charge.succeeded ${charge.id} has no payment_intent`);
+    return;
+  }
+  const row = await readPaymentForWebhook(piId);
+  if (row?.payment_method_type === "us_bank_account") {
+    await settleBankCharge(row, charge.id);
     return;
   }
   // Settlement marker — the load-bearing row for the payout-after-settle invariant.
@@ -364,6 +452,7 @@ async function handleChargeDispute(event: Stripe.Event): Promise<void> {
     console.warn(`[stripe.webhook] dispute ${dispute.id} has no payment_intent`);
     return;
   }
+  const prior = await readPaymentForWebhook(piId);
   const { data, error } = await supabaseAdmin
     .from("payments")
     .update({ status: "disputed" })
@@ -388,6 +477,9 @@ async function handleChargeDispute(event: Stripe.Event): Promise<void> {
       deal_id: data.deal_id,
     },
   });
+  if (prior?.payment_method_type === "us_bank_account") {
+    await flagTransferredBankRisk(prior, "dispute");
+  }
 }
 
 async function handleSubscriptionEvent(event: Stripe.Event): Promise<void> {
@@ -457,8 +549,9 @@ async function handleSubscriptionEvent(event: Stripe.Event): Promise<void> {
 
 function mapStripeSubStatus(
   stripeStatus: Stripe.Subscription.Status,
-  _eventType: string
+  eventType: string
 ): "none" | "active" | "past_due" | "canceled" | "trialing" {
+  void eventType;
   switch (stripeStatus) {
     case "active":
       return "active";
@@ -472,5 +565,364 @@ function mapStripeSubStatus(
     default:
       // incomplete / unpaid / paused — treat as past_due so dunning paths fire.
       return "past_due";
+  }
+}
+
+interface WebhookPaymentRow {
+  id: string;
+  deal_id: string | null;
+  io_line_item_id: string | null;
+  status: string | null;
+  settled_at: string | null;
+  returned_at: string | null;
+  payment_method_type: "card" | "us_bank_account";
+  gross_amount_cents: number | null;
+  amount_charged_cents: number | null;
+  failure_code: string | null;
+}
+
+const WEBHOOK_PAYMENT_COLUMNS =
+  "id,deal_id,io_line_item_id,status,settled_at,returned_at,payment_method_type,gross_amount_cents,amount_charged_cents,failure_code";
+
+function failureCode(value: unknown): string | null {
+  return typeof value === "string" && value.length > 0 && value.length < 120 ? value : null;
+}
+
+function mandateIdOf(setupIntent: Stripe.SetupIntent): string | null {
+  const mandate = setupIntent.mandate;
+  if (!mandate) return null;
+  if (typeof mandate === "string") return mandate;
+  return mandate.id ?? null;
+}
+
+function paymentMethodIdOf(setupIntent: Stripe.SetupIntent): string | null {
+  const pm = setupIntent.payment_method;
+  if (!pm) return null;
+  return typeof pm === "string" ? pm : pm.id ?? null;
+}
+
+async function readPaymentForWebhook(piId: string): Promise<WebhookPaymentRow | null> {
+  try {
+    const query = supabaseAdmin
+      .from("payments")
+      .select(WEBHOOK_PAYMENT_COLUMNS)
+      .eq("stripe_payment_intent_id", piId) as unknown as {
+      maybeSingle?: () => Promise<{
+        data: WebhookPaymentRow | null;
+        error: { code?: string; message?: string } | null;
+      }>;
+    };
+    const maybeSingle = query.maybeSingle;
+    if (typeof maybeSingle !== "function") return null;
+    const first = await maybeSingle.call(query);
+    if (isMissingAchColumn(first.error)) return null;
+    if (first.error || !first.data?.id) return null;
+    return {
+      ...first.data,
+      payment_method_type:
+        first.data.payment_method_type === "us_bank_account" ? "us_bank_account" : "card",
+      returned_at: first.data.returned_at ?? null,
+      settled_at: first.data.settled_at ?? null,
+      status: first.data.status ?? null,
+      gross_amount_cents: first.data.gross_amount_cents ?? null,
+      amount_charged_cents: first.data.amount_charged_cents ?? null,
+      failure_code: first.data.failure_code ?? null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function handleSetupIntentRequiresAction(event: Stripe.Event): Promise<void> {
+  const setupIntent = event.data.object as Stripe.SetupIntent;
+  if (setupIntent.metadata?.payment_method_kind !== "us_bank_account") return;
+  const dealId = setupIntent.metadata?.deal_id ?? null;
+  if (!dealId) return;
+  await logEvent({
+    eventType: "deal.bank_verification_pending",
+    entityType: "deal",
+    entityId: dealId,
+    payload: { deal_id: dealId, setup_intent_id: setupIntent.id },
+  });
+}
+
+async function handleBankSetupIntentSucceeded(setupIntent: Stripe.SetupIntent): Promise<void> {
+  const dealId = setupIntent.metadata?.deal_id ?? null;
+  if (!dealId) return;
+  const paymentMethodId = paymentMethodIdOf(setupIntent);
+  if (!paymentMethodId) return;
+
+  const current = await supabaseAdmin
+    .from("deals")
+    .select("payment_method_id")
+    .eq("id", dealId)
+    .maybeSingle<{ payment_method_id: string | null }>();
+  if (current.error || !current.data) return;
+  const saved = current.data.payment_method_id;
+  if (saved && saved !== paymentMethodId) {
+    await logEvent({
+      eventType: "deal.payment_method_conflict",
+      entityType: "deal",
+      entityId: dealId,
+      payload: { deal_id: dealId },
+    });
+    return;
+  }
+
+  const patch = {
+    payment_method_id: paymentMethodId,
+    payment_method_type: "us_bank_account",
+    mandate_id: mandateIdOf(setupIntent),
+    card_on_file_at: new Date().toISOString(),
+  };
+  const update = supabaseAdmin.from("deals").update(patch).eq("id", dealId);
+  const guarded = saved
+    ? update.eq("payment_method_id", saved)
+    : update.is("payment_method_id", null);
+  const { error } = await guarded;
+  if (error) return;
+
+  await logEvent({
+    eventType: "deal.payment_method_attached",
+    entityType: "deal",
+    entityId: dealId,
+    payload: {
+      setup_intent_id: setupIntent.id,
+      deal_id: dealId,
+      payment_method_type: "us_bank_account",
+    },
+  });
+}
+
+async function handlePaymentIntentProcessing(event: Stripe.Event): Promise<void> {
+  const pi = event.data.object as Stripe.PaymentIntent;
+  const row = await readPaymentForWebhook(pi.id);
+  if (!row || row.payment_method_type !== "us_bank_account") return;
+  if (row.status !== "pending") return;
+  const { data, error } = await supabaseAdmin
+    .from("payments")
+    .update({ status: "processing" })
+    .eq("id", row.id)
+    .eq("status", "pending")
+    .select("id")
+    .maybeSingle<{ id: string }>();
+  if (error || !data) return;
+  await logEvent({
+    eventType: "payment.processing",
+    entityType: "payment",
+    entityId: row.id,
+    payload: {
+      deal_id: row.deal_id,
+      payment_method_type: "us_bank_account",
+    },
+  });
+}
+
+async function markBankIntentSucceeded(row: WebhookPaymentRow): Promise<void> {
+  if (row.status === "failed" || row.status === "disputed" || row.returned_at) return;
+  if (row.status === "succeeded") return;
+  const { data, error } = await supabaseAdmin
+    .from("payments")
+    .update({ status: "succeeded" })
+    .eq("id", row.id)
+    .is("returned_at", null)
+    .in("status", ["pending", "processing"])
+    .select("id")
+    .maybeSingle<{ id: string }>();
+  if (error || !data) return;
+  await logEvent({
+    eventType: "payment.charged",
+    entityType: "payment",
+    entityId: row.id,
+    payload: {
+      deal_id: row.deal_id,
+      io_line_item_id: row.io_line_item_id,
+      status: "succeeded",
+      payment_method_type: "us_bank_account",
+    },
+  });
+}
+
+async function settleBankCharge(row: WebhookPaymentRow, chargeId: string): Promise<void> {
+  if (row.status === "failed" || row.status === "disputed" || row.returned_at) return;
+  let settledNow = Boolean(row.settled_at);
+  if (!row.settled_at) {
+    const { data, error } = await supabaseAdmin
+      .from("payments")
+      .update({
+        status: "succeeded",
+        stripe_charge_id: chargeId,
+        settled_at: new Date().toISOString(),
+      })
+      .eq("id", row.id)
+      .is("returned_at", null)
+      .is("settled_at", null)
+      .in("status", ["pending", "processing", "succeeded"])
+      .select("id")
+      .maybeSingle<{ id: string }>();
+    if (error) return;
+    if (!data) {
+      const fresh = await readPaymentById(row.id);
+      if (!fresh || fresh.status !== "succeeded" || !fresh.settled_at || fresh.returned_at) return;
+      settledNow = true;
+    } else {
+      settledNow = true;
+      await logEvent({
+        eventType: "payment.settled",
+        entityType: "payment",
+        entityId: row.id,
+        payload: {
+          stripe_charge_id: chargeId,
+          deal_id: row.deal_id,
+          io_line_item_id: row.io_line_item_id,
+          payment_method_type: "us_bank_account",
+        },
+      });
+    }
+  }
+  if (!settledNow) return;
+  try {
+    await transferPayoutForPayment(row.id);
+  } catch (err) {
+    console.error(
+      "[stripe.webhook] payout transfer after settle failed:",
+      err instanceof Error ? err.name : "Error",
+      "payment=",
+      row.id
+    );
+  }
+}
+
+async function handleChargeFailed(event: Stripe.Event): Promise<void> {
+  const charge = event.data.object as Stripe.Charge;
+  const piId = typeof charge.payment_intent === "string"
+    ? charge.payment_intent
+    : charge.payment_intent?.id ?? null;
+  if (!piId) return;
+  const row = await readPaymentForWebhook(piId);
+  if (!row || row.payment_method_type !== "us_bank_account") return;
+  await failBankPayment(row, failureCode(charge.failure_code));
+}
+
+function bankFailureAlreadyRecorded(row: WebhookPaymentRow): boolean {
+  if (row.status !== "failed") return false;
+  if (!row.settled_at) return true;
+  return row.returned_at != null;
+}
+
+async function failBankPayment(row: WebhookPaymentRow, code: string | null): Promise<void> {
+  if (bankFailureAlreadyRecorded(row)) return;
+  if (!row.settled_at) {
+    const { data, error } = await supabaseAdmin
+      .from("payments")
+      .update({ status: "failed", failure_code: code })
+      .eq("id", row.id)
+      .is("settled_at", null)
+      .in("status", ["pending", "processing", "succeeded"])
+      .select("id")
+      .maybeSingle<{ id: string }>();
+    if (error || !data) return;
+    await logEvent({
+      eventType: "payment.failed",
+      entityType: "payment",
+      entityId: row.id,
+      payload: {
+        deal_id: row.deal_id,
+        io_line_item_id: row.io_line_item_id,
+        failure_code: code,
+        payment_method_type: "us_bank_account",
+      },
+    });
+    return;
+  }
+
+  const { data, error } = await supabaseAdmin
+    .from("payments")
+    .update({
+      status: "failed",
+      returned_at: new Date().toISOString(),
+      failure_code: code,
+    })
+    .eq("id", row.id)
+    .is("returned_at", null)
+    .not("settled_at", "is", null)
+    .select("id")
+    .maybeSingle<{ id: string }>();
+  if (error || !data) return;
+  await logEvent({
+    eventType: "payment.failed",
+    entityType: "payment",
+    entityId: row.id,
+    payload: {
+      deal_id: row.deal_id,
+      failure_code: code,
+      payment_method_type: "us_bank_account",
+    },
+  });
+  await flagTransferredBankRisk(row, "return");
+}
+
+async function flagTransferredBankRisk(
+  row: WebhookPaymentRow,
+  reason: "return" | "dispute"
+): Promise<void> {
+  const payout = await supabaseAdmin
+    .from("payouts")
+    .select("id,stripe_transfer_id,amount_cents")
+    .eq("payment_id", row.id)
+    .maybeSingle<{ id: string; stripe_transfer_id: string | null; amount_cents: number | null }>();
+  if (payout.error || !payout.data?.stripe_transfer_id) return;
+  if (reason === "return") {
+    console.error("ach_return_after_transfer");
+  }
+  const amount = row.gross_amount_cents ?? payout.data.amount_cents ?? row.amount_charged_cents ?? 0;
+  await logEvent({
+    eventType: "payout.at_risk_return",
+    entityType: "payout",
+    entityId: payout.data.id,
+    payload:
+      reason === "dispute"
+        ? {
+            payment_id: row.id,
+            deal_id: row.deal_id,
+            amount_cents: amount,
+            reason: "dispute",
+          }
+        : {
+            payment_id: row.id,
+            deal_id: row.deal_id,
+            amount_cents: amount,
+          },
+  });
+}
+
+async function readPaymentById(paymentId: string): Promise<WebhookPaymentRow | null> {
+  try {
+    const query = supabaseAdmin
+      .from("payments")
+      .select(WEBHOOK_PAYMENT_COLUMNS)
+      .eq("id", paymentId) as unknown as {
+      maybeSingle?: () => Promise<{
+        data: WebhookPaymentRow | null;
+        error: { message?: string } | null;
+      }>;
+    };
+    const maybeSingle = query.maybeSingle;
+    if (typeof maybeSingle !== "function") return null;
+    const result = await maybeSingle.call(query);
+    if (result.error || !result.data?.id) return null;
+    return {
+      ...result.data,
+      payment_method_type:
+        result.data.payment_method_type === "us_bank_account" ? "us_bank_account" : "card",
+      returned_at: result.data.returned_at ?? null,
+      settled_at: result.data.settled_at ?? null,
+      status: result.data.status ?? null,
+      gross_amount_cents: result.data.gross_amount_cents ?? null,
+      amount_charged_cents: result.data.amount_charged_cents ?? null,
+      failure_code: result.data.failure_code ?? null,
+    };
+  } catch {
+    return null;
   }
 }

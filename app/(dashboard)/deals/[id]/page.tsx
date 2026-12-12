@@ -17,6 +17,9 @@ import { buildTrackingLink } from "@/lib/io/tracking-link";
 import { buildShowNotesBlurb } from "@/lib/io/show-notes";
 import { computeApplicationFeeCents } from "@/lib/stripe/payment-intent";
 import { getDealSetupSecret } from "@/lib/deals/payment-secrets";
+import { getPlan, type PlanId } from "@/lib/billing/plans";
+import { isMissingAchColumn } from "@/lib/payments/ach-schema";
+import type { DealPaymentView } from "@/components/deals/PaymentStatusList";
 import type { BrandProfile, ShowProfile } from "@/lib/data/types";
 
 interface PageProps {
@@ -51,6 +54,64 @@ function episodeChargeForBrand(
     chargedCents: grossCents + feeCents,
     feePercentage,
   };
+}
+
+const PAYMENT_COLUMNS =
+  "status,payment_method_type,charged_at,settled_at,returned_at,io_line_item_id,amount_charged_cents,gross_amount_cents";
+const PAYMENT_COLUMNS_CARD =
+  "status,charged_at,io_line_item_id,amount_charged_cents,gross_amount_cents";
+
+async function loadDealPayments(dealId: string): Promise<DealPaymentView[]> {
+  try {
+    const first = await supabaseAdmin
+      .from("payments")
+      .select(PAYMENT_COLUMNS)
+      .eq("deal_id", dealId)
+      .order("charged_at", { ascending: true });
+    let rows = first.data as DealPaymentView[] | null;
+    let error = first.error;
+    if (isMissingAchColumn(error)) {
+      const retry = await supabaseAdmin
+        .from("payments")
+        .select(PAYMENT_COLUMNS_CARD)
+        .eq("deal_id", dealId)
+        .order("charged_at", { ascending: true });
+      rows = (retry.data as DealPaymentView[] | null)?.map((row) => ({
+        ...row,
+        payment_method_type: "card",
+        settled_at: null,
+        returned_at: null,
+      })) ?? null;
+      error = retry.error;
+    }
+    if (error || !rows) return [];
+    return rows.map((row) => ({
+      status: row.status ?? null,
+      payment_method_type:
+        row.payment_method_type === "us_bank_account" ? "us_bank_account" : "card",
+      charged_at: row.charged_at ?? null,
+      settled_at: row.settled_at ?? null,
+      returned_at: row.returned_at ?? null,
+      io_line_item_id: row.io_line_item_id ?? null,
+      amount_charged_cents: row.amount_charged_cents ?? null,
+      gross_amount_cents: row.gross_amount_cents ?? null,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+async function bankColumnAvailable(dealId: string): Promise<boolean> {
+  try {
+    const probe = await supabaseAdmin
+      .from("deals")
+      .select("payment_method_type")
+      .eq("id", dealId)
+      .maybeSingle();
+    return !probe.error;
+  } catch {
+    return false;
+  }
 }
 
 function brandDisplayName(bp: Partial<BrandProfile> | null): string {
@@ -95,9 +156,15 @@ export default async function DealDetailPage({ params }: PageProps) {
       ownsAsBrand
         ? supabaseAdmin
             .from("profiles")
-            .select("platform_fee_percentage")
+            .select("platform_fee_percentage,plan,email,full_name,company_name")
             .eq("id", user.id)
-            .maybeSingle<{ platform_fee_percentage: number | string | null }>()
+            .maybeSingle<{
+              platform_fee_percentage: number | string | null;
+              plan: string | null;
+              email: string | null;
+              full_name: string | null;
+              company_name: string | null;
+            }>()
         : Promise.resolve({ data: null }),
     ]);
     const bp = bpRes.data;
@@ -120,11 +187,32 @@ export default async function DealDetailPage({ params }: PageProps) {
       promoCode: wave12.promo_code,
       trackingLink,
     });
-    const feePercentage = Number(feeRes.data?.platform_fee_percentage);
+    const onBank = wave12.payment_method_type === "us_bank_account";
+    let feePercentage = Number(feeRes.data?.platform_fee_percentage);
+    let bankFeePercentage: number | null = null;
+    if (ownsAsBrand && feeRes.data?.plan) {
+      try {
+        bankFeePercentage = getPlan(feeRes.data.plan as PlanId).bankFeePercentage;
+      } catch {
+        bankFeePercentage = null;
+      }
+    }
+    if (onBank) {
+      feePercentage = bankFeePercentage ?? Number.NaN;
+    }
     const episodeCharge = ownsAsBrand
       ? episodeChargeForBrand(sp, wave12.agreed_cpm, feePercentage)
       : null;
-    const makeGoods = await listMakeGoodsFailSoft(wave12.id);
+    const [makeGoods, payments, bankAvailable] = await Promise.all([
+      listMakeGoodsFailSoft(wave12.id),
+      loadDealPayments(wave12.id),
+      ownsAsBrand ? bankColumnAvailable(wave12.id) : Promise.resolve(false),
+    ]);
+    const cardFeePercentage = Number(feeRes.data?.platform_fee_percentage);
+    const payerName = ownsAsBrand
+      ? feeRes.data?.company_name || feeRes.data?.full_name || brandName
+      : null;
+    const payerEmail = ownsAsBrand ? feeRes.data?.email ?? user.email ?? null : null;
     return (
       <Wave12DealClient
         deal={{ ...wave12, setup_intent_client_secret: ownsAsBrand ? await getDealSetupSecret(wave12.id) : null }}
@@ -135,6 +223,12 @@ export default async function DealDetailPage({ params }: PageProps) {
         showNotesBlurb={showNotesBlurb}
         episodeCharge={episodeCharge}
         makeGoods={makeGoods}
+        bankAvailable={bankAvailable}
+        cardFeePercentage={ownsAsBrand && Number.isFinite(cardFeePercentage) ? cardFeePercentage : null}
+        bankFeePercentage={ownsAsBrand ? bankFeePercentage : null}
+        payerName={payerName}
+        payerEmail={payerEmail}
+        payments={payments}
       />
     );
   }

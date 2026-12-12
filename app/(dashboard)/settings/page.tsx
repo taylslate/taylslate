@@ -164,7 +164,7 @@ export default function SettingsPage() {
                   {campaignLimit(p.concurrentCampaignCap)}
                 </div>
                 <p className={`mt-2 text-xs leading-snug ${mutedText}`}>
-                  Pay by bank transfer: {formatPct(p.bankFeePercentage)} (coming soon)
+                  Pay by bank transfer: {formatPct(p.bankFeePercentage)}
                 </p>
               </div>
             );

@@ -51,6 +51,9 @@ function refusal(err: unknown): { status: number; error: string } | null {
   if (name === "PayoutAlreadyExistsError") {
     return { status: 409, error: "This payout is already on its way." };
   }
+  if (name === "PayoutNotClearedError") {
+    return { status: 409, error: "This payment hasn't cleared yet." };
+  }
   return null;
 }
 

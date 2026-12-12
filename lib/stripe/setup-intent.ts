@@ -70,3 +70,45 @@ export async function createSetupIntentForBrand(
     stripeCustomerId: customerId,
   };
 }
+
+/**
+ * Off-session US bank account (ACH Direct Debit) for one deal.
+ * Instant verification through Financial Connections, microdeposits as
+ * the fallback. Permissions are payment_method only.
+ */
+export async function createBankSetupIntentForBrand(
+  input: CreateSetupIntentForBrandInput
+): Promise<CreateSetupIntentResult> {
+  const customerId = await getOrCreateStripeCustomer(input.profile);
+
+  const setupIntent: Stripe.SetupIntent = await stripe.setupIntents.create({
+    customer: customerId,
+    payment_method_types: ["us_bank_account"],
+    usage: "off_session",
+    payment_method_options: {
+      us_bank_account: {
+        verification_method: "automatic",
+        financial_connections: {
+          permissions: ["payment_method"],
+        },
+      },
+    },
+    metadata: {
+      profile_id: input.profile.id,
+      deal_id: input.dealId,
+      payment_method_kind: "us_bank_account",
+    },
+  });
+
+  if (!setupIntent.client_secret) {
+    throw new Error(
+      `Stripe returned a SetupIntent without a client_secret (id=${setupIntent.id})`
+    );
+  }
+
+  return {
+    setupIntentId: setupIntent.id,
+    clientSecret: setupIntent.client_secret,
+    stripeCustomerId: customerId,
+  };
+}

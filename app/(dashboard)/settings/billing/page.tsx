@@ -8,7 +8,6 @@ import BillingClient, { type BillingProfileSnapshot } from "./billing-client";
 const radiusStyle = { borderRadius: tokens.radius };
 const inkText = "text-[var(--ts-ink-on-paper)]";
 const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
-const accentText = "text-[var(--ts-accent-text)]";
 const panelClass = "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)]";
 const kickerClass =
   "text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--ts-accent-text)]";
@@ -94,7 +93,7 @@ export default async function BillingSettingsPage() {
         </div>
         {planRecord.public && (
           <p className={`mt-4 text-xs ${mutedText}`}>
-            Pay by bank transfer: {formatPct(planRecord.bankFeePercentage)} (coming soon)
+            Pay by bank transfer: {formatPct(planRecord.bankFeePercentage)}
           </p>
         )}
       </div>

@@ -5314,3 +5314,41 @@ The privacy page says Vercel Analytics is cookieless and Sentry is used for erro
 ### What Chris does
 
 See `docs/MONITORING.md`. Create a free Sentry project for Next.js. Add `NEXT_PUBLIC_SENTRY_DSN` in Vercel Production. Optionally add `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, and `SENTRY_PROJECT`. Turn on Web Analytics and Speed Insights in the Vercel project dashboard. This change does not do those steps.
+
+## ACH1 (2026-12-12)
+
+### What was built
+
+A brand can pay a deal by US bank account (ACH Direct Debit) on the same deal payment panel as the card. Stripe Financial Connections verifies instantly. Microdeposits are the fallback. The mandate is stored on the deal. Each delivered episode is charged off-session at the plan's bank fee (Free 7%, Starter 5%, Operator 3%). The host transfer waits until `charge.succeeded`. Brand and host see a processing line that says the payment clears in about 4 business days.
+
+The card flow is unchanged: same SetupIntent defaults, same PaymentIntent params, same `pi:v3` / `transfer:v2` / `transfer-early:v2` keys. Before migration 110 is applied, the bank option is hidden and the bank route returns 409. Stripe's own ACH cost stays inside the platform fee. There is no new fee and no new env var.
+
+### Where
+
+- `lib/stripe/setup-intent.ts` — `createBankSetupIntentForBrand`
+- `app/api/deals/[id]/setup-intent/route.ts` — optional `{ method: "us_bank_account" }`
+- `lib/stripe/payment-intent.ts` — bank charge, key `pi-bank:v1`
+- `lib/stripe/webhook.ts` — event dedupe, processing, failure, late return
+- `lib/payouts/transfer.ts` — bank payout gate, `PayoutNotClearedError`
+- `components/deals/BankSetupPanel.tsx`, `components/deals/PaymentStatusList.tsx`, `components/deals/Wave12DealClient.tsx`
+- `app/(dashboard)/deals/[id]/page.tsx`
+- Settings copy: the three "Pay by bank transfer" lines no longer say coming soon
+- `supabase/migrations/110_ach_bank_transfers.sql` — written, not applied
+- `scripts/ach-sandbox-smoke.ts` — refuses any key other than `sk_test_`
+- `docs/jobs/ACH1.md`
+
+### Open questions (locked)
+
+1. A late return after the host was paid is not clawed back. The payment is marked returned, the payout is flagged at risk, and Sentry sees `ach_return_after_transfer`. Ops handles it by hand.
+2. Stripe's ACH cost (0.8%, $5 cap) is absorbed in the platform fee.
+3. A failed bank charge is not retried and does not send a new email. The brand sees it on the deal. The failed row stays in the admin failed-payments list.
+4. One saved payment method per deal. The brand cannot switch card and bank on that deal.
+
+### What Chris does
+
+1. In Stripe (test, then live), turn on ACH Direct Debit and Financial Connections.
+2. Add `payment_intent.processing`, `charge.failed`, and `setup_intent.requires_action` to the webhook endpoint's events.
+3. Name migration 110 to be applied.
+4. Run `npx tsx scripts/ach-sandbox-smoke.ts` with an `sk_test_` key.
+
+This job does none of those steps.

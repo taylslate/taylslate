@@ -11,6 +11,8 @@ import { Elements, CardElement, useElements, useStripe } from "@stripe/react-str
 import type { Wave12Deal, Wave12DealStatus } from "@/lib/data/types";
 import type { MakeGoodRecord } from "@/lib/make-goods/types";
 import MakeGoodPanel from "@/components/deals/MakeGoodPanel";
+import BankSetupPanel from "@/components/deals/BankSetupPanel";
+import PaymentStatusList, { type DealPaymentView } from "@/components/deals/PaymentStatusList";
 import { derivePromoCode } from "@/lib/io/promo-code";
 import { formatDateOnly } from "@/lib/format/date-only";
 import { tokens } from "@/lib/brand/tokens";
@@ -46,6 +48,13 @@ interface Props {
   } | null;
   /** Open and decided make-goods. Omit to leave the section off. */
   makeGoods?: MakeGoodRecord[];
+  /** False until migration 110 is applied. Hides the bank option. */
+  bankAvailable?: boolean;
+  cardFeePercentage?: number | null;
+  bankFeePercentage?: number | null;
+  payerName?: string | null;
+  payerEmail?: string | null;
+  payments?: DealPaymentView[];
 }
 
 function formatChargeUsd(cents: number): string {
@@ -185,6 +194,12 @@ export default function Wave12DealClient({
   showNotesBlurb,
   episodeCharge = null,
   makeGoods,
+  bankAvailable = false,
+  cardFeePercentage = null,
+  bankFeePercentage = null,
+  payerName = null,
+  payerEmail = null,
+  payments = [],
 }: Props) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -678,7 +693,9 @@ export default function Wave12DealClient({
               </h2>
               {hasPaymentMethod ? (
                 <p className={`text-sm font-medium ${inkText}`}>
-                  Card on file saved
+                  {deal.payment_method_type === "us_bank_account"
+                    ? "Bank account on file saved"
+                    : "Card on file saved"}
                 </p>
               ) : (
                 <>
@@ -721,6 +738,19 @@ export default function Wave12DealClient({
                   {cardError && (
                     <p className={`mt-2 text-sm ${accentText}`}>{cardError}</p>
                   )}
+                  {bankAvailable &&
+                    cardFeePercentage != null &&
+                    bankFeePercentage != null &&
+                    payerName &&
+                    payerEmail && (
+                      <BankSetupPanel
+                        dealId={deal.id}
+                        payerName={payerName}
+                        payerEmail={payerEmail}
+                        cardFeePercentage={cardFeePercentage}
+                        bankFeePercentage={bankFeePercentage}
+                      />
+                    )}
                 </>
               )}
             </div>
@@ -787,6 +817,7 @@ export default function Wave12DealClient({
           )}
         </div>
       </div>
+      <PaymentStatusList payments={payments} viewerRole={viewerRole} />
       </div>
     </div>
   );
