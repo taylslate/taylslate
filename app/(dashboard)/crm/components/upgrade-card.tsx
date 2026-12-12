@@ -16,6 +16,7 @@ function campaignLine(cap: number | null): string {
 export function UpgradeCard() {
   const free = PLANS.pay_as_you_go;
   const starter = PLANS.starter;
+  const operator = PLANS.operator;
 
   return (
     <section
@@ -26,15 +27,15 @@ export function UpgradeCard() {
     >
       <p className={crmKicker}>Free plan</p>
       <h2 id="crm-upgrade-title" className="mt-2 text-xl font-semibold">
-        CRM is included with Starter
+        CRM is included with {starter.label}
       </h2>
       <p className={`mt-2 ${crmMuted}`}>
-        Free includes {campaignLine(free.concurrentCampaignCap)}. Starter is{" "}
+        Free includes {campaignLine(free.concurrentCampaignCap)}. {starter.label} is{" "}
         {monthly(starter.monthlyBaseCents)} a month and includes CRM, with{" "}
-        {campaignLine(starter.concurrentCampaignCap)}. Operator includes CRM as well.
+        {campaignLine(starter.concurrentCampaignCap)}. {operator.label} includes CRM as well.
       </p>
       <Link href="/settings/billing" className={`${primaryButtonClass} mt-4`} style={crmRadius}>
-        Upgrade to Starter
+        Upgrade to {starter.label}
       </Link>
     </section>
   );

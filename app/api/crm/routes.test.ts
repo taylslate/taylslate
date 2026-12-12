@@ -111,7 +111,7 @@ describe("CRM route gates", () => {
     const res = await getDeals(new Request(`http://x/api/crm/shows/${SHOW}/deals?brandId=${OTHER}`), showParams());
     expect(res.status).toBe(403);
     const body = await res.json();
-    expect(body.error).toBe("CRM is included with Starter.");
+    expect(body.error).toBe("CRM is included with Pilot.");
     expect(mocks.listShowDealHistory).not.toHaveBeenCalled();
   });
 

@@ -14,6 +14,7 @@ import {
   toApiKeyResponse,
 } from "@/lib/api/key-settings";
 import { enforceRules } from "@/lib/security/rate-limit";
+import { getPlan } from "@/lib/billing/plans";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -33,7 +34,7 @@ export async function POST(request: Request) {
     const session = await loadBrandKeySettings();
     assertSameOrigin(request);
     if (!session.apiAccess) {
-      throw new KeySettingsError(403, "API keys are part of the Operator plan.");
+      throw new KeySettingsError(403, `API keys are part of the ${getPlan("operator").label} plan.`);
     }
     const input = await readCreateBody(request);
     const existing = await listKeys(session.brandId);

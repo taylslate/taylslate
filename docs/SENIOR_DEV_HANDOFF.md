@@ -5352,3 +5352,43 @@ The card flow is unchanged: same SetupIntent defaults, same PaymentIntent params
 4. Run `npx tsx scripts/ach-sandbox-smoke.ts` with an `sk_test_` key.
 
 This job does none of those steps.
+
+## PLAN-NAMES (2026-12-12)
+
+Customer-facing names for the paid plans are Pilot ($79/mo) and Scale ($299/mo). Chris locked the names on 2026-12-12. Internal ids, `profiles.plan` values, and Stripe product metadata stay `starter` and `operator`. No migration. Fees, caps, and the rest of `lib/billing/plans.ts` are unchanged. Only the `label` fields moved: Starter to Pilot, Operator to Scale. The legacy agency label stays Agency, and that plan stays `public: false`.
+
+### Price IDs
+
+`lib/billing/constants.ts`
+
+Sandbox:
+
+- starterBase `price_1Ulx9gFwAaCc9OhA7vVYw7hM`
+- operatorBase `price_1Ulx9iFwAaCc9OhAS4IKS8zl`
+- operatorSeat `price_1Ulx9jFwAaCc9OhAyEkbZ5mI`
+- agencyBase `price_1Ulx9kFwAaCc9OhANRL1bKR4`
+- agencySeat `price_1Ulx9mFwAaCc9OhAgO337nLs`
+
+Production:
+
+- starterBase `price_1UlxJsFwAaCc9OhAcOhuVPEM` (Pilot, $79/mo)
+- operatorBase `price_1UlxKzFwAaCc9OhAS92cZ9HV` (Scale, $299/mo)
+- operatorSeat, agencyBase, and agencySeat stay the existing `_unset` placeholders
+
+Nothing validates those unset ids at import or startup. Pilot and Scale checkout read `starterBase` and `operatorBase` only. Seat prices are attached only when `additionalSeatCents` is greater than 0, and that value is 0 on every plan. Agency is not on the public upgrade path.
+
+### Stripe environment
+
+`getStripeEnv()` uses an explicit `STRIPE_ENV` of `production` or `sandbox` when that value matches the secret key. Otherwise it infers from the key prefix: `sk_live_` or `rk_live_` is production, and anything else is sandbox. If `STRIPE_ENV` is set and contradicts the prefix, the server logs the contradiction without the key and selects prices from the prefix. Vercel Production has a live secret and no `STRIPE_ENV`, so inference selects the production price ids. This change does not set Vercel env vars.
+
+### Sidebar
+
+The sidebar no longer hardcodes "Free Plan". The dashboard layout passes the display name from the profile row already loaded for the signed-in user (`profiles.plan` on the `loadProfileBundle` / `getUserProfile` read). Unknown or missing values show Free. Agency shows Agency. The row is the authenticated user's own profile through the server client. No new query and no new route.
+
+### Setup script
+
+`scripts/setup-stripe-products.ts` names a future run `Taylslate Pilot` and `Taylslate Scale`. It was not run. Metadata keys stay `starter` and `operator`.
+
+### Docs left as history
+
+Earlier sections of this file, `docs/WAVE_HISTORY.md`, `docs/jobs/*`, `AGENTS.md`, `company-brain/*`, the architecture logs, `PRODUCT_BACKLOG.md`, `WAVE_14_STRATEGY.md`, and the April pricing narrative still say Starter and Operator. Those record the names in use when they were written. Current catalogue copy is in `PRICING_DECISIONS.md`, `CLAUDE.md`, `STATUS.md`, `README.md`, and the current-pricing note in `TAYLSLATE_CONTEXT.md`. DocuSign's Developer Starter plan is a DocuSign product name and was not renamed. `TECHNICAL_SPEC.md` still says `Starter+` next to `Growth+` in an older tier table.

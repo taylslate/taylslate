@@ -1,17 +1,21 @@
 // Stripe Price IDs per environment.
 //
 // Populated by running `scripts/setup-stripe-products.ts` against each
-// Stripe environment (sandbox first, then production at launch). Keep the
-// blocks in sync whenever a public base price is added.
+// Stripe environment. Keep the blocks in sync whenever a public base
+// price is added.
 //
-// Resolution: we read STRIPE_ENV ("sandbox" | "production") at runtime and
-// pick the matching block. Unknown values fall back to sandbox so a
-// missing-env-var deployment doesn't accidentally bill against production.
+// Resolution: an explicit STRIPE_ENV of "production" or "sandbox" selects
+// the block when it matches the secret key. A missing or unrecognized
+// STRIPE_ENV is inferred from STRIPE_SECRET_KEY: sk_live_ and rk_live_
+// are production, and anything else is sandbox. If STRIPE_ENV is set and
+// contradicts that prefix, the server logs the mismatch (never the key)
+// and uses the prefix, so a live key cannot load test prices.
 //
-// Placeholders stay "_unset" until that script is run on purpose. Starter
-// base is $79/mo. Operator base is $299/mo. Seat prices remain in the map
-// for the old subscription item shape; additionalSeatCents is 0, so the
-// subscription helpers do not attach them.
+// Pilot is the starter base ($79/mo). Scale is the operator base ($299/mo).
+// Production seat and agency prices stay "_unset" until those products
+// exist. Nothing reads the map at startup. Seat items are attached only
+// when additionalSeatCents is greater than 0, which is 0 on every plan.
+// Agency is not on the public checkout path.
 
 export type StripeEnv = "sandbox" | "production";
 
@@ -24,23 +28,41 @@ export interface PriceMap {
 }
 
 const SANDBOX: PriceMap = {
-  starterBase: "price_sandbox_starter_base_unset",
-  operatorBase: "price_sandbox_operator_base_unset",
-  operatorSeat: "price_sandbox_operator_seat_unset",
-  agencyBase: "price_sandbox_agency_base_unset",
-  agencySeat: "price_sandbox_agency_seat_unset",
+  starterBase: "price_1Ulx9gFwAaCc9OhA7vVYw7hM",
+  operatorBase: "price_1Ulx9iFwAaCc9OhAS4IKS8zl",
+  operatorSeat: "price_1Ulx9jFwAaCc9OhAyEkbZ5mI",
+  agencyBase: "price_1Ulx9kFwAaCc9OhANRL1bKR4",
+  agencySeat: "price_1Ulx9mFwAaCc9OhAgO337nLs",
 };
 
 const PRODUCTION: PriceMap = {
-  starterBase: "price_production_starter_base_unset",
-  operatorBase: "price_production_operator_base_unset",
+  starterBase: "price_1UlxJsFwAaCc9OhAcOhuVPEM",
+  operatorBase: "price_1UlxKzFwAaCc9OhAS92cZ9HV",
   operatorSeat: "price_production_operator_seat_unset",
   agencyBase: "price_production_agency_base_unset",
   agencySeat: "price_production_agency_seat_unset",
 };
 
+function keySelectsProduction(secretKey: string | undefined): boolean {
+  if (!secretKey) return false;
+  return secretKey.startsWith("sk_live_") || secretKey.startsWith("rk_live_");
+}
+
 export function getStripeEnv(): StripeEnv {
-  return process.env.STRIPE_ENV === "production" ? "production" : "sandbox";
+  const fromKey: StripeEnv = keySelectsProduction(process.env.STRIPE_SECRET_KEY)
+    ? "production"
+    : "sandbox";
+  const explicit = process.env.STRIPE_ENV;
+  if (explicit === "production" || explicit === "sandbox") {
+    if (explicit !== fromKey) {
+      console.error(
+        `[getStripeEnv] STRIPE_ENV=${explicit} contradicts the secret key (key selects ${fromKey}). Using ${fromKey} for price selection.`
+      );
+      return fromKey;
+    }
+    return explicit;
+  }
+  return fromKey;
 }
 
 export function getPriceMap(env: StripeEnv = getStripeEnv()): PriceMap {

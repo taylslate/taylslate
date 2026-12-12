@@ -162,16 +162,16 @@ describe("CRM pages", () => {
     const view = await renderPage(CrmPage());
     expect(screen.getByRole("heading", { name: "Brand CRM" })).toBeInTheDocument();
     expect(screen.getByTestId("crm-upgrade-card")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "CRM is included with Starter" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "CRM is included with Pilot" })).toBeInTheDocument();
     expect(view.container).toHaveTextContent("Free includes 1 active campaign.");
-    expect(view.container).toHaveTextContent("Starter is $79 a month and includes CRM, with 5 active campaigns.");
-    expect(view.container).toHaveTextContent("Operator includes CRM as well.");
-    expect(screen.getByRole("link", { name: "Upgrade to Starter" })).toHaveAttribute(
+    expect(view.container).toHaveTextContent("Pilot is $79 a month and includes CRM, with 5 active campaigns.");
+    expect(view.container).toHaveTextContent("Scale includes CRM as well.");
+    expect(screen.getByRole("link", { name: "Upgrade to Pilot" })).toHaveAttribute(
       "href",
       "/settings/billing",
     );
     expect(screen.queryByText("Preview plan")).not.toBeInTheDocument();
-    expect(screen.queryByText("This button only opens the Starter preview.")).not.toBeInTheDocument();
+    expect(screen.queryByText("This button only opens the Pilot preview.")).not.toBeInTheDocument();
     expect(mocks.listCrmShows).not.toHaveBeenCalled();
     expect(mocks.listContacts).not.toHaveBeenCalled();
     expectNoEmDash(view.container);

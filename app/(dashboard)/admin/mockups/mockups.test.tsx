@@ -146,7 +146,7 @@ describe("admin mockup routes", () => {
   it("renders approvals", async () => {
     await renderPage(ApprovalsMockupPage());
     expect(screen.getByRole("heading", { name: "Approvals" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Approve Sauna Box requested Starter" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Approve Sauna Box requested Pilot" })).toBeInTheDocument();
   });
 });
 
@@ -155,7 +155,7 @@ describe("mockup local interactions", () => {
     const user = userEvent.setup();
     const view = render(<CrmClient />);
     expectNoEmDash(view.container);
-    await user.click(screen.getByRole("button", { name: "Upgrade to Starter" }));
+    await user.click(screen.getByRole("button", { name: "Upgrade to Pilot" }));
     expect(screen.queryByTestId("crm-upgrade-card")).not.toBeInTheDocument();
     expect(screen.getByTestId("crm-show-list")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /The Journal/ })).toHaveAttribute(
@@ -289,9 +289,9 @@ describe("mockup local interactions", () => {
     await user.click(screen.getByRole("tab", { name: /Rejected/ }));
     expect(screen.getByText("Acquired asked to publish a YouTube surface")).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: /Pending/ }));
-    await user.click(screen.getByRole("button", { name: "Approve Sauna Box requested Starter" }));
+    await user.click(screen.getByRole("button", { name: "Approve Sauna Box requested Pilot" }));
     await user.click(screen.getByRole("tab", { name: /Approved/ }));
-    expect(screen.getByText("Sauna Box requested Starter")).toBeInTheDocument();
+    expect(screen.getByText("Sauna Box requested Pilot")).toBeInTheDocument();
     expectNoEmDash(view.container);
   });
 });

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { tokens } from "@/lib/brand/tokens";
+import { getPlan } from "@/lib/billing/plans";
 
 const radiusStyle = { borderRadius: tokens.radius };
 
@@ -195,7 +196,7 @@ export function ApiKeysClient({
       <p className={kickerClass}>For brands</p>
       <h1 className={`mt-2 text-2xl font-semibold tracking-tight ${inkText}`}>API keys</h1>
       <p className={`mb-8 mt-1 text-sm ${mutedText}`}>
-        Operator accounts can hold keys. The full secret is shown once, then only the prefix remains.
+        {getPlan("operator").label} accounts can hold keys. The full secret is shown once, then only the prefix remains.
       </p>
 
       {apiAccess ? (
@@ -238,7 +239,7 @@ export function ApiKeysClient({
       ) : (
         <div className={`mb-6 p-5 ${panelClass}`} style={radiusStyle}>
           <p className={`text-sm ${inkText}`}>
-            API keys are part of the Operator plan.{" "}
+            API keys are part of the {getPlan("operator").label} plan.{" "}
             <Link href="/settings/billing" className="underline">
               Billing
             </Link>

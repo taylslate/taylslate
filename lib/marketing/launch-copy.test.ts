@@ -40,14 +40,14 @@ describe("launch copy", () => {
     });
     expect(planFee(free.cardFee, free.bankFee)).toBe("10% card / 7% bank");
     expect(starter).toMatchObject({
-      name: "Starter",
+      name: "Pilot",
       price: "$79",
       cadence: "/mo",
       features: ["5 active campaigns", "CRM"],
     });
     expect(planFee(starter.cardFee, starter.bankFee)).toBe("8% card / 5% bank");
     expect(operator).toMatchObject({
-      name: "Operator",
+      name: "Scale",
       price: "$299",
       cadence: "/mo",
       features: ["Unlimited campaigns", "Full CRM"],

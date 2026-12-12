@@ -13,6 +13,7 @@ import {
 } from "@/lib/nav/items";
 import type { UserRole } from "@/lib/data/types";
 import { tokens } from "@/lib/brand/tokens";
+import { getPlan } from "@/lib/billing/plans";
 
 function Icon({ name }: { name: IconKey }) {
   const common = {
@@ -108,6 +109,7 @@ export default function Sidebar({
   canSwitchTo,
   isAdmin,
   displayName,
+  planLabel = getPlan("pay_as_you_go").label,
   testAccounts,
   assistantEnabled = false,
 }: {
@@ -115,6 +117,7 @@ export default function Sidebar({
   canSwitchTo?: UserRole | null;
   isAdmin?: boolean;
   displayName?: string;
+  planLabel?: string;
   testAccounts?: { key: string; label: string }[];
   assistantEnabled?: boolean;
 }) {
@@ -417,7 +420,7 @@ export default function Sidebar({
             </span>
           </div>
           <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-medium">Free Plan</div>
+            <div className="truncate text-sm font-medium">{planLabel}</div>
             <Link href="/settings" className="text-xs text-[var(--ts-accent-text)] hover:underline">Upgrade</Link>
           </div>
         </div>

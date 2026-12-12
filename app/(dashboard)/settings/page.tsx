@@ -326,7 +326,7 @@ export default function SettingsPage() {
       <div className={`mb-6 p-5 ${panelClass}`} style={radiusStyle}>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h2 className={`font-semibold ${inkText}`}>API & MCP Access</h2>
-          <span className={`text-xs font-medium ${mutedText}`}>Operator plan required</span>
+          <span className={`text-xs font-medium ${mutedText}`}>{PLANS.operator.label} plan required</span>
         </div>
         <p className={`mb-4 text-sm ${mutedText}`}>Connect Taylslate to your AI workflow via MCP or REST API.</p>
         <button

@@ -89,7 +89,7 @@ export const PLANS: Record<PlanId, PlanRecord> = {
   },
   starter: {
     id: "starter",
-    label: "Starter",
+    label: "Pilot",
     feePercentage: 0.08,
     bankFeePercentage: 0.05,
     monthlyBaseCents: 7900,
@@ -107,7 +107,7 @@ export const PLANS: Record<PlanId, PlanRecord> = {
   },
   operator: {
     id: "operator",
-    label: "Operator",
+    label: "Scale",
     feePercentage: 0.06,
     bankFeePercentage: 0.03,
     monthlyBaseCents: 29900,
