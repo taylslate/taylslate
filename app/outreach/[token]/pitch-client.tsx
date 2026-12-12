@@ -13,9 +13,9 @@ const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
 const accentText = "text-[var(--ts-accent-text)]";
 const panelClass = "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)]";
 const inkBtnClass =
-  "inline-flex items-center justify-center bg-[var(--ts-ink-on-paper)] px-5 py-2.5 text-sm font-medium text-[var(--ts-paper)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex items-center justify-center bg-[var(--ts-accent)] px-5 py-2.5 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
 const ghostBtnClass =
-  "inline-flex items-center justify-center border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-5 py-2.5 text-sm font-medium text-[var(--ts-ink-on-paper)] disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex items-center justify-center border border-[var(--ts-ink-on-paper)]/20 px-5 py-2.5 text-sm font-medium text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-band-shows)] disabled:cursor-not-allowed disabled:opacity-50";
 const textBtnClass = `px-4 py-2 text-sm ${mutedText} hover:text-[var(--ts-ink-on-paper)] disabled:opacity-50`;
 const fieldClass =
   "w-full border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-3 py-2 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none";
@@ -93,10 +93,10 @@ export default function PitchClient(props: PitchClientProps) {
     <div className="max-w-2xl mx-auto px-4 py-10">
       {/* Header */}
       <div className="mb-6">
-        <div className={`mb-1 text-xs uppercase tracking-wider ${mutedText}`}>
+        <div className="mb-3 text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--ts-accent-text)]">
           Sponsorship pitch
         </div>
-        <h1 className={`text-2xl font-bold tracking-tight ${inkText}`}>
+        <h1 className={`text-balance text-3xl font-semibold leading-[1.05] tracking-tight ${inkText}`}>
           {brand.brand_name} wants to work with {outreach.show_name}
         </h1>
         {brand.brand_url && (
@@ -519,7 +519,7 @@ function DonePanel({
 }) {
   const headline =
     status === "accepted"
-      ? `Nice — ${brandName} will reach out with next steps.`
+      ? `Nice. ${brandName} will reach out with next steps.`
       : status === "countered"
         ? `Counter sent. ${brandName} will let you know.`
         : status === "declined"
@@ -527,7 +527,9 @@ function DonePanel({
           : "This opportunity has already been responded to.";
   return (
     <div className="max-w-lg mx-auto px-4 py-20 text-center">
-      <h1 className={`mb-3 text-2xl font-bold ${inkText}`}>{headline}</h1>
+      <h1 className={`mb-3 text-balance text-3xl font-semibold leading-[1.05] tracking-tight ${inkText}`}>
+        {headline}
+      </h1>
       <p className={`text-sm ${mutedText}`}>
         We&apos;ve let {brandName} know. They&apos;ll follow up with {showName} from
         here. You can close this tab.

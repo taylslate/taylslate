@@ -5392,3 +5392,41 @@ The sidebar no longer hardcodes "Free Plan". The dashboard layout passes the dis
 ### Docs left as history
 
 Earlier sections of this file, `docs/WAVE_HISTORY.md`, `docs/jobs/*`, `AGENTS.md`, `company-brain/*`, the architecture logs, `PRODUCT_BACKLOG.md`, `WAVE_14_STRATEGY.md`, and the April pricing narrative still say Starter and Operator. Those record the names in use when they were written. Current catalogue copy is in `PRICING_DECISIONS.md`, `CLAUDE.md`, `STATUS.md`, `README.md`, and the current-pricing note in `TAYLSLATE_CONTEXT.md`. DocuSign's Developer Starter plan is a DocuSign product name and was not renamed. `TECHNICAL_SPEC.md` still says `Starter+` next to `Growth+` in an older tier table.
+
+## STYLE-PITCH1 (2026-12-12)
+
+The public show pitch at `/outreach/[token]` uses Ink & Gold. The layout is `.brand-app` on the warm canvas. Fraunces and Figtree load on that same element, the same way the dashboard layout loads `lib/brand/app-fonts.ts`. The header is the marketing wordmark (the mark plus "taylslate") with no extra nav links and no new sign-in button. Headings are Fraunces. Accept, Counter terms, Set up my account, and Send counter are navy with cream text and an 8px radius. Decline and Send decline use the quiet border. The invalid-link page uses the same shell.
+
+The accepted headline is "Nice. {brand} will reach out with next steps." No other copy changed. Accept, counter, decline, the magic link, and the email code behave as before.
+
+`:root` token values were not changed. Comments in `lib/brand/tokens.css` and `lib/brand/tokens.ts` now say the pitch page sets `.brand-app`.
+
+### Where
+
+- `app/outreach/[token]/layout.tsx`
+- `app/outreach/[token]/pitch-client.tsx`
+- `app/outreach/[token]/ink-gold.test.tsx`
+- `lib/brand/tokens.css`, `lib/brand/tokens.ts` (comments only)
+- `CLAUDE.md`, `AGENTS.md` (the sentence that described this surface)
+- `docs/jobs/STYLE-PITCH1.md`
+- `docs/screenshots/STYLE-PITCH1/`
+
+`page.tsx` and `not-found.tsx` were not edited. Their classes already read `--ts-*`. `components/marketing/marketing-chrome.tsx` was not edited. The pitch layout imports `MarketingWordmark` from it.
+
+### Checks
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run --maxWorkers=4`: 576 files, 4782 passed, 41 skipped. Existing pitch tests did not pin the old colors, so they were not rewritten.
+
+`npx eslint --max-warnings 0` on the pitch TypeScript files: 0 errors. `npm run lint` still reports 8 errors and 39 warnings in other files. None are in this change.
+
+`npx next build` compiled and generated 154 pages. `/outreach/[token]` stayed dynamic.
+
+### Contrast
+
+Before, the brand link and "This link isn't valid." were copper on paper at 2.89:1. After, a text-node pass on pending, counter, decline, accepted, invalid, and the 390px pending view found no pair under 4.5:1. The primary button computed to `rgb(27, 42, 74)` with cream `rgb(251, 247, 238)` and radius 8px. Accent text computed to `rgb(122, 95, 23)`. The h1 computed to Fraunces at weight 640. Body text computed to Figtree.
+
+### Left alone
+
+Token validation, accept, counter, decline, magic-link, and email-code behavior. Copy other than the accepted headline. Legal pages and marketing pages. `:root` values. No new route. No auth change. No migration. No Vercel env change. The throwaway preview used for the screenshots was not committed.
