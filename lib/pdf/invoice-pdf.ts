@@ -1,18 +1,10 @@
 import { jsPDF } from "jspdf";
 import type { Invoice } from "@/lib/data/types";
+import { pdfPalette } from "@/lib/pdf/palette";
 
 const MARGIN = 40;
 const PAGE_WIDTH = 612;
 const CONTENT_WIDTH = PAGE_WIDTH - MARGIN * 2;
-
-const NAVY = [15, 27, 45] as const;
-const BLUE = [46, 125, 232] as const;
-const GRAY = [90, 99, 112] as const;
-const LIGHT_GRAY = [226, 229, 234] as const;
-const TEXT = [26, 31, 39] as const;
-const WHITE = [255, 255, 255] as const;
-const SUCCESS = [22, 163, 74] as const;
-const WARNING = [245, 158, 11] as const;
 
 function fmt(n: number): string {
   return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -39,7 +31,7 @@ export function generateInvoicePdf(invoice: Invoice): Buffer {
   }
 
   function drawLine(yPos: number) {
-    doc.setDrawColor(...LIGHT_GRAY);
+    doc.setDrawColor(...pdfPalette.hairline);
     doc.setLineWidth(0.5);
     doc.line(MARGIN, yPos, PAGE_WIDTH - MARGIN, yPos);
   }
@@ -47,17 +39,17 @@ export function generateInvoicePdf(invoice: Invoice): Buffer {
   // =========================================================
   // HEADER
   // =========================================================
-  doc.setFillColor(...NAVY);
+  doc.setFillColor(...pdfPalette.navy);
   doc.rect(0, 0, PAGE_WIDTH, 80, "F");
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(22);
-  doc.setTextColor(...WHITE);
+  doc.setTextColor(...pdfPalette.cream);
   doc.text("INVOICE", MARGIN, 36);
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
-  doc.setTextColor(180, 190, 210);
+  doc.setTextColor(...pdfPalette.onNavyMuted);
   doc.text(invoice.invoice_number, MARGIN, 54);
 
   // Status + date on right
@@ -80,16 +72,16 @@ export function generateInvoicePdf(invoice: Invoice): Buffer {
   // From (publisher/agent)
   doc.setFont("helvetica", "bold");
   doc.setFontSize(8);
-  doc.setTextColor(...BLUE);
+  doc.setTextColor(...pdfPalette.accentText);
   doc.text("FROM", MARGIN, y);
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
   let fromY = y + 14;
-  doc.setTextColor(...TEXT);
+  doc.setTextColor(...pdfPalette.ink);
   doc.text(invoice.from_name, MARGIN, fromY);
   fromY += 12;
-  doc.setTextColor(...GRAY);
+  doc.setTextColor(...pdfPalette.muted);
   doc.text(invoice.from_email, MARGIN, fromY);
   fromY += 12;
   if (invoice.from_address) {
@@ -102,16 +94,16 @@ export function generateInvoicePdf(invoice: Invoice): Buffer {
   const rightX = MARGIN + colWidth + 20;
   doc.setFont("helvetica", "bold");
   doc.setFontSize(8);
-  doc.setTextColor(...BLUE);
+  doc.setTextColor(...pdfPalette.accentText);
   doc.text("BILL TO", rightX, y);
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
   let toY = y + 14;
-  doc.setTextColor(...TEXT);
+  doc.setTextColor(...pdfPalette.ink);
   doc.text(invoice.bill_to_name, rightX, toY);
   toY += 12;
-  doc.setTextColor(...GRAY);
+  doc.setTextColor(...pdfPalette.muted);
   doc.text(invoice.bill_to_email, rightX, toY);
   toY += 12;
   if (invoice.bill_to_address) {
@@ -128,9 +120,9 @@ export function generateInvoicePdf(invoice: Invoice): Buffer {
   drawLine(y);
   y += 14;
 
-  doc.setFillColor(247, 248, 250);
+  doc.setFillColor(...pdfPalette.canvas);
   doc.rect(MARGIN, y - 8, CONTENT_WIDTH, 44, "F");
-  doc.setDrawColor(...LIGHT_GRAY);
+  doc.setDrawColor(...pdfPalette.hairline);
   doc.rect(MARGIN, y - 8, CONTENT_WIDTH, 44, "S");
 
   doc.setFont("helvetica", "normal");
@@ -146,10 +138,10 @@ export function generateInvoicePdf(invoice: Invoice): Buffer {
   const refColWidth = CONTENT_WIDTH / refCols.length;
   for (let i = 0; i < refCols.length; i++) {
     const rx = MARGIN + i * refColWidth + 12;
-    doc.setTextColor(...GRAY);
+    doc.setTextColor(...pdfPalette.muted);
     doc.text(refCols[i].label, rx, y + 4);
     doc.setFont("helvetica", "bold");
-    doc.setTextColor(...TEXT);
+    doc.setTextColor(...pdfPalette.ink);
     doc.text(refCols[i].value, rx, y + 18);
     doc.setFont("helvetica", "normal");
   }
@@ -161,7 +153,7 @@ export function generateInvoicePdf(invoice: Invoice): Buffer {
   // =========================================================
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10);
-  doc.setTextColor(...NAVY);
+  doc.setTextColor(...pdfPalette.navy);
   doc.text("LINE ITEMS", MARGIN, y);
   y += 16;
 
@@ -182,11 +174,11 @@ export function generateInvoicePdf(invoice: Invoice): Buffer {
 
   // Header row
   checkPage(30);
-  doc.setFillColor(...NAVY);
+  doc.setFillColor(...pdfPalette.navy);
   doc.rect(MARGIN, y - 10, CONTENT_WIDTH, 16, "F");
   doc.setFont("helvetica", "bold");
   doc.setFontSize(7);
-  doc.setTextColor(...WHITE);
+  doc.setTextColor(...pdfPalette.cream);
   let x = MARGIN + 4;
   for (const col of cols) {
     doc.text(col.label, x, y);
@@ -203,7 +195,7 @@ export function generateInvoicePdf(invoice: Invoice): Buffer {
     const isEven = i % 2 === 0;
 
     if (isEven) {
-      doc.setFillColor(247, 248, 250);
+      doc.setFillColor(...pdfPalette.canvas);
       doc.rect(MARGIN, y - 9, CONTENT_WIDTH, 14, "F");
     }
 
@@ -229,16 +221,16 @@ export function generateInvoicePdf(invoice: Invoice): Buffer {
       // Color the status column
       if (j === 7) {
         if (li.make_good) {
-          doc.setTextColor(...WARNING);
+          doc.setTextColor(...pdfPalette.attention);
         } else if (underdelivered) {
-          doc.setTextColor(...WARNING);
+          doc.setTextColor(...pdfPalette.attention);
         } else if (delivered) {
-          doc.setTextColor(...SUCCESS);
+          doc.setTextColor(...pdfPalette.delivered);
         } else {
-          doc.setTextColor(...GRAY);
+          doc.setTextColor(...pdfPalette.muted);
         }
       } else {
-        doc.setTextColor(...TEXT);
+        doc.setTextColor(...pdfPalette.ink);
       }
 
       // Right-align numeric columns
@@ -266,18 +258,18 @@ export function generateInvoicePdf(invoice: Invoice): Buffer {
   // Subtotal
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
-  doc.setTextColor(...GRAY);
+  doc.setTextColor(...pdfPalette.muted);
   doc.text("Subtotal:", totalsX, y);
-  doc.setTextColor(...TEXT);
+  doc.setTextColor(...pdfPalette.ink);
   let tw = doc.getTextWidth(`$${fmt(invoice.subtotal)}`);
   doc.text(`$${fmt(invoice.subtotal)}`, PAGE_WIDTH - MARGIN - tw, y);
   y += 14;
 
   // Adjustments (make-goods)
   if (invoice.adjustments !== 0) {
-    doc.setTextColor(...GRAY);
+    doc.setTextColor(...pdfPalette.muted);
     doc.text("Adjustments:", totalsX, y);
-    doc.setTextColor(...WARNING);
+    doc.setTextColor(...pdfPalette.attention);
     const adjText = invoice.adjustments < 0 ? `-$${fmt(Math.abs(invoice.adjustments))}` : `$${fmt(invoice.adjustments)}`;
     tw = doc.getTextWidth(adjText);
     doc.text(adjText, PAGE_WIDTH - MARGIN - tw, y);
@@ -287,14 +279,14 @@ export function generateInvoicePdf(invoice: Invoice): Buffer {
   // Total due
   drawLine(y - 4);
   y += 6;
-  doc.setFillColor(...NAVY);
+  doc.setFillColor(...pdfPalette.navy);
   doc.rect(totalsX - 8, y - 12, totalsBlockWidth + 8, 24, "F");
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(11);
-  doc.setTextColor(180, 190, 210);
+  doc.setTextColor(...pdfPalette.onNavyMuted);
   doc.text("Total Due:", totalsX, y + 2);
-  doc.setTextColor(...WHITE);
+  doc.setTextColor(...pdfPalette.cream);
   tw = doc.getTextWidth(`$${fmt(invoice.total_due)}`);
   doc.text(`$${fmt(invoice.total_due)}`, PAGE_WIDTH - MARGIN - tw, y + 2);
 
@@ -309,7 +301,7 @@ export function generateInvoicePdf(invoice: Invoice): Buffer {
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10);
-  doc.setTextColor(...NAVY);
+  doc.setTextColor(...pdfPalette.navy);
   doc.text("PAYMENT INFORMATION", MARGIN, y);
   y += 18;
 
@@ -324,9 +316,9 @@ export function generateInvoicePdf(invoice: Invoice): Buffer {
   ];
 
   for (const [label, value] of paymentInfo) {
-    doc.setTextColor(...GRAY);
+    doc.setTextColor(...pdfPalette.muted);
     doc.text(`${label}:`, MARGIN, y);
-    doc.setTextColor(...TEXT);
+    doc.setTextColor(...pdfPalette.ink);
     doc.text(value, MARGIN + 100, y);
     y += 14;
   }
@@ -338,12 +330,12 @@ export function generateInvoicePdf(invoice: Invoice): Buffer {
     checkPage(40);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(8);
-    doc.setTextColor(...NAVY);
+    doc.setTextColor(...pdfPalette.navy);
     doc.text("NOTES", MARGIN, y);
     y += 12;
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8);
-    doc.setTextColor(...TEXT);
+    doc.setTextColor(...pdfPalette.ink);
     const noteLines = doc.splitTextToSize(invoice.notes, CONTENT_WIDTH);
     doc.text(noteLines, MARGIN, y);
     y += noteLines.length * 11 + 8;
@@ -353,19 +345,19 @@ export function generateInvoicePdf(invoice: Invoice): Buffer {
   const hasMakeGoods = invoice.line_items.some((li) => li.make_good);
   if (hasMakeGoods) {
     checkPage(40);
-    doc.setFillColor(245, 158, 11, 15);
+    doc.setFillColor(...pdfPalette.attentionWash);
     doc.rect(MARGIN, y - 6, CONTENT_WIDTH, 30, "F");
-    doc.setDrawColor(...WARNING);
+    doc.setDrawColor(...pdfPalette.attention);
     doc.setLineWidth(0.5);
     doc.rect(MARGIN, y - 6, CONTENT_WIDTH, 30, "S");
 
     doc.setFont("helvetica", "bold");
     doc.setFontSize(8);
-    doc.setTextColor(...WARNING);
+    doc.setTextColor(...pdfPalette.attention);
     doc.text("MAKE-GOOD NOTICE", MARGIN + 10, y + 6);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7);
-    doc.setTextColor(...TEXT);
+    doc.setTextColor(...pdfPalette.ink);
     doc.text(
       "One or more line items underdelivered by more than 10%. Make-good episodes will be scheduled at no additional cost.",
       MARGIN + 10,
@@ -382,13 +374,13 @@ export function generateInvoicePdf(invoice: Invoice): Buffer {
     doc.setPage(i);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7);
-    doc.setTextColor(...GRAY);
+    doc.setTextColor(...pdfPalette.muted);
     doc.text(
       `${invoice.invoice_number}  |  Page ${i} of ${pageCount}  |  Generated by Taylslate`,
       MARGIN,
       782
     );
-    doc.setDrawColor(...LIGHT_GRAY);
+    doc.setDrawColor(...pdfPalette.hairline);
     doc.setLineWidth(0.3);
     doc.line(MARGIN, 772, PAGE_WIDTH - MARGIN, 772);
   }

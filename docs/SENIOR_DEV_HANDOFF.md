@@ -5392,3 +5392,38 @@ The sidebar no longer hardcodes "Free Plan". The dashboard layout passes the dis
 ### Docs left as history
 
 Earlier sections of this file, `docs/WAVE_HISTORY.md`, `docs/jobs/*`, `AGENTS.md`, `company-brain/*`, the architecture logs, `PRODUCT_BACKLOG.md`, `WAVE_14_STRATEGY.md`, and the April pricing narrative still say Starter and Operator. Those record the names in use when they were written. Current catalogue copy is in `PRICING_DECISIONS.md`, `CLAUDE.md`, `STATUS.md`, `README.md`, and the current-pricing note in `TAYLSLATE_CONTEXT.md`. DocuSign's Developer Starter plan is a DocuSign product name and was not renamed. `TECHNICAL_SPEC.md` still says `Starter+` next to `Growth+` in an older tier table.
+
+## PDF palette (2026-12-12)
+
+Brand style sweep, job 2 of 9. The legacy IO PDF, the signing IO PDF, and the invoice PDF now use Ink & Gold. Layout, field positions, page breaks, totals, legal text, and DocuSign anchor strings and positions are unchanged. Helvetica stays. Fraunces and Figtree are not embedded.
+
+### Colors
+
+`lib/pdf/palette.ts` holds the channels. jsPDF cannot read CSS variables, so the values are the `.brand-app` block in `lib/brand/tokens.css`. `lib/brand/tokens.css` was not edited.
+
+- Header bar, table head, and totals box: navy `#1b2a4a`. Primary text on those fills is cream `#fbf7ee`. Secondary text on those fills (document number, dates, total labels) is `#c9c2b4`, which is `--ts-ink-muted` on `.brand-app`.
+- Body text: ink `#141c2b`.
+- Party and signature labels: gold accent text `#7a5f17`. Section headings such as LINE ITEMS stay navy.
+- Muted text on the page: `#46526a`. Rules: `#ddd8ce`. Row stripes and the invoice reference band: canvas `#f6f5f2`.
+
+Invoice status colors are not CSS tokens. They keep the old meaning and are dark enough for 8pt type on white and on the canvas stripe.
+
+- Delivered: `#245c42`, a deep sage. A line has actual downloads and is not a make-good.
+- Attention: `#8a4e2a`, a clay. Make-good, under-delivery, or a non-zero adjustment. It is not gold accent text `#7a5f17` and not the gold mark `#8c6e1f`.
+- Make-good notice band: an opaque 10% mix of that clay on white. jsPDF treats a fourth `setFillColor` channel as CMYK, not alpha. The old call passed a fourth channel and painted a solid black band, so the notice sentence was black on black. The rectangle, the sentence, and the position are the same. The fill is now the wash, so the sentence can be read.
+
+DocuSign anchors stay paper white (`#ffffff`). They are still drawn before the signature and date rules, at font size 6, on the same coordinates. `lib/docusign/anchors.ts` and `lib/docusign/envelope.ts` were not edited.
+
+### Where
+
+- `lib/pdf/palette.ts`, `lib/pdf/palette.test.ts`
+- `lib/pdf/io-pdf.ts` (the download and the email attachment)
+- `lib/pdf/io-generator.ts` (the document both parties sign). Color calls only.
+- `lib/pdf/invoice-pdf.ts`
+- `STATUS.md` design line. `TECHNICAL_SPEC.md` lists `palette.ts` next to the IO PDF.
+
+The API routes that serve the PDFs were not edited. No new route. No auth change. No migration. No Supabase change. No Vercel env change. `lib/stripe`, `lib/payouts`, `lib/billing`, and `lib/airchecks` were not edited.
+
+### Tests
+
+No existing test pinned the old navy or blue. `lib/pdf/io-generator.anchors.test.ts` still requires the four anchor strings in white, at the same positions, and the promo-code baseline still ignores color. `lib/pdf/palette.test.ts` is new. It locks the channels and checks the rendered color operators.

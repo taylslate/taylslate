@@ -38,18 +38,14 @@ import {
 import { MASKED_CONTACT } from "@/lib/relay/io-contact";
 import { ioLineSurfaceCaption } from "@/lib/shows/surfaces";
 import { positiveCount } from "@/lib/discovery/plan-audience";
+import { pdfPalette } from "@/lib/pdf/palette";
 
-// ---- Visual constants (mirror lib/pdf/io-pdf.ts) ----
+// Colors: lib/pdf/palette.ts. Built-in Helvetica only.
+// DocuSign anchor ink stays pdfPalette.paper. Do not point it at cream.
 
 const MARGIN = 40;
 const PAGE_WIDTH = 612;
 const CONTENT_WIDTH = PAGE_WIDTH - MARGIN * 2;
-const NAVY = [15, 27, 45] as const;
-const BLUE = [46, 125, 232] as const;
-const GRAY = [90, 99, 112] as const;
-const LIGHT_GRAY = [226, 229, 234] as const;
-const TEXT = [26, 31, 39] as const;
-const WHITE = [255, 255, 255] as const;
 
 // ---- Helpers ----
 
@@ -308,22 +304,22 @@ export async function generateIoPdfFromDeal(input: IoPdfInput): Promise<Rendered
   }
 
   function drawLine(yPos: number): void {
-    doc.setDrawColor(...LIGHT_GRAY);
+    doc.setDrawColor(...pdfPalette.hairline);
     doc.setLineWidth(0.5);
     doc.line(MARGIN, yPos, PAGE_WIDTH - MARGIN, yPos);
   }
 
   // ---- Header ----
-  doc.setFillColor(...NAVY);
+  doc.setFillColor(...pdfPalette.navy);
   doc.rect(0, 0, PAGE_WIDTH, 80, "F");
   doc.setFont("helvetica", "bold");
   doc.setFontSize(22);
-  doc.setTextColor(...WHITE);
+  doc.setTextColor(...pdfPalette.cream);
   doc.text("INSERTION ORDER", MARGIN, 36);
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
-  doc.setTextColor(180, 190, 210);
+  doc.setTextColor(...pdfPalette.onNavyMuted);
   doc.text(ioNumber, MARGIN, 54);
 
   const dateText = `Issued: ${fmtDate(deal.created_at)}`;
@@ -344,7 +340,7 @@ export async function generateIoPdfFromDeal(input: IoPdfInput): Promise<Rendered
   ): number {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(8);
-    doc.setTextColor(...BLUE);
+    doc.setTextColor(...pdfPalette.accentText);
     doc.text(title.toUpperCase(), startX, y);
 
     let localY = y + 14;
@@ -352,9 +348,9 @@ export async function generateIoPdfFromDeal(input: IoPdfInput): Promise<Rendered
     doc.setFontSize(9);
     for (const [label, value] of fields) {
       if (!value || value === "—") continue;
-      doc.setTextColor(...GRAY);
+      doc.setTextColor(...pdfPalette.muted);
       doc.text(label + ":", startX, localY);
-      doc.setTextColor(...TEXT);
+      doc.setTextColor(...pdfPalette.ink);
       const labelWidth = 78;
       const lines = doc.splitTextToSize(value, width - labelWidth);
       doc.text(lines, startX + labelWidth, localY);
@@ -435,7 +431,7 @@ export async function generateIoPdfFromDeal(input: IoPdfInput): Promise<Rendered
   // ---- Line items table ----
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10);
-  doc.setTextColor(...NAVY);
+  doc.setTextColor(...pdfPalette.navy);
   doc.text("LINE ITEMS", MARGIN, y);
   y += 16;
 
@@ -454,11 +450,11 @@ export async function generateIoPdfFromDeal(input: IoPdfInput): Promise<Rendered
   for (const col of cols) col.width *= scale;
 
   checkPage(30);
-  doc.setFillColor(...NAVY);
+  doc.setFillColor(...pdfPalette.navy);
   doc.rect(MARGIN, y - 10, CONTENT_WIDTH, 16, "F");
   doc.setFont("helvetica", "bold");
   doc.setFontSize(7);
-  doc.setTextColor(...WHITE);
+  doc.setTextColor(...pdfPalette.cream);
   let x = MARGIN + 4;
   for (const col of cols) {
     doc.text(col.label, x, y);
@@ -473,10 +469,10 @@ export async function generateIoPdfFromDeal(input: IoPdfInput): Promise<Rendered
     checkPage(20);
     const isEven = i % 2 === 0;
     if (isEven) {
-      doc.setFillColor(247, 248, 250);
+      doc.setFillColor(...pdfPalette.canvas);
       doc.rect(MARGIN, y - 9, CONTENT_WIDTH, 14, "F");
     }
-    doc.setTextColor(...TEXT);
+    doc.setTextColor(...pdfPalette.ink);
     x = MARGIN + 4;
     const flat = isFlatRate(li.price_type);
     const rowData = [
@@ -504,7 +500,7 @@ export async function generateIoPdfFromDeal(input: IoPdfInput): Promise<Rendered
   // ---- Per-episode delivery details ----
   y += 6;
   doc.setFontSize(7);
-  doc.setTextColor(...GRAY);
+  doc.setTextColor(...pdfPalette.muted);
   const formatLabel =
     showProfile.ad_formats?.includes("dynamic_insertion") &&
     !showProfile.ad_formats.includes("host_read_baked")
@@ -540,7 +536,7 @@ export async function generateIoPdfFromDeal(input: IoPdfInput): Promise<Rendered
 
   // ---- Totals ----
   checkPage(50);
-  doc.setFillColor(...NAVY);
+  doc.setFillColor(...pdfPalette.navy);
   doc.rect(MARGIN + CONTENT_WIDTH * 0.5, y - 8, CONTENT_WIDTH * 0.5, 50, "F");
 
   const totalsX = MARGIN + CONTENT_WIDTH * 0.55;
@@ -548,23 +544,23 @@ export async function generateIoPdfFromDeal(input: IoPdfInput): Promise<Rendered
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
-  doc.setTextColor(180, 190, 210);
+  doc.setTextColor(...pdfPalette.onNavyMuted);
   doc.text("Total Downloads:", totalsX, y + 2);
-  doc.setTextColor(...WHITE);
+  doc.setTextColor(...pdfPalette.cream);
   let tw2 = doc.getTextWidth(totalDownloads.toLocaleString());
   doc.text(totalDownloads.toLocaleString(), totalsValX - tw2, y + 2);
 
-  doc.setTextColor(180, 190, 210);
+  doc.setTextColor(...pdfPalette.onNavyMuted);
   doc.text("Total Gross:", totalsX, y + 16);
-  doc.setTextColor(...WHITE);
+  doc.setTextColor(...pdfPalette.cream);
   tw2 = doc.getTextWidth(`$${money(totalGross)}`);
   doc.text(`$${money(totalGross)}`, totalsValX - tw2, y + 16);
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9);
-  doc.setTextColor(180, 190, 210);
+  doc.setTextColor(...pdfPalette.onNavyMuted);
   doc.text("Total Net Due:", totalsX, y + 32);
-  doc.setTextColor(...WHITE);
+  doc.setTextColor(...pdfPalette.cream);
   tw2 = doc.getTextWidth(`$${money(totalNet)}`);
   doc.text(`$${money(totalNet)}`, totalsValX - tw2, y + 32);
 
@@ -577,13 +573,13 @@ export async function generateIoPdfFromDeal(input: IoPdfInput): Promise<Rendered
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10);
-  doc.setTextColor(...NAVY);
+  doc.setTextColor(...pdfPalette.navy);
   doc.text("TERMS & CONDITIONS", MARGIN, y);
   y += 18;
 
   doc.setFontSize(8);
   doc.setFont("helvetica", "normal");
-  doc.setTextColor(...TEXT);
+  doc.setTextColor(...pdfPalette.ink);
 
   const terms = dealTermRows(
     saved ?? {},
@@ -594,10 +590,10 @@ export async function generateIoPdfFromDeal(input: IoPdfInput): Promise<Rendered
   for (const [label, value] of terms) {
     checkPage(36);
     doc.setFont("helvetica", "bold");
-    doc.setTextColor(...NAVY);
+    doc.setTextColor(...pdfPalette.navy);
     doc.text(`${label}:`, MARGIN, y);
     doc.setFont("helvetica", "normal");
-    doc.setTextColor(...TEXT);
+    doc.setTextColor(...pdfPalette.ink);
     const valLines = doc.splitTextToSize(value, CONTENT_WIDTH - 110);
     doc.text(valLines, MARGIN + 110, y);
     y += valLines.length * 11 + 6;
@@ -611,10 +607,10 @@ export async function generateIoPdfFromDeal(input: IoPdfInput): Promise<Rendered
     checkPage(36);
     doc.setFontSize(8);
     doc.setFont("helvetica", "bold");
-    doc.setTextColor(...NAVY);
+    doc.setTextColor(...pdfPalette.navy);
     doc.text("Promo Code:", MARGIN, y);
     doc.setFont("helvetica", "normal");
-    doc.setTextColor(...TEXT);
+    doc.setTextColor(...pdfPalette.ink);
     const promoLines = doc.splitTextToSize(promo, CONTENT_WIDTH - 110);
     doc.text(promoLines, MARGIN + 110, y);
     y += promoLines.length * 11 + 6;
@@ -625,12 +621,12 @@ export async function generateIoPdfFromDeal(input: IoPdfInput): Promise<Rendered
   checkPage(120);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(8);
-  doc.setTextColor(...NAVY);
+  doc.setTextColor(...pdfPalette.navy);
   doc.text("STANDARD TERMS", MARGIN, y);
   y += 12;
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7);
-  doc.setTextColor(...GRAY);
+  doc.setTextColor(...pdfPalette.muted);
 
   const standardClauses = [
     "FTC Compliance: All sponsored content must comply with FTC endorsement guidelines. Host must clearly and conspicuously disclose the material connection with the advertiser within the ad read.",
@@ -654,7 +650,7 @@ export async function generateIoPdfFromDeal(input: IoPdfInput): Promise<Rendered
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10);
-  doc.setTextColor(...NAVY);
+  doc.setTextColor(...pdfPalette.navy);
   doc.text("SIGNATURES", MARGIN, y);
   y += 20;
 
@@ -670,7 +666,7 @@ export async function generateIoPdfFromDeal(input: IoPdfInput): Promise<Rendered
   ): void {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(8);
-    doc.setTextColor(...BLUE);
+    doc.setTextColor(...pdfPalette.accentText);
     doc.text(label.toUpperCase(), startX, y);
 
     const sigY = y + 30;
@@ -679,26 +675,26 @@ export async function generateIoPdfFromDeal(input: IoPdfInput): Promise<Rendered
     // SignHere tab on this exact string (see lib/docusign/anchors.ts). Rendered
     // on the signature line so the tab lands just above it (anchorYOffset -12).
     // Must stay in sync with envelope.ts via the shared SIGNATURE_ANCHORS.
-    // Drawn BEFORE the line so the line paints over it — white glyph descenders
-    // never mask the gray rule.
+    // Drawn BEFORE the line so the line paints over it. White glyph descenders
+    // never mask the rule.
     doc.setFont("helvetica", "normal");
     doc.setFontSize(6);
-    doc.setTextColor(...WHITE);
+    doc.setTextColor(...pdfPalette.paper);
     doc.text(anchorString, startX, sigY);
 
-    doc.setDrawColor(...LIGHT_GRAY);
+    doc.setDrawColor(...pdfPalette.hairline);
     doc.setLineWidth(0.5);
     doc.line(startX, sigY, startX + sigColWidth - 20, sigY);
 
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7);
-    doc.setTextColor(...GRAY);
+    doc.setTextColor(...pdfPalette.muted);
     doc.text("Signature", startX, sigY + 10);
 
     if (signedAt) {
       doc.setFont("helvetica", "italic");
       doc.setFontSize(11);
-      doc.setTextColor(...TEXT);
+      doc.setTextColor(...pdfPalette.ink);
       doc.text(signedBy, startX + 4, sigY - 6);
     }
 
@@ -711,20 +707,20 @@ export async function generateIoPdfFromDeal(input: IoPdfInput): Promise<Rendered
     // white glyph descenders. Same sync contract via the shared SIGNATURE_ANCHORS.
     doc.setFont("helvetica", "normal");
     doc.setFontSize(6);
-    doc.setTextColor(...WHITE);
+    doc.setTextColor(...pdfPalette.paper);
     doc.text(dateAnchorString, startX, dateLineY);
 
-    doc.setDrawColor(...LIGHT_GRAY);
+    doc.setDrawColor(...pdfPalette.hairline);
     doc.setLineWidth(0.5);
     doc.line(startX, dateLineY, startX + sigColWidth - 20, dateLineY);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7);
-    doc.setTextColor(...GRAY);
+    doc.setTextColor(...pdfPalette.muted);
     doc.text("Date", startX, dateLineY + 10);
     if (signedAt) {
       doc.setFont("helvetica", "normal");
       doc.setFontSize(9);
-      doc.setTextColor(...TEXT);
+      doc.setTextColor(...pdfPalette.ink);
       doc.text(fmtDate(signedAt), startX + 4, dateLineY - 6);
     }
   }
@@ -752,7 +748,7 @@ export async function generateIoPdfFromDeal(input: IoPdfInput): Promise<Rendered
     doc.setPage(p);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7);
-    doc.setTextColor(...GRAY);
+    doc.setTextColor(...pdfPalette.muted);
     doc.text(
       offPlatform
         ? `${ioNumber} · Page ${p} of ${lastPage}`
