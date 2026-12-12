@@ -57,9 +57,8 @@ function episodeChargeForBrand(
 }
 
 const PAYMENT_COLUMNS =
-  "status,payment_method_type,charged_at,settled_at,returned_at,io_line_item_id,amount_charged_cents,gross_amount_cents";
-const PAYMENT_COLUMNS_CARD =
-  "status,charged_at,io_line_item_id,amount_charged_cents,gross_amount_cents";
+  "status,payment_method_type,charged_at,settled_at,returned_at,io_line_item_id";
+const PAYMENT_COLUMNS_CARD = "status,charged_at,io_line_item_id";
 
 async function loadDealPayments(dealId: string): Promise<DealPaymentView[]> {
   try {
@@ -93,8 +92,6 @@ async function loadDealPayments(dealId: string): Promise<DealPaymentView[]> {
       settled_at: row.settled_at ?? null,
       returned_at: row.returned_at ?? null,
       io_line_item_id: row.io_line_item_id ?? null,
-      amount_charged_cents: row.amount_charged_cents ?? null,
-      gross_amount_cents: row.gross_amount_cents ?? null,
     }));
   } catch {
     return [];

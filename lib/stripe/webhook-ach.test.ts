@@ -7,7 +7,7 @@ type Filter =
   | { kind: "in"; col: string; val: unknown[] }
   | { kind: "not"; col: string; op: string; val: unknown };
 
-const { stripe, tables, logEvent, ledgerMissing } = vi.hoisted(() => ({
+const { stripe, tables, logEvent, ledgerMissing, paymentReadError } = vi.hoisted(() => ({
   stripe: {
     webhooks: { constructEvent: vi.fn() },
     paymentIntents: { retrieve: vi.fn() },
@@ -17,6 +17,7 @@ const { stripe, tables, logEvent, ledgerMissing } = vi.hoisted(() => ({
   tables: {} as Record<string, Row[]>,
   logEvent: vi.fn(async () => null),
   ledgerMissing: { current: false },
+  paymentReadError: { current: null as { code: string; message: string } | null },
 }));
 
 function matches(row: Row, filters: Filter[]): boolean {
@@ -45,6 +46,9 @@ vi.mock("@/lib/supabase/admin", () => ({
           };
         }
         const rows = (tables[table] ??= []);
+        if (table === "payments" && op === "select" && paymentReadError.current) {
+          return { data: null, error: paymentReadError.current };
+        }
         if (op === "insert") {
           if (
             table === "stripe_webhook_events" &&
@@ -159,6 +163,7 @@ function event(id: string, type: string, object: Row) {
 beforeEach(() => {
   vi.clearAllMocks();
   ledgerMissing.current = false;
+  paymentReadError.current = null;
   resetTables();
   process.env.STRIPE_WEBHOOK_SECRET = "whsec_test";
   stripe.paymentIntents.retrieve.mockResolvedValue({ id: "pi_1", latest_charge: "ch_1" });
@@ -313,6 +318,70 @@ describe("ACH webhook", () => {
       expect.objectContaining({ source_transaction: "ch_1", amount: 25000 }),
       { idempotencyKey: "transfer:v2:pay_1" }
     );
+  });
+
+  it("does not let a later card SetupIntent replace a saved bank", async () => {
+    tables.deals = [
+      {
+        id: "deal_1",
+        show_id: "show_1",
+        show_profile_id: "sp_1",
+        payment_method_id: "pm_bank",
+        payment_method_type: "us_bank_account",
+        mandate_id: "mandate_1",
+      },
+    ];
+    await event("evt_card_late", "setup_intent.succeeded", {
+      id: "seti_card",
+      payment_method: "pm_card_late",
+      metadata: { deal_id: "deal_1" },
+    });
+    expect(tables.deals[0].payment_method_id).toBe("pm_bank");
+    expect(tables.deals[0].payment_method_type).toBe("us_bank_account");
+    expect(tables.deals[0].mandate_id).toBe("mandate_1");
+    expect(logEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: "deal.payment_method_conflict",
+        payload: { deal_id: "deal_1" },
+      })
+    );
+    expect(logEvent).not.toHaveBeenCalledWith(
+      expect.objectContaining({ eventType: "deal.payment_method_attached" })
+    );
+  });
+
+  it("does not mark a bank return handled when the payment read fails", async () => {
+    payment({ status: "succeeded", settled_at: "2026-12-01T00:00:00Z" });
+    paymentReadError.current = { code: "08000", message: "connection failed" };
+    const errors: string[] = [];
+    vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+      errors.push(args.map(String).join(" "));
+    });
+    const result = await event("evt_read_fail", "charge.failed", {
+      id: "ch_fail",
+      payment_intent: "pi_1",
+      failure_code: "debit_not_authorized",
+    });
+    expect(result.handled).toBe(false);
+    expect(tables.stripe_webhook_events[0].outcome).toBe("error");
+    expect(tables.payments[0].status).toBe("succeeded");
+    expect(tables.payments[0].returned_at).toBeNull();
+    expect(errors.join("\n")).toContain("payment_read_failed");
+    expect(errors.join("\n")).not.toContain("connection failed");
+  });
+
+  it("does not settle a bank payment on the card path when the payment read fails", async () => {
+    payment({ status: "processing", settled_at: null });
+    paymentReadError.current = { code: "08000", message: "connection failed" };
+    const result = await event("evt_read_fail_settle", "charge.succeeded", {
+      id: "ch_1",
+      payment_intent: "pi_1",
+    });
+    expect(result.handled).toBe(false);
+    expect(tables.stripe_webhook_events[0].outcome).toBe("error");
+    expect(tables.payments[0].status).toBe("processing");
+    expect(tables.payments[0].settled_at).toBeNull();
+    expect(stripe.transfers.create).not.toHaveBeenCalled();
   });
 
   it("does not write the database when the signature is bad", async () => {

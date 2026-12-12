@@ -215,19 +215,29 @@ describe("deal page secret payload", () => {
         payment_method_type: "us_bank_account",
         charged_at: "2026-12-01T00:00:00Z",
         io_line_item_id: "li_1",
+        amount_charged_cents: 26750,
+        gross_amount_cents: 25000,
       },
     ];
 
     const props = propsOf(await DealDetailPage({ params: Promise.resolve({ id: "deal_1" }) })) as unknown as {
       viewerRole: string;
       payerEmail: string | null;
-      payments: unknown[];
+      payments: Array<Record<string, unknown>>;
       episodeCharge: unknown;
+      cardFeePercentage: number | null;
+      bankFeePercentage: number | null;
     };
 
     expect(props.viewerRole).toBe("show");
     expect(props.payerEmail).toBeNull();
     expect(props.episodeCharge).toBeNull();
+    expect(props.cardFeePercentage).toBeNull();
+    expect(props.bankFeePercentage).toBeNull();
     expect(props.payments).toHaveLength(1);
+    expect(props.payments[0]).not.toHaveProperty("amount_charged_cents");
+    expect(props.payments[0]).not.toHaveProperty("gross_amount_cents");
+    expect(JSON.stringify(props.payments)).not.toContain("26750");
+    expect(JSON.stringify(props.payments)).not.toContain("25000");
   });
 });

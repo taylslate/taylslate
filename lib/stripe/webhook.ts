@@ -227,10 +227,30 @@ async function handleSetupIntentSucceeded(event: Stripe.Event): Promise<void> {
     return;
   }
 
-  const { error } = await supabaseAdmin
-    .from("deals")
-    .update({ payment_method_id: paymentMethodId, card_on_file_at: new Date().toISOString() })
-    .eq("id", dealId);
+  const current = await readDealForCardAttach(dealId);
+  if (
+    current?.payment_method_type === "us_bank_account" ||
+    (current?.payment_method_id != null && current.payment_method_id !== paymentMethodId)
+  ) {
+    await logEvent({
+      eventType: "deal.payment_method_conflict",
+      entityType: "deal",
+      entityId: dealId,
+      payload: { deal_id: dealId },
+    });
+    return;
+  }
+
+  const patch = {
+    payment_method_id: paymentMethodId,
+    card_on_file_at: new Date().toISOString(),
+  };
+  const update = supabaseAdmin.from("deals").update(patch).eq("id", dealId);
+  const guarded =
+    current?.payment_method_id === paymentMethodId
+      ? update.eq("payment_method_id", paymentMethodId)
+      : update.is("payment_method_id", null);
+  const { error } = await guarded;
   if (error) {
     console.warn(
       `[stripe.webhook] failed to persist payment_method_id on deal ${dealId}: ${error.message}`
@@ -601,36 +621,90 @@ function paymentMethodIdOf(setupIntent: Stripe.SetupIntent): string | null {
   return typeof pm === "string" ? pm : pm.id ?? null;
 }
 
+type PaymentRead = {
+  data: WebhookPaymentRow | null;
+  error: { code?: string; message?: string } | null;
+};
+
 async function readPaymentForWebhook(piId: string): Promise<WebhookPaymentRow | null> {
-  try {
-    const query = supabaseAdmin
-      .from("payments")
-      .select(WEBHOOK_PAYMENT_COLUMNS)
-      .eq("stripe_payment_intent_id", piId) as unknown as {
-      maybeSingle?: () => Promise<{
-        data: WebhookPaymentRow | null;
-        error: { code?: string; message?: string } | null;
-      }>;
-    };
-    const maybeSingle = query.maybeSingle;
-    if (typeof maybeSingle !== "function") return null;
-    const first = await maybeSingle.call(query);
-    if (isMissingAchColumn(first.error)) return null;
-    if (first.error || !first.data?.id) return null;
-    return {
-      ...first.data,
-      payment_method_type:
-        first.data.payment_method_type === "us_bank_account" ? "us_bank_account" : "card",
-      returned_at: first.data.returned_at ?? null,
-      settled_at: first.data.settled_at ?? null,
-      status: first.data.status ?? null,
-      gross_amount_cents: first.data.gross_amount_cents ?? null,
-      amount_charged_cents: first.data.amount_charged_cents ?? null,
-      failure_code: first.data.failure_code ?? null,
-    };
-  } catch {
-    return null;
+  const query = supabaseAdmin
+    .from("payments")
+    .select(WEBHOOK_PAYMENT_COLUMNS)
+    .eq("stripe_payment_intent_id", piId) as unknown as {
+    maybeSingle?: () => Promise<PaymentRead>;
+    single?: () => Promise<PaymentRead>;
+  };
+  const runner = query.maybeSingle ?? query.single;
+  if (typeof runner !== "function") {
+    throw new Error("payment_read_failed");
   }
+  const first = await runner.call(query);
+  if (isMissingAchColumn(first.error)) return null;
+  if (first.error) throw new Error("payment_read_failed");
+  if (!first.data?.id) return null;
+  return normalizeWebhookPayment(first.data);
+}
+
+function normalizeWebhookPayment(row: WebhookPaymentRow): WebhookPaymentRow {
+  return {
+    ...row,
+    payment_method_type: row.payment_method_type === "us_bank_account" ? "us_bank_account" : "card",
+    returned_at: row.returned_at ?? null,
+    settled_at: row.settled_at ?? null,
+    status: row.status ?? null,
+    gross_amount_cents: row.gross_amount_cents ?? null,
+    amount_charged_cents: row.amount_charged_cents ?? null,
+    failure_code: row.failure_code ?? null,
+  };
+}
+
+interface DealAttachRow {
+  payment_method_id: string | null;
+  payment_method_type: string | null;
+}
+
+async function readDealForCardAttach(dealId: string): Promise<DealAttachRow | null> {
+  const first = await readDealColumns(dealId, "payment_method_id,payment_method_type");
+  if (first.missingColumn) {
+    const retry = await readDealColumns(dealId, "payment_method_id");
+    if (retry.missingColumn || retry.error) throw new Error("deal_read_failed");
+    if (!retry.data) return null;
+    return { payment_method_id: retry.data.payment_method_id ?? null, payment_method_type: null };
+  }
+  if (first.error) throw new Error("deal_read_failed");
+  if (!first.data) return null;
+  return {
+    payment_method_id: first.data.payment_method_id ?? null,
+    payment_method_type: first.data.payment_method_type ?? null,
+  };
+}
+
+async function readDealColumns(
+  dealId: string,
+  columns: string
+): Promise<{
+  data: DealAttachRow | null;
+  error: { code?: string; message?: string } | null;
+  missingColumn: boolean;
+}> {
+  const query = supabaseAdmin.from("deals").select(columns).eq("id", dealId) as unknown as {
+    maybeSingle?: () => Promise<{
+      data: DealAttachRow | null;
+      error: { code?: string; message?: string } | null;
+    }>;
+    single?: () => Promise<{
+      data: DealAttachRow | null;
+      error: { code?: string; message?: string } | null;
+    }>;
+  };
+  const runner = query.maybeSingle ?? query.single;
+  if (typeof runner !== "function") throw new Error("deal_read_failed");
+  const result = await runner.call(query);
+  return {
+    data: result.data,
+    error: result.error,
+    missingColumn: isMissingAchColumn(result.error),
+  };
 }
 
 async function handleSetupIntentRequiresAction(event: Stripe.Event): Promise<void> {
@@ -897,32 +971,18 @@ async function flagTransferredBankRisk(
 }
 
 async function readPaymentById(paymentId: string): Promise<WebhookPaymentRow | null> {
-  try {
-    const query = supabaseAdmin
-      .from("payments")
-      .select(WEBHOOK_PAYMENT_COLUMNS)
-      .eq("id", paymentId) as unknown as {
-      maybeSingle?: () => Promise<{
-        data: WebhookPaymentRow | null;
-        error: { message?: string } | null;
-      }>;
-    };
-    const maybeSingle = query.maybeSingle;
-    if (typeof maybeSingle !== "function") return null;
-    const result = await maybeSingle.call(query);
-    if (result.error || !result.data?.id) return null;
-    return {
-      ...result.data,
-      payment_method_type:
-        result.data.payment_method_type === "us_bank_account" ? "us_bank_account" : "card",
-      returned_at: result.data.returned_at ?? null,
-      settled_at: result.data.settled_at ?? null,
-      status: result.data.status ?? null,
-      gross_amount_cents: result.data.gross_amount_cents ?? null,
-      amount_charged_cents: result.data.amount_charged_cents ?? null,
-      failure_code: result.data.failure_code ?? null,
-    };
-  } catch {
-    return null;
-  }
+  const query = supabaseAdmin
+    .from("payments")
+    .select(WEBHOOK_PAYMENT_COLUMNS)
+    .eq("id", paymentId) as unknown as {
+    maybeSingle?: () => Promise<PaymentRead>;
+    single?: () => Promise<PaymentRead>;
+  };
+  const runner = query.maybeSingle ?? query.single;
+  if (typeof runner !== "function") throw new Error("payment_read_failed");
+  const result = await runner.call(query);
+  if (isMissingAchColumn(result.error)) return null;
+  if (result.error) throw new Error("payment_read_failed");
+  if (!result.data?.id) return null;
+  return normalizeWebhookPayment(result.data);
 }
