@@ -5393,6 +5393,24 @@ The sidebar no longer hardcodes "Free Plan". The dashboard layout passes the dis
 
 Earlier sections of this file, `docs/WAVE_HISTORY.md`, `docs/jobs/*`, `AGENTS.md`, `company-brain/*`, the architecture logs, `PRODUCT_BACKLOG.md`, `WAVE_14_STRATEGY.md`, and the April pricing narrative still say Starter and Operator. Those record the names in use when they were written. Current catalogue copy is in `PRICING_DECISIONS.md`, `CLAUDE.md`, `STATUS.md`, `README.md`, and the current-pricing note in `TAYLSLATE_CONTEXT.md`. DocuSign's Developer Starter plan is a DocuSign product name and was not renamed. `TECHNICAL_SPEC.md` still says `Starter+` next to `Growth+` in an older tier table.
 
+## STYLE-IO1 (2026-12-12)
+
+The IO preview on the deal page no longer shows Chrome's dark PDF toolbar and thumbnail rail. Brand and show share `Wave12DealClient`, so both roles use one frame: `components/deals/IoPreviewFrame.tsx`. There is no second iframe and no show-only deal component.
+
+The frame is a white paper card (`--ts-paper`), a hairline border, and `--ts-radius` (8px inside `.brand-app`). The header is an `h2` ("Insertion Order preview") so Fraunces comes from `.brand-app`. "Open PDF" is the existing gold text link and opens `/api/deals/{id}/preview` in a new tab. The iframe src adds `#toolbar=0&navpanes=0&view=FitH`. Chromium hides the toolbar and the side rail and fits the page to the width. Firefox and Safari ignore that fragment and keep their own viewer. A full fix there would be in-app rendering. This job does not add a PDF library.
+
+The preview route, the PDF bytes, and DocuSign are unchanged. The fragment is not sent to the server. No new route, no auth change, no migration, no env change.
+
+`npx tsc --noEmit --incremental false` was clean. `npx vitest run --maxWorkers=4`: 576 files, 4779 passed, 41 skipped. No existing test pinned the old iframe classes. `IoPreviewFrame.test.tsx` is new, and `Wave12DealClient.test.tsx` gained one case for both roles. `npx eslint --max-warnings 0` on those four TypeScript files: 0 errors. `npm run lint` still reports 8 errors and 39 warnings in other files. `npx next build` compiled and generated 154 pages.
+
+Screenshots: `docs/screenshots/STYLE-IO1/`. Local only, mock deal, sample PDF. The temporary page used to shoot them was not committed.
+
+### Where
+
+- `components/deals/IoPreviewFrame.tsx`, `components/deals/IoPreviewFrame.test.tsx`
+- `components/deals/Wave12DealClient.tsx` (preview block only), `components/deals/Wave12DealClient.test.tsx`
+- `docs/jobs/STYLE-IO1.md`
+
 ## PDF palette (2026-12-12)
 
 Brand style sweep, job 2 of 9. The legacy IO PDF, the signing IO PDF, and the invoice PDF now use Ink & Gold. Layout, field positions, page breaks, totals, legal text, and DocuSign anchor strings and positions are unchanged. Helvetica stays. Fraunces and Figtree are not embedded.
