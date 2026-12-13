@@ -81,6 +81,25 @@ beforeEach(() => {
 
 afterEach(() => cleanup());
 
+describe("Wave12DealClient IO preview", () => {
+  it("uses the branded frame for the brand and the show", () => {
+    const { unmount } = renderDeal();
+    expect(screen.getByTitle("IO preview")).toHaveAttribute(
+      "src",
+      "/api/deals/deal_12345678/preview#toolbar=0&navpanes=0&view=FitH"
+    );
+    expect(screen.getByRole("link", { name: "Open PDF" })).toHaveAttribute("target", "_blank");
+    unmount();
+
+    renderDeal({}, "show");
+    expect(screen.getByTitle("IO preview")).toHaveAttribute(
+      "src",
+      "/api/deals/deal_12345678/preview#toolbar=0&navpanes=0&view=FitH"
+    );
+    expect(screen.getByRole("link", { name: "Open PDF" })).toBeInTheDocument();
+  });
+});
+
 describe("Wave12DealClient payment method card", () => {
   it("asks the brand to add a card after brand signature when the deal has a SetupIntent", () => {
     renderDeal();
