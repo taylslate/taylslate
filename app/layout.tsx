@@ -3,6 +3,7 @@ import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
 import "@/lib/brand/tokens.css";
+import { appBodyFont, appDisplayFont } from "@/lib/brand/app-fonts";
 import { SITE_ORIGIN } from "@/lib/marketing/site";
 
 export const metadata: Metadata = {
@@ -18,7 +19,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html
+      lang="en"
+      className={`${appDisplayFont.variable} ${appBodyFont.variable}`}
+    >
       <body>
         {children}
         <Analytics />

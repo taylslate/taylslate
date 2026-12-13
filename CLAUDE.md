@@ -124,11 +124,11 @@ Ink & Gold is the current lock (approved Nov 1, 2026). It is the `.brand-app` pa
 - `--ts-hairline-on-paper`: borders.
 - `--ts-radius`: 8px on Ink & Gold surfaces.
 
-New and restyled surfaces use `--ts-*` tokens only. `--brand-*` in `globals.css` is legacy, kept only for surfaces not yet restyled, and must not be used in new work.
+New and restyled surfaces use `--ts-*` tokens only. `globals.css` no longer defines `--brand-*`. Do not add those variables back.
 
 ## Conventions
 
-- Use `var(--ts-*)` from `lib/brand/tokens.css` / `lib/brand/tokens.ts` for colors. `--brand-*` in `globals.css` is legacy and must not be used in new or restyled work.
+- Use `var(--ts-*)` from `lib/brand/tokens.css` / `lib/brand/tokens.ts` for colors. The share card imports `inkGoldHex` because ImageResponse cannot read CSS variables.
 - File naming: lowercase-with-hyphens for files, PascalCase for components.
 - Monetary values in USD as numbers (not strings). Dates as ISO strings, displayed via `toLocaleDateString()`.
 - Build clean, MCP-ready-shaped API endpoints from day one. Schemas / forms must match real-world industry documents.
