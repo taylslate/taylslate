@@ -12,22 +12,16 @@ import {
   visibleDownloadTotal,
 } from "@/lib/pdf/io-terms";
 import { MASKED_CONTACT } from "@/lib/relay/io-contact";
+import { pdfPalette } from "@/lib/pdf/palette";
 import { ioLineSurfaceCaption } from "@/lib/shows/surfaces";
 
 // VeritoneOne-style IO PDF generator
 // Professional document layout: header, parties, line items table, terms, signature blocks
+// Colors: lib/pdf/palette.ts. Built-in Helvetica only.
 
 const MARGIN = 40;
 const PAGE_WIDTH = 612; // letter
 const CONTENT_WIDTH = PAGE_WIDTH - MARGIN * 2;
-
-// Colors
-const NAVY = [15, 27, 45] as const; // brand navy
-const BLUE = [46, 125, 232] as const; // brand blue
-const GRAY = [90, 99, 112] as const;
-const LIGHT_GRAY = [226, 229, 234] as const;
-const TEXT = [26, 31, 39] as const;
-const WHITE = [255, 255, 255] as const;
 
 function fmt(n: number): string {
   return n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -76,7 +70,7 @@ export function generateIOPdf(
   }
 
   function drawLine(yPos: number) {
-    doc.setDrawColor(...LIGHT_GRAY);
+    doc.setDrawColor(...pdfPalette.hairline);
     doc.setLineWidth(0.5);
     doc.line(MARGIN, yPos, PAGE_WIDTH - MARGIN, yPos);
   }
@@ -84,23 +78,23 @@ export function generateIOPdf(
   // =========================================================
   // HEADER
   // =========================================================
-  doc.setFillColor(...NAVY);
+  doc.setFillColor(...pdfPalette.navy);
   doc.rect(0, 0, PAGE_WIDTH, 80, "F");
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(22);
-  doc.setTextColor(...WHITE);
+  doc.setTextColor(...pdfPalette.cream);
   doc.text("INSERTION ORDER", MARGIN, 36);
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
-  doc.setTextColor(180, 190, 210);
+  doc.setTextColor(...pdfPalette.onNavyMuted);
   doc.text(io.io_number, MARGIN, 54);
 
   // Date on right
   doc.setFont("helvetica", "normal");
   doc.setFontSize(9);
-  doc.setTextColor(180, 190, 210);
+  doc.setTextColor(...pdfPalette.onNavyMuted);
   const dateText = `Issued: ${fmtDate(io.created_at)}`;
   const dateWidth = doc.getTextWidth(dateText);
   doc.text(dateText, PAGE_WIDTH - MARGIN - dateWidth, 36);
@@ -119,7 +113,7 @@ export function generateIOPdf(
   function drawPartyBlock(title: string, fields: [string, string][], startX: number, width: number) {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(8);
-    doc.setTextColor(...BLUE);
+    doc.setTextColor(...pdfPalette.accentText);
     doc.text(title.toUpperCase(), startX, y);
 
     let localY = y + 14;
@@ -127,9 +121,9 @@ export function generateIOPdf(
     doc.setFontSize(9);
     for (const [label, value] of fields) {
       if (!value || value === "—") continue;
-      doc.setTextColor(...GRAY);
+      doc.setTextColor(...pdfPalette.muted);
       doc.text(label + ":", startX, localY);
-      doc.setTextColor(...TEXT);
+      doc.setTextColor(...pdfPalette.ink);
       // Wrap long values
       const labelWidth = 70;
       const lines = doc.splitTextToSize(value, width - labelWidth);
@@ -191,7 +185,7 @@ export function generateIOPdf(
   // =========================================================
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10);
-  doc.setTextColor(...NAVY);
+  doc.setTextColor(...pdfPalette.navy);
   doc.text("LINE ITEMS", MARGIN, y);
   y += 16;
 
@@ -215,11 +209,11 @@ export function generateIOPdf(
 
   // Header row
   checkPage(30);
-  doc.setFillColor(...NAVY);
+  doc.setFillColor(...pdfPalette.navy);
   doc.rect(MARGIN, y - 10, CONTENT_WIDTH, 16, "F");
   doc.setFont("helvetica", "bold");
   doc.setFontSize(7);
-  doc.setTextColor(...WHITE);
+  doc.setTextColor(...pdfPalette.cream);
   let x = MARGIN + 4;
   for (const col of cols) {
     doc.text(col.label, x, y);
@@ -236,11 +230,11 @@ export function generateIOPdf(
     const isEven = i % 2 === 0;
 
     if (isEven) {
-      doc.setFillColor(247, 248, 250);
+      doc.setFillColor(...pdfPalette.canvas);
       doc.rect(MARGIN, y - 9, CONTENT_WIDTH, 14, "F");
     }
 
-    doc.setTextColor(...TEXT);
+    doc.setTextColor(...pdfPalette.ink);
     x = MARGIN + 4;
     const flat = isFlatRate(li.price_type);
     const rowData = [
@@ -271,7 +265,7 @@ export function generateIOPdf(
   // Content details subtitle row per line item
   y += 4;
   doc.setFontSize(7);
-  doc.setTextColor(...GRAY);
+  doc.setTextColor(...pdfPalette.muted);
   for (const li of io.line_items) {
     checkPage(12);
     const addon = ioLineSurfaceCaption(li);
@@ -294,32 +288,32 @@ export function generateIOPdf(
 
   // Totals
   checkPage(40);
-  doc.setFillColor(...NAVY);
+  doc.setFillColor(...pdfPalette.navy);
   doc.rect(MARGIN + CONTENT_WIDTH * 0.5, y - 8, CONTENT_WIDTH * 0.5, 36, "F");
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(8);
-  doc.setTextColor(180, 190, 210);
+  doc.setTextColor(...pdfPalette.onNavyMuted);
   const totalsX = MARGIN + CONTENT_WIDTH * 0.55;
   const totalsValX = PAGE_WIDTH - MARGIN - 8;
 
   doc.text("Total Downloads:", totalsX, y + 2);
-  doc.setTextColor(...WHITE);
+  doc.setTextColor(...pdfPalette.cream);
   const shownDownloads = visibleDownloadTotal(io.line_items);
   let tw = doc.getTextWidth(shownDownloads.toLocaleString());
   doc.text(shownDownloads.toLocaleString(), totalsValX - tw, y + 2);
 
-  doc.setTextColor(180, 190, 210);
+  doc.setTextColor(...pdfPalette.onNavyMuted);
   doc.text("Total Gross:", totalsX, y + 14);
-  doc.setTextColor(...WHITE);
+  doc.setTextColor(...pdfPalette.cream);
   tw = doc.getTextWidth(`$${fmt(io.total_gross)}`);
   doc.text(`$${fmt(io.total_gross)}`, totalsValX - tw, y + 14);
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9);
-  doc.setTextColor(180, 190, 210);
+  doc.setTextColor(...pdfPalette.onNavyMuted);
   doc.text("Total Net Due:", totalsX, y + 26);
-  doc.setTextColor(...WHITE);
+  doc.setTextColor(...pdfPalette.cream);
   tw = doc.getTextWidth(`$${fmt(io.total_net)}`);
   doc.text(`$${fmt(io.total_net)}`, totalsValX - tw, y + 26);
 
@@ -334,13 +328,13 @@ export function generateIOPdf(
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10);
-  doc.setTextColor(...NAVY);
+  doc.setTextColor(...pdfPalette.navy);
   doc.text("TERMS & CONDITIONS", MARGIN, y);
   y += 18;
 
   doc.setFontSize(8);
   doc.setFont("helvetica", "normal");
-  doc.setTextColor(...TEXT);
+  doc.setTextColor(...pdfPalette.ink);
 
   const packageClause =
     opts?.adType === "package" && io.line_items.length > 0
@@ -354,10 +348,10 @@ export function generateIOPdf(
   for (const [label, value] of terms) {
     checkPage(30);
     doc.setFont("helvetica", "bold");
-    doc.setTextColor(...NAVY);
+    doc.setTextColor(...pdfPalette.navy);
     doc.text(`${label}:`, MARGIN, y);
     doc.setFont("helvetica", "normal");
-    doc.setTextColor(...TEXT);
+    doc.setTextColor(...pdfPalette.ink);
     const valLines = doc.splitTextToSize(value, CONTENT_WIDTH - 100);
     doc.text(valLines, MARGIN + 100, y);
     y += valLines.length * 11 + 6;
@@ -367,10 +361,10 @@ export function generateIOPdf(
   if (io.competitor_exclusion.length > 0) {
     checkPage(30);
     doc.setFont("helvetica", "bold");
-    doc.setTextColor(...NAVY);
+    doc.setTextColor(...pdfPalette.navy);
     doc.text("Excluded:", MARGIN, y);
     doc.setFont("helvetica", "normal");
-    doc.setTextColor(...TEXT);
+    doc.setTextColor(...pdfPalette.ink);
     const excText = io.competitor_exclusion.join(", ");
     const excLines = doc.splitTextToSize(excText, CONTENT_WIDTH - 100);
     doc.text(excLines, MARGIN + 100, y);
@@ -382,13 +376,13 @@ export function generateIOPdf(
   checkPage(90);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(8);
-  doc.setTextColor(...NAVY);
+  doc.setTextColor(...pdfPalette.navy);
   doc.text("STANDARD TERMS", MARGIN, y);
   y += 12;
 
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7);
-  doc.setTextColor(...GRAY);
+  doc.setTextColor(...pdfPalette.muted);
 
   const standardClauses = [
     "FTC Compliance: All sponsored content must comply with FTC endorsement guidelines. Host must clearly disclose the material connection with the advertiser. Disclosure must be clear, conspicuous, and made within the ad read.",
@@ -415,7 +409,7 @@ export function generateIOPdf(
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10);
-  doc.setTextColor(...NAVY);
+  doc.setTextColor(...pdfPalette.navy);
   doc.text("SIGNATURES", MARGIN, y);
   y += 20;
 
@@ -424,24 +418,24 @@ export function generateIOPdf(
   function drawSignatureBlock(label: string, name: string | undefined, startX: number) {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(8);
-    doc.setTextColor(...BLUE);
+    doc.setTextColor(...pdfPalette.accentText);
     doc.text(label.toUpperCase(), startX, y);
 
     const sigY = y + 30;
-    doc.setDrawColor(...LIGHT_GRAY);
+    doc.setDrawColor(...pdfPalette.hairline);
     doc.setLineWidth(0.5);
     doc.line(startX, sigY, startX + sigColWidth - 20, sigY);
 
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7);
-    doc.setTextColor(...GRAY);
+    doc.setTextColor(...pdfPalette.muted);
     doc.text("Signature", startX, sigY + 10);
 
     // If signed, show the name
     if (name) {
       doc.setFont("helvetica", "italic");
       doc.setFontSize(12);
-      doc.setTextColor(...TEXT);
+      doc.setTextColor(...pdfPalette.ink);
       doc.text(name, startX + 4, sigY - 8);
     }
 
@@ -450,13 +444,13 @@ export function generateIOPdf(
     doc.line(startX, dateLineY, startX + sigColWidth - 20, dateLineY);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7);
-    doc.setTextColor(...GRAY);
+    doc.setTextColor(...pdfPalette.muted);
     doc.text("Date", startX, dateLineY + 10);
 
     if (io.signed_at) {
       doc.setFont("helvetica", "normal");
       doc.setFontSize(9);
-      doc.setTextColor(...TEXT);
+      doc.setTextColor(...pdfPalette.ink);
       doc.text(fmtDate(io.signed_at), startX + 4, dateLineY - 6);
     }
 
@@ -465,7 +459,7 @@ export function generateIOPdf(
     doc.line(startX, nameLineY, startX + sigColWidth - 20, nameLineY);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7);
-    doc.setTextColor(...GRAY);
+    doc.setTextColor(...pdfPalette.muted);
     doc.text("Print Name & Title", startX, nameLineY + 10);
   }
 
@@ -492,7 +486,7 @@ export function generateIOPdf(
     doc.setPage(i);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(7);
-    doc.setTextColor(...GRAY);
+    doc.setTextColor(...pdfPalette.muted);
     doc.text(
       io.payment_off_platform
         ? `${io.io_number}  |  Page ${i} of ${pageCount}`
@@ -501,7 +495,7 @@ export function generateIOPdf(
       782
     );
     // Thin line above footer
-    doc.setDrawColor(...LIGHT_GRAY);
+    doc.setDrawColor(...pdfPalette.hairline);
     doc.setLineWidth(0.3);
     doc.line(MARGIN, 772, PAGE_WIDTH - MARGIN, 772);
   }

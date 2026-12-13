@@ -86,7 +86,8 @@ taylslate/
 │   │   ├── deal-store.ts             # In-memory deal store (to be replaced by Supabase)
 │   │   └── index.ts                  # Barrel export
 │   ├── pdf/
-│   │   └── io-pdf.ts                 # IO PDF generation (jsPDF)
+│   │   ├── palette.ts                # Ink & Gold channels for the IO and invoice PDFs
+│   │   └── io-pdf.ts                 # IO PDF generation (jsPDF, Helvetica)
 │   ├── prompts/
 │   │   └── campaign-planning.ts      # Claude API system prompts + prompt builders
 │   ├── supabase/
