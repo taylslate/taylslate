@@ -538,7 +538,7 @@ All colors use CSS custom properties from `globals.css`:
 - `--brand-text` / `--brand-text-secondary` / `--brand-text-muted` — text hierarchy
 - `--brand-success` / `--brand-warning` / `--brand-error` — status colors
 
-Dashboard uses light theme. Landing and public pitch pages use dark/brand-forward theme.
+The signed-in app and the public pitch page at `/outreach/[token]` use Ink & Gold (`.brand-app` in `lib/brand/tokens.css`). Marketing pages use the launch palette.
 
 ## Conventions
 

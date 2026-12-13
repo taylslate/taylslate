@@ -23,12 +23,13 @@
 
   globals.css still defines --brand-*. No page uses those variables.
 
-  :root is the marketing, auth, pitch, and email-adjacent palette.
+  :root is the marketing, auth, and email-adjacent palette.
   Paper stays #f2ebe1 and accent stays copper. Email templates assert
   that paper hex. Do not retint :root.
 
-  Logged-in chrome (.brand-app) is Ink & Gold: navy buttons, antique
-  gold marks, white cards on a warm canvas, Fraunces headings.
+  Logged-in chrome and the public pitch page (.brand-app on .pitch-page)
+  are Ink & Gold: navy buttons, antique gold marks, white cards on a
+  warm canvas, Fraunces headings.
 */
 
 :root {

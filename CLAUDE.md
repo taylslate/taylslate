@@ -115,7 +115,7 @@ Complete type system in `lib/data/types.ts`. Core entities: Show, BrandProfile, 
 
 ## Design System
 
-Ink & Gold is the current lock (approved Nov 1, 2026). It is the `.brand-app` palette in `lib/brand/tokens.css` (canvas `#f6f5f2`, white cards, ink `#141c2b`, navy `#1b2a4a` buttons, gold `#8c6e1f` marks), now used on the dashboard, onboarding, the auth pages and emails. The `:root` paper/ink values (paper `#f2ebe1`, ink `#1c1915`, accent `#c17a45`) are the earlier palette, kept for surfaces not yet restyled.
+Ink & Gold is the current lock (approved Nov 1, 2026). It is the `.brand-app` palette in `lib/brand/tokens.css` (canvas `#f6f5f2`, white cards, ink `#141c2b`, navy `#1b2a4a` buttons, gold `#8c6e1f` marks), now used on the dashboard, onboarding, the auth pages, emails, and the public pitch page at `/outreach/[token]`. The `:root` paper/ink values (paper `#f2ebe1`, ink `#1c1915`, accent `#c17a45`) are the earlier palette, kept for surfaces not yet restyled.
 
 - `--ts-paper`: white cards.
 - `--ts-ink-on-paper`: primary text. Primary buttons are navy fill.
