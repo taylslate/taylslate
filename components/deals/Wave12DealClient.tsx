@@ -12,6 +12,7 @@ import type { Wave12Deal, Wave12DealStatus } from "@/lib/data/types";
 import type { MakeGoodRecord } from "@/lib/make-goods/types";
 import MakeGoodPanel from "@/components/deals/MakeGoodPanel";
 import BankSetupPanel from "@/components/deals/BankSetupPanel";
+import IoPreviewFrame from "@/components/deals/IoPreviewFrame";
 import PaymentStatusList, { type DealPaymentView } from "@/components/deals/PaymentStatusList";
 import { derivePromoCode } from "@/lib/io/promo-code";
 import { formatDateOnly } from "@/lib/format/date-only";
@@ -487,26 +488,9 @@ export default function Wave12DealClient({
       )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        {/* IO preview */}
+        {/* IO preview — brand and show share this frame. */}
         <div className="lg:col-span-2">
-          <div className={`overflow-hidden ${panelClass}`} style={radiusStyle}>
-            <div className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b px-4 py-3 ${hairlineRule}`}>
-              <div className={`text-sm font-medium ${inkText}`}>Insertion Order preview</div>
-              <a
-                href={`/api/deals/${deal.id}/preview`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`text-xs font-medium ${accentText} hover:underline`}
-              >
-                Open in new tab
-              </a>
-            </div>
-            <iframe
-              src={`/api/deals/${deal.id}/preview`}
-              title="IO preview"
-              className="h-[700px] w-full bg-white"
-            />
-          </div>
+          <IoPreviewFrame dealId={deal.id} />
         </div>
 
         {/* Sidebar */}
