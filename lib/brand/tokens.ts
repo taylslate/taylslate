@@ -23,7 +23,8 @@
  * globals.css still defines --brand-*. No page uses those variables.
  *
  * :root stays the marketing paper/copper palette (email asserts #f2ebe1).
- * Logged-in .brand-app overrides these variables to Ink & Gold.
+ * Logged-in chrome and the public pitch page set .brand-app, which
+ * overrides these variables to Ink & Gold.
  */
 export const tokens = {
   field: "var(--ts-field)",
