@@ -3,7 +3,8 @@ import { getAuthenticatedUser } from "@/lib/data/queries";
 import { ownershipLabels } from "@/lib/ownership/status";
 import { requireShowProfile } from "@/lib/youtube-oauth/store";
 import { createClient } from "@/lib/supabase/server";
-import OwnershipClient, { ownershipView, type OwnershipProofInput } from "./ownership-client";
+import { ownershipView, type OwnershipProofInput } from "@/lib/ownership/view";
+import OwnershipClient from "./ownership-client";
 
 export const dynamic = "force-dynamic";
 

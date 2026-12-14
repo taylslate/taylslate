@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
@@ -148,9 +150,10 @@ vi.mock("@/lib/supabase/client", () => ({
   }),
 }));
 
+import { ownershipView, type OwnershipView } from "@/lib/ownership/view";
 import SettingsPage from "../page";
 import OwnershipSettingsPage from "./page";
-import OwnershipClient, { ownershipView, type OwnershipView } from "./ownership-client";
+import OwnershipClient from "./ownership-client";
 
 const CODE = "TAYLSLATE-AB2C34";
 const HASH = hashOwnershipCode(CODE);
@@ -188,6 +191,18 @@ describe("ownership settings", () => {
     cleanup();
     vi.unstubAllGlobals();
     delete process.env.YOUTUBE_API_KEY;
+  });
+
+  it("loads ownershipView from a module the server can call", () => {
+    const page = readFileSync(join(__dirname, "page.tsx"), "utf8");
+    const view = readFileSync(join(process.cwd(), "lib/ownership/view.ts"), "utf8");
+    const clientImport = page.split("\n").find((line) => line.includes("ownership-client"));
+    expect(page).toContain('from "@/lib/ownership/view"');
+    expect(page).toContain("ownershipView");
+    expect(clientImport).toBe('import OwnershipClient from "./ownership-client";');
+    expect(clientImport).not.toContain("ownershipView");
+    expect(view).not.toContain("use client");
+    expect(view).toContain("export function ownershipView");
   });
 
   it("redirects a signed-out visitor", async () => {
