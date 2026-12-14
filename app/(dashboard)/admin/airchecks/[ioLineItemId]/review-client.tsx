@@ -2,20 +2,12 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { tokens } from "@/lib/brand/tokens";
 import type { AircheckReviewView } from "@/lib/airchecks/types";
+import { field, inkText, mutedText, panel, primaryButton, radiusStyle, secondaryButton } from "@/lib/brand/ui";
 
-const radiusStyle = { borderRadius: tokens.radius };
-const inkText = "text-[var(--ts-ink-on-paper)]";
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
-const panelClass =
-  "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)]";
-const inkBtnClass =
-  "inline-flex items-center bg-[var(--ts-accent)] px-4 py-2 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
-const ghostBtnClass =
-  "inline-flex items-center border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2 text-sm font-medium text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-band-shows)] disabled:cursor-not-allowed disabled:opacity-50";
-const fieldClass =
-  "w-full border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-3 py-2 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none disabled:bg-[var(--ts-band-shows)]";
+const filledButton = `${primaryButton} px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50`;
+const ghostBtnClass = `${secondaryButton} inline-flex items-center px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50`;
+const textField = `${field} disabled:bg-[var(--ts-band-shows)]`;
 
 const MATCH_LABEL: Record<string, string> = {
   matched: "Matched",
@@ -133,7 +125,7 @@ export default function AircheckReviewClient({
         Review the match, then confirm or reject this insertion-order line.
       </p>
 
-      <dl className={`grid min-w-0 gap-5 p-5 sm:grid-cols-2 ${panelClass}`} style={radiusStyle}>
+      <dl className={`grid min-w-0 gap-5 p-5 sm:grid-cols-2 ${panel}`} style={radiusStyle}>
         <Fact label="Show" value={view.showName} />
         <Fact label="Advertiser" value={fact(view.advertiserName)} />
         <Fact label="Brand" value={fact(view.brandName)} />
@@ -198,13 +190,13 @@ export default function AircheckReviewClient({
             maxLength={500}
             disabled={locked}
             placeholder="Optional"
-            className={`mt-2 ${fieldClass}`}
+            className={`mt-2 ${textField}`}
             style={radiusStyle}
           />
           <div className="mt-4 flex flex-wrap gap-3">
             <button
               type="button"
-              className={inkBtnClass}
+              className={filledButton}
               style={radiusStyle}
               disabled={locked}
               onClick={() => submit("confirm")}

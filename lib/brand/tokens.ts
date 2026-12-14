@@ -28,6 +28,9 @@
  *
  * inkGoldHex is for surfaces that cannot read CSS variables (the share
  * card). The channels match the .brand-app block in tokens.css.
+ *
+ * Button, panel, field, and text class strings live in lib/brand/ui.ts.
+ * Import those instead of copying a navy fill or a hairline card.
  */
 export const tokens = {
   field: "var(--ts-field)",

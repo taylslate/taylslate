@@ -5,7 +5,7 @@
 // can't be fetched (paywall, 404, timeout) or derivation fails.
 
 import type { AovBucket, ProductDerivation } from "@/lib/data/types";
-import { tokens } from "@/lib/brand/tokens";
+import { fieldSurface, radiusStyle } from "@/lib/brand/ui";
 
 export interface ProductState {
   url: string;
@@ -32,10 +32,7 @@ const AOV_LABELS: Record<AovBucket, string> = {
 const FIELD_CLASS =
   "w-full border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-3 py-2 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none";
 
-const controlClass =
-  "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2.5 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none";
-
-const radiusStyle = { borderRadius: tokens.radius };
+const controlClass = `${fieldSurface} px-4 py-2.5 text-sm placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none`;
 
 const labelClass = "mb-1.5 block text-sm font-medium";
 

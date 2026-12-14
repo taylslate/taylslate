@@ -1,20 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { tokens } from "@/lib/brand/tokens";
 import type { ManagedBrandRow } from "@/lib/accounts/managed";
 import {
   isValidLoginEmail,
   normalizeLoginEmail,
 } from "@/lib/auth/login-magic";
+import { fieldSurface, primaryButton, radiusStyle, secondaryButton } from "@/lib/brand/ui";
 
-const radiusStyle = { borderRadius: tokens.radius };
-const inkBtn =
-  "inline-flex items-center bg-[var(--ts-accent)] px-3 py-1.5 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
-const ghostBtn =
-  "inline-flex items-center border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-3 py-1.5 text-sm font-medium text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-band-shows)] disabled:cursor-not-allowed disabled:opacity-50";
-const fieldClass =
-  "w-full border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-3 py-1.5 text-sm text-[var(--ts-ink-on-paper)]";
+const inkBtn = `${primaryButton} px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-50`;
+const ghostBtn = `${secondaryButton} inline-flex items-center px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-50`;
+const textField = `${fieldSurface} w-full px-3 py-1.5 text-sm`;
 
 export default function ManagedBrandsClient({
   brands,
@@ -210,7 +206,7 @@ export default function ManagedBrandsClient({
                       onChange={(event) => setHandoffEmail(event.target.value)}
                       placeholder="New owner email"
                       autoComplete="email"
-                      className={fieldClass}
+                      className={textField}
                       style={radiusStyle}
                     />
                     <button

@@ -5622,3 +5622,70 @@ Computed styles on the real 404: body background `rgb(246, 245, 242)`, text `rgb
 - `docs/MONITORING.md`, `STATUS.md` (the design line)
 - `docs/screenshots/STYLE-ERR1/`
 
+## Shared Ink & Gold UI primitives (2026-12-14)
+
+Brand style sweep, job 5 of 9. Audit finding F09. The signed-in app was copying the same button, panel, field, and text class strings into each screen. Those strings now live in `lib/brand/ui.ts`. The computed class set on each converted control is the same set it had before. No color, spacing, radius, font, or copy change. No new route. No auth change. No migration. No Vercel env change. `lib/brand/tokens.css` was not edited.
+
+### What to import
+
+`lib/brand/ui.ts` reads the existing `--ts-*` variables.
+
+- `primaryButton` — navy fill, cream label, hover fade. Put padding, gap, width, and disabled rules beside it.
+- `primaryFill` — the same fill without the opacity hover. The roster-link button uses a focus ring instead.
+- `primaryTone` — navy fill and cream label without `font-medium`. The interpretation confirm control is the one that already omitted the weight.
+- `secondaryButton` — white fill, hairline, ink label, band hover.
+- `secondarySurface` — white fill and hairline without a label color or a hover. Used where the hover is ink at 4%, or the label color is inherited.
+- `inkFilledButton` — ink fill, white label, the make-good Approve button. The only ink-filled control this job moved.
+- `panel` — white card, hairline. Add padding beside it.
+- `field` — the standard full-width input.
+- `fieldSurface` — hairline, white fill, ink text, for inputs whose padding or type size already differs.
+- `mutedText`, `inkText`, `radiusStyle`.
+
+`app/(dashboard)/crm/components/chrome.tsx` and `app/(dashboard)/admin/mockups/chrome.tsx` re-export `field` as `fieldClass`. Callers of those modules were not rewritten.
+
+### Left as they were
+
+These files still define the old local constants. Other lanes own them: `app/(dashboard)/settings/billing/*`, `components/payments/*`, `components/deals/Wave12DealClient.tsx`, `app/(dashboard)/settings/ownership/*`, `app/(dashboard)/deals/[id]/io/*`, `app/outreach/[token]/not-found.tsx`, `components/layout/Sidebar.tsx`, `lib/email/*`.
+
+Follow-ups, not silent restyles:
+
+- Padding and type size still differ across filled buttons (`px-4 py-2`, `px-4 py-2.5`, `px-5`, `px-6`, `text-xs`). A later shape change is one file, but the call sites still pass their own spacing.
+- Pitch Decline uses an ink border at 20% and no paper fill.
+- Statements and both invoice pages hover the quiet button with ink at 4%, not the band wash.
+- Brief fields use `px-4 py-2.5`. Managed-brand fields use `py-1.5`. The media-plan field is `text-xs`. The campaigns search field has no focus ring.
+- `app/(dashboard)/campaigns/[id]/learning/*` and `app/(dashboard)/admin/ops-view.tsx` still copy card, field, and button strings under other names (`card`, `field`, `button`, `radius`).
+- Buttons that were never a named constant, including Shows and the sidebar New Campaign link, were not moved.
+
+### Checks
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run --maxWorkers=4`: 580 files, 4795 passed, 41 skipped. One test pinned the settings page source. `app/(dashboard)/settings/api-keys/api-keys.test.tsx` hashes `app/(dashboard)/settings/page.tsx` with the API keys card removed. That hash is updated. No other test pinned these class strings.
+
+`npm run lint` still reports the existing 8 errors and 39 warnings. None are new in the files this job edited. The three that sit in edited files (an apostrophe in roster requests, and `setState` in an effect in the deals list and the legacy deal) are on lines this diff does not touch.
+
+`npx next build` compiled and generated 154 pages. The throwaway preview route is not in the route list.
+
+### Screenshots
+
+Local `npx next dev`. A throwaway page under `/auth/magic/ui-primitives-preview` rendered the real clients with mock props inside the signed-in shell (sidebar, `.brand-app`, Fraunces, Figtree). The page was not committed. Nothing was written to the database. Desktop shots are 1280×900.
+
+Before and after were compared pixel for pixel (every channel byte). All eight pairs are identical:
+
+- Dashboard
+- Campaigns list
+- Campaign interpretation
+- Deals board
+- Outreach composer
+- Shows
+- Settings, including the profile fields
+- Make-good Approve
+
+### Where
+
+- `lib/brand/ui.ts`, `lib/brand/ui.test.ts`
+- `lib/brand/tokens.ts` (a pointer in the comment)
+- The app and components files that imported the primitives, listed in the PR
+- `CLAUDE.md`, `AGENTS.md`, `STATUS.md` (where to import the class strings)
+- `app/(dashboard)/settings/api-keys/api-keys.test.tsx` (the settings-page hash)
+

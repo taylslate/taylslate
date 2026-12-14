@@ -7,23 +7,16 @@ import ConnectOnboarding from "@/components/payments/ConnectOnboarding";
 import CardForm from "@/components/payments/CardForm";
 import SignOutButton from "@/components/auth/SignOutButton";
 import { PLANS, listPublicPlans, type PlanId, type PlanRecord } from "@/lib/billing/plans";
-import { tokens } from "@/lib/brand/tokens";
+import { field, inkText, mutedText, panel, primaryButton, radiusStyle, secondaryButton } from "@/lib/brand/ui";
 
 type UserRole = "brand" | "agency" | "agent" | "show";
 
-const radiusStyle = { borderRadius: tokens.radius };
-
-const inkText = "text-[var(--ts-ink-on-paper)]";
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
 const accentText = "text-[var(--ts-accent-text)]";
 const hairlineRule = "border-[var(--ts-hairline-on-paper)]";
-const panelClass = "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)]";
-const inkBtnClass =
-  "inline-flex items-center bg-[var(--ts-accent)] px-4 py-2 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90";
-const ghostBtnClass =
-  "inline-flex items-center border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2 text-sm font-medium text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-band-shows)] disabled:cursor-not-allowed disabled:opacity-50";
-const fieldClass =
-  "w-full border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-3 py-2 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none disabled:bg-[var(--ts-band-shows)] disabled:text-[var(--ts-ink-muted-on-paper)]";
+
+const filledButton = `${primaryButton} px-4 py-2 text-sm`;
+const ghostBtnClass = `${secondaryButton} inline-flex items-center px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50`;
+const textField = `${field} disabled:bg-[var(--ts-band-shows)] disabled:text-[var(--ts-ink-muted-on-paper)]`;
 const kickerClass =
   "text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--ts-accent-text)]";
 
@@ -122,7 +115,7 @@ export default function SettingsPage() {
       <h1 className={`mt-2 text-2xl font-semibold tracking-tight ${inkText}`}>Settings</h1>
       <p className={`mb-8 mt-1 text-sm ${mutedText}`}>Manage your account, subscription, and API keys.</p>
 
-      <div className={`mb-6 p-5 ${panelClass}`} style={radiusStyle}>
+      <div className={`mb-6 p-5 ${panel}`} style={radiusStyle}>
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className={`font-semibold ${inkText}`}>Current Plan</h2>
@@ -130,7 +123,7 @@ export default function SettingsPage() {
               {currentLabel} — {planSummary(currentPlan)}
             </p>
           </div>
-          <Link href="/settings/billing" className={inkBtnClass} style={radiusStyle}>
+          <Link href="/settings/billing" className={filledButton} style={radiusStyle}>
             Manage subscription
           </Link>
         </div>
@@ -172,7 +165,7 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      <div className={`mb-6 p-5 ${panelClass}`} style={radiusStyle}>
+      <div className={`mb-6 p-5 ${panel}`} style={radiusStyle}>
         <h2 className={`mb-4 font-semibold ${inkText}`}>Profile</h2>
         <div className="space-y-4">
           <div>
@@ -181,7 +174,7 @@ export default function SettingsPage() {
               type="email"
               disabled
               value={email}
-              className={fieldClass}
+              className={textField}
               style={radiusStyle}
             />
           </div>
@@ -208,7 +201,7 @@ export default function SettingsPage() {
                   event.preventDefault();
                   void saveCompanyName();
                 }}
-                className={fieldClass}
+                className={textField}
                 style={radiusStyle}
               />
               <button
@@ -230,7 +223,7 @@ export default function SettingsPage() {
       {(role === "show" || role === "agent") && (
         <Link
           href="/settings/show-surfaces"
-          className={`mb-6 block p-5 ${panelClass} hover:bg-[var(--ts-band-shows)]`}
+          className={`mb-6 block p-5 ${panel} hover:bg-[var(--ts-band-shows)]`}
           style={radiusStyle}
         >
           <div className="flex items-center justify-between gap-4">
@@ -250,7 +243,7 @@ export default function SettingsPage() {
       {role === "show" && (
         <Link
           href="/settings/ownership"
-          className={`mb-6 block p-5 ${panelClass} hover:bg-[var(--ts-band-shows)]`}
+          className={`mb-6 block p-5 ${panel} hover:bg-[var(--ts-band-shows)]`}
           style={radiusStyle}
         >
           <div className="flex items-center justify-between gap-4">
@@ -270,7 +263,7 @@ export default function SettingsPage() {
       {role === "brand" && (
         <Link
           href="/settings/brand-profile"
-          className={`mb-6 block p-5 ${panelClass} hover:bg-[var(--ts-band-shows)]`}
+          className={`mb-6 block p-5 ${panel} hover:bg-[var(--ts-band-shows)]`}
           style={radiusStyle}
         >
           <div className="flex items-center justify-between gap-4">
@@ -290,7 +283,7 @@ export default function SettingsPage() {
       {role === "brand" && (
         <Link
           href="/settings/api-keys"
-          className={`mb-6 block p-5 ${panelClass} hover:bg-[var(--ts-band-shows)]`}
+          className={`mb-6 block p-5 ${panel} hover:bg-[var(--ts-band-shows)]`}
           style={radiusStyle}
         >
           <div className="flex items-center justify-between gap-4">
@@ -308,7 +301,7 @@ export default function SettingsPage() {
       )}
 
       {!profileLoaded ? (
-        <div className={`mb-6 p-5 ${panelClass}`} style={radiusStyle}>
+        <div className={`mb-6 p-5 ${panel}`} style={radiusStyle}>
           <h2 className={`mb-4 font-semibold ${inkText}`}>Payment Settings</h2>
           <p className={`text-sm ${mutedText}`}>Loading...</p>
         </div>
@@ -317,13 +310,13 @@ export default function SettingsPage() {
       ) : showPaymentMethodSection ? (
         <CardForm />
       ) : (
-        <div className={`mb-6 p-5 ${panelClass}`} style={radiusStyle}>
+        <div className={`mb-6 p-5 ${panel}`} style={radiusStyle}>
           <h2 className={`mb-4 font-semibold ${inkText}`}>Payment Settings</h2>
           <p className={`text-sm ${mutedText}`}>Set your account role in your profile to enable payment settings.</p>
         </div>
       )}
 
-      <div className={`mb-6 p-5 ${panelClass}`} style={radiusStyle}>
+      <div className={`mb-6 p-5 ${panel}`} style={radiusStyle}>
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <h2 className={`font-semibold ${inkText}`}>API & MCP Access</h2>
           <span className={`text-xs font-medium ${mutedText}`}>{PLANS.operator.label} plan required</span>
@@ -338,7 +331,7 @@ export default function SettingsPage() {
         </button>
       </div>
 
-      <div className={`p-5 ${panelClass}`} style={radiusStyle}>
+      <div className={`p-5 ${panel}`} style={radiusStyle}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className={`font-semibold ${inkText}`}>Session</h2>

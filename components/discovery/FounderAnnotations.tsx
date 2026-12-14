@@ -15,10 +15,8 @@
 
 import { createContext, useContext, useState } from "react";
 import { useRouter } from "next/navigation";
-import { tokens } from "@/lib/brand/tokens";
 import type { FounderAnnotationRow } from "@/lib/data/types";
-
-const radiusStyle = { borderRadius: tokens.radius };
+import { radiusStyle } from "@/lib/brand/ui";
 
 interface FounderAnnotationsContextValue {
   isAdmin: boolean;

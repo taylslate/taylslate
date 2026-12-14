@@ -5,8 +5,8 @@
 
 import { useMemo, useState } from "react";
 import type { Outreach, OutreachResponseStatus, ScoredShowRecord, MediaPlanLineItem, Placement } from "@/lib/data/types";
-import { tokens } from "@/lib/brand/tokens";
 import ComposerModal, { type ComposerShow } from "./ComposerModal";
+import { inkText, mutedText, panel, primaryButton, radiusStyle } from "@/lib/brand/ui";
 
 interface SelectedShowEntry {
   show: ScoredShowRecord;
@@ -22,15 +22,9 @@ interface Props {
   defaultEpisodes?: number;
 }
 
-const radiusStyle = { borderRadius: tokens.radius };
-
-const inkText = "text-[var(--ts-ink-on-paper)]";
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
 const hairlineRule = "border-[var(--ts-hairline-on-paper)]";
-const panelClass =
-  "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)]";
-const inkBtnClass =
-  "inline-flex items-center justify-center bg-[var(--ts-accent)] px-4 py-2 text-xs font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40";
+
+const filledButton = `${primaryButton} justify-center px-4 py-2 text-xs disabled:cursor-not-allowed disabled:opacity-40`;
 
 const STATUS_LABEL: Record<OutreachResponseStatus, string> = {
   pending: "Awaiting reply",
@@ -96,7 +90,7 @@ export default function ShowListWithOutreach({
           return (
             <div
               key={key}
-              className={`flex items-center gap-4 px-4 py-3 ${panelClass}`}
+              className={`flex items-center gap-4 px-4 py-3 ${panel}`}
               style={radiusStyle}
             >
               <div
@@ -138,7 +132,7 @@ export default function ShowListWithOutreach({
                   onClick={() => setComposerShow(composerShow)}
                   disabled={!can_reach_out}
                   title={!can_reach_out ? "No contact on file yet" : "Send outreach"}
-                  className={inkBtnClass}
+                  className={filledButton}
                   style={radiusStyle}
                 >
                   Reach out

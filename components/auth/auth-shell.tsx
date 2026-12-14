@@ -3,6 +3,7 @@ import Link from "next/link";
 import { appBodyFont, appDisplayFont } from "@/lib/brand/app-fonts";
 import { MarketingChrome } from "@/components/marketing/marketing-chrome";
 import { tokens } from "@/lib/brand/tokens";
+import { panel } from "@/lib/brand/ui";
 
 export const inputClass =
   "w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-3 py-2 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none";
@@ -13,8 +14,7 @@ export const primaryBtnClass =
 export const secondaryBtnClass =
   "w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] py-2.5 text-sm font-medium text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-canvas)] disabled:cursor-not-allowed disabled:opacity-50";
 
-const cardClass =
-  "w-full max-w-md rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] p-8 shadow-sm";
+const cardClass = `${panel} w-full max-w-md rounded-[var(--ts-radius)] p-8 shadow-sm`;
 
 export function AuthShell({ children }: { children: ReactNode }) {
   return (

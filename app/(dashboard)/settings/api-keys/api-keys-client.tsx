@@ -2,20 +2,12 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { tokens } from "@/lib/brand/tokens";
 import { getPlan } from "@/lib/billing/plans";
+import { field, inkText, mutedText, panel, primaryButton, radiusStyle, secondaryButton } from "@/lib/brand/ui";
 
-const radiusStyle = { borderRadius: tokens.radius };
-
-const inkText = "text-[var(--ts-ink-on-paper)]";
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
-const panelClass = "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)]";
-const inkBtnClass =
-  "inline-flex items-center bg-[var(--ts-accent)] px-4 py-2 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
-const ghostBtnClass =
-  "inline-flex items-center border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2 text-sm font-medium text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-band-shows)] disabled:cursor-not-allowed disabled:opacity-50";
-const fieldClass =
-  "w-full border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-3 py-2 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none disabled:bg-[var(--ts-band-shows)] disabled:text-[var(--ts-ink-muted-on-paper)]";
+const filledButton = `${primaryButton} px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50`;
+const ghostBtnClass = `${secondaryButton} inline-flex items-center px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50`;
+const textField = `${field} disabled:bg-[var(--ts-band-shows)] disabled:text-[var(--ts-ink-muted-on-paper)]`;
 const labelClass = "mb-1.5 block text-sm font-medium text-[var(--ts-ink-on-paper)]";
 const kickerClass =
   "text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--ts-accent-text)]";
@@ -200,7 +192,7 @@ export function ApiKeysClient({
       </p>
 
       {apiAccess ? (
-        <form onSubmit={createKey} className={`mb-6 space-y-3 p-5 ${panelClass}`} style={radiusStyle}>
+        <form onSubmit={createKey} className={`mb-6 space-y-3 p-5 ${panel}`} style={radiusStyle}>
           <h2 className={`font-semibold ${inkText}`}>Create a key</h2>
           <div>
             <label className={labelClass} htmlFor="key-name">
@@ -208,7 +200,7 @@ export function ApiKeysClient({
             </label>
             <input
               id="key-name"
-              className={fieldClass}
+              className={textField}
               style={radiusStyle}
               value={name}
               maxLength={60}
@@ -232,12 +224,12 @@ export function ApiKeysClient({
               ))}
             </div>
           </fieldset>
-          <button type="submit" className={inkBtnClass} style={radiusStyle} disabled={pending}>
+          <button type="submit" className={filledButton} style={radiusStyle} disabled={pending}>
             {pending ? "Creating..." : "Create key"}
           </button>
         </form>
       ) : (
-        <div className={`mb-6 p-5 ${panelClass}`} style={radiusStyle}>
+        <div className={`mb-6 p-5 ${panel}`} style={radiusStyle}>
           <p className={`text-sm ${inkText}`}>
             API keys are part of the {getPlan("operator").label} plan.{" "}
             <Link href="/settings/billing" className="underline">
@@ -249,14 +241,14 @@ export function ApiKeysClient({
 
       {secretOnce ? (
         <div
-          className={`mb-6 p-5 ${panelClass}`}
+          className={`mb-6 p-5 ${panel}`}
           style={radiusStyle}
           role="status"
           data-testid="api-key-secret"
         >
           <p className={`font-medium ${inkText}`}>Copy this key now. It will not be shown again.</p>
           <input
-            className={`${fieldClass} mt-2 font-mono`}
+            className={`${textField} mt-2 font-mono`}
             style={radiusStyle}
             readOnly
             value={secretOnce}
@@ -301,7 +293,7 @@ export function ApiKeysClient({
             const revoked = key.revoked_at != null;
             const label = key.name?.trim() || "Untitled";
             return (
-              <li key={key.id} className={`p-5 ${panelClass}`} style={radiusStyle}>
+              <li key={key.id} className={`p-5 ${panel}`} style={radiusStyle}>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p className={`font-medium ${inkText}`}>{label}</p>
@@ -331,7 +323,7 @@ export function ApiKeysClient({
                       <div className="flex flex-wrap gap-2">
                         <button
                           type="button"
-                          className={inkBtnClass}
+                          className={filledButton}
                           style={radiusStyle}
                           disabled={revokingId === key.id}
                           onClick={() => revoke(key.id)}

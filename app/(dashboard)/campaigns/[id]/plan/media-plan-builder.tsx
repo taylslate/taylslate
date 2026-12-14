@@ -20,7 +20,6 @@ import {
   totalImpressions,
 } from "@/lib/utils/pricing";
 import { audienceDisplay, audienceTotalDisplay } from "@/lib/shows/audience-visibility";
-import { tokens } from "@/lib/brand/tokens";
 import {
   addonSpend,
   formatSurfacePrice,
@@ -29,6 +28,7 @@ import {
   surfaceTypeLabel,
   type SellableSurface,
 } from "@/lib/shows/surfaces";
+import { inkText, mutedText, panel, primaryButton, radiusStyle, secondarySurface } from "@/lib/brand/ui";
 
 function knownPlanAudience(show: ScoredShowRecord): number | null {
   return typeof show.audienceSize === "number" &&
@@ -38,22 +38,14 @@ function knownPlanAudience(show: ScoredShowRecord): number | null {
     : null;
 }
 
-const radiusStyle = { borderRadius: tokens.radius };
-
-const inkText = "text-[var(--ts-ink-on-paper)]";
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
 const accentText = "text-[var(--ts-accent-text)]";
 const kickerClass =
   "text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--ts-accent-text)]";
 const hairlineRule = "border-[var(--ts-hairline-on-paper)]";
-const panelClass =
-  "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)]";
-const inkBtnClass =
-  "inline-flex items-center justify-center gap-2 bg-[var(--ts-accent)] px-4 py-2 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
-const ghostBtnClass =
-  "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2 text-sm font-medium hover:bg-[var(--ts-band-shows)] disabled:cursor-not-allowed disabled:opacity-50";
-const fieldClass =
-  "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] text-xs font-medium text-[var(--ts-ink-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none";
+
+const filledButton = `${primaryButton} justify-center gap-2 px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50`;
+const ghostBtnClass = `${secondarySurface} px-4 py-2 text-sm hover:bg-[var(--ts-band-shows)] disabled:cursor-not-allowed disabled:opacity-50`;
+const textField = `${secondarySurface} ${inkText} text-xs focus:border-[var(--ts-accent)] focus:outline-none`;
 
 const PLACEMENT_OPTIONS: Placement[] = ["pre-roll", "mid-roll", "post-roll"];
 const SPACING_OPTIONS: { value: PlanSpacing; label: string }[] = [
@@ -427,7 +419,7 @@ export default function MediaPlanBuilder({
             <button
               onClick={generateIOs}
               disabled={visibleItems.length === 0 || generating}
-              className={inkBtnClass}
+              className={filledButton}
               style={radiusStyle}
             >
               {generating ? "Generating…" : "Generate IOs"}
@@ -491,7 +483,7 @@ export default function MediaPlanBuilder({
             <select
               value={episodesDefault}
               onChange={(e) => applyDefaultEpisodes(Number(e.target.value))}
-              className={`px-3 py-1.5 ${fieldClass}`}
+              className={`px-3 py-1.5 ${textField}`}
               style={radiusStyle}
             >
               {EPISODE_OPTIONS.map((n) => (
@@ -506,7 +498,7 @@ export default function MediaPlanBuilder({
             <select
               value={spacing}
               onChange={(e) => setSpacing(e.target.value as PlanSpacing)}
-              className={`px-3 py-1.5 ${fieldClass}`}
+              className={`px-3 py-1.5 ${textField}`}
               style={radiusStyle}
             >
               {SPACING_OPTIONS.map((s) => (
@@ -526,7 +518,7 @@ export default function MediaPlanBuilder({
             No shows in the plan. <button onClick={() => router.push(`/campaigns/${campaignId}`)} className={`${accentText} hover:underline`}>Go back to discovery</button> to add some.
           </div>
         ) : (
-          <div className={`${panelClass} overflow-hidden`} style={radiusStyle}>
+          <div className={`${panel} overflow-hidden`} style={radiusStyle}>
             <table className="w-full text-sm">
               <thead className={`border-b ${hairlineRule} bg-[var(--ts-paper)]`}>
                 <tr className={`text-left text-xs font-medium uppercase tracking-wider ${mutedText}`}>
@@ -595,7 +587,7 @@ export default function MediaPlanBuilder({
                           aria-label={`Placement for ${show.name}`}
                           value={li.placement}
                           onChange={(e) => updateItem(li.podcast_id, { placement: e.target.value as Placement })}
-                          className={`px-2.5 py-1.5 ${fieldClass}`}
+                          className={`px-2.5 py-1.5 ${textField}`}
                           style={radiusStyle}
                         >
                           {PLACEMENT_OPTIONS.map((p) => (
@@ -610,7 +602,7 @@ export default function MediaPlanBuilder({
                           aria-label={`Episodes for ${show.name}`}
                           value={li.num_episodes}
                           onChange={(e) => updateItem(li.podcast_id, { num_episodes: Number(e.target.value) })}
-                          className={`px-2.5 py-1.5 ${fieldClass}`}
+                          className={`px-2.5 py-1.5 ${textField}`}
                           style={radiusStyle}
                         >
                           {EPISODE_OPTIONS.map((n) => (
@@ -694,7 +686,7 @@ export default function MediaPlanBuilder({
         )}
 
         {error && (
-          <div className={`mt-4 border p-3 text-sm ${panelClass} ${inkText}`} style={radiusStyle}>
+          <div className={`mt-4 border p-3 text-sm ${panel} ${inkText}`} style={radiusStyle}>
             {error}
           </div>
         )}
@@ -717,7 +709,7 @@ function SummaryCard({
   const valueClass =
     tone === "warning" ? "text-[var(--ts-accent-text)]" : "text-[var(--ts-ink-on-paper)]";
   return (
-    <div className={`${panelClass} px-4 py-3`} style={radiusStyle}>
+    <div className={`${panel} px-4 py-3`} style={radiusStyle}>
       <div className={`text-xs font-medium uppercase tracking-wider ${mutedText}`}>{label}</div>
       <div className={`mt-1 text-xl font-semibold tabular-nums ${valueClass}`}>{value}</div>
       <div className={`mt-0.5 text-xs ${mutedText}`}>{sub}</div>

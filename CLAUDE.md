@@ -129,6 +129,7 @@ New and restyled surfaces use `--ts-*` tokens only. `globals.css` no longer defi
 ## Conventions
 
 - Use `var(--ts-*)` from `lib/brand/tokens.css` / `lib/brand/tokens.ts` for colors. The share card imports `inkGoldHex` because ImageResponse cannot read CSS variables.
+- Buttons, cards, fields, and the two text colors come from `lib/brand/ui.ts` (`primaryButton`, `secondaryButton`, `inkFilledButton`, `panel`, `field`, `mutedText`, `inkText`, `radiusStyle`). Add padding beside the string when a screen already uses a different size. Do not paste a second copy of the fill or the hairline.
 - File naming: lowercase-with-hyphens for files, PascalCase for components.
 - Monetary values in USD as numbers (not strings). Dates as ISO strings, displayed via `toLocaleDateString()`.
 - Build clean, MCP-ready-shaped API endpoints from day one. Schemas / forms must match real-world industry documents.

@@ -3,8 +3,8 @@
 import { useState } from "react";
 import type { InsertionOrder } from "@/lib/data";
 import { formatDateOnly } from "@/lib/format/date-only";
-import { tokens } from "@/lib/brand/tokens";
 import { MASKED_CONTACT } from "@/lib/relay/io-contact";
+import { inkText, mutedText, panel, primaryButton, radiusStyle, secondaryButton } from "@/lib/brand/ui";
 
 interface IOPreviewProps {
   io: Partial<InsertionOrder>;
@@ -19,21 +19,14 @@ interface IOPreviewProps {
   source?: "pdf" | "manual";
 }
 
-const radiusStyle = { borderRadius: tokens.radius };
-
-const inkText = "text-[var(--ts-ink-on-paper)]";
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
-const panelClass =
-  "mb-6 border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] p-5";
+const paddedPanel = `${panel} mb-6 p-5`;
 const sectionHead =
   "mb-4 text-sm font-semibold uppercase tracking-wider text-[var(--ts-ink-on-paper)]";
 const labelClass = "mb-1.5 block text-sm font-medium text-[var(--ts-ink-on-paper)]";
 const valueClass =
   "w-full break-words border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-band-shows)] px-3 py-2 text-sm text-[var(--ts-ink-muted-on-paper)]";
-const inkBtnClass =
-  "inline-flex items-center justify-center gap-2 bg-[var(--ts-accent)] px-5 py-2.5 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
-const ghostBtnClass =
-  "inline-flex items-center justify-center border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-5 py-2.5 text-sm font-medium text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-band-shows)]";
+const filledButton = `${primaryButton} justify-center gap-2 px-5 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-50`;
+const ghostBtnClass = `${secondaryButton} inline-flex items-center justify-center px-5 py-2.5 text-sm`;
 
 function money(amount: number): string {
   return amount.toLocaleString(undefined, {
@@ -66,7 +59,7 @@ export default function IOPreview({
 
   return (
     <div>
-      <div className={panelClass} style={radiusStyle}>
+      <div className={paddedPanel} style={radiusStyle}>
         <div className="flex items-center justify-between">
           <div>
             <span className={`text-xs font-medium uppercase tracking-wider ${mutedText}`}>
@@ -85,7 +78,7 @@ export default function IOPreview({
         </div>
       </div>
 
-      <section className={panelClass} style={radiusStyle}>
+      <section className={paddedPanel} style={radiusStyle}>
         <h2 className={sectionHead}>Advertiser</h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
@@ -103,7 +96,7 @@ export default function IOPreview({
         </div>
       </section>
 
-      <section className={panelClass} style={radiusStyle}>
+      <section className={paddedPanel} style={radiusStyle}>
         <h2 className={sectionHead}>Publisher</h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
@@ -128,7 +121,7 @@ export default function IOPreview({
       </section>
 
       {io.agency_name && (
-        <section className={panelClass} style={radiusStyle}>
+        <section className={paddedPanel} style={radiusStyle}>
           <h2 className={sectionHead}>Agency</h2>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
@@ -153,7 +146,7 @@ export default function IOPreview({
         </section>
       )}
 
-      <section className={panelClass} style={radiusStyle}>
+      <section className={paddedPanel} style={radiusStyle}>
         <h2 className={sectionHead}>Line Items</h2>
         <div className="space-y-3">
           {lineItems.map((item, index) => (
@@ -255,7 +248,7 @@ export default function IOPreview({
         </div>
       </section>
 
-      <section className={panelClass} style={radiusStyle}>
+      <section className={paddedPanel} style={radiusStyle}>
         <h2 className={sectionHead}>Terms &amp; Conditions</h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
@@ -304,7 +297,7 @@ export default function IOPreview({
       </section>
 
       {defaultedFields.length > 0 && (
-        <section className={panelClass} style={radiusStyle}>
+        <section className={paddedPanel} style={radiusStyle}>
           <h3 className={sectionHead}>Filled in with a default</h3>
           <p className={`mb-3 text-sm ${mutedText}`}>
             {source === "manual"
@@ -335,7 +328,7 @@ export default function IOPreview({
         <button
           onClick={onConfirm}
           disabled={isConfirming || (defaultedFields.length > 0 && !defaultsConfirmed)}
-          className={inkBtnClass}
+          className={filledButton}
           style={radiusStyle}
         >
           {isConfirming ? "Importing..." : "Confirm Import"}

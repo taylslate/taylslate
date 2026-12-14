@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { Deal, DealStatus, UserRole } from "@/lib/data";
-import { tokens } from "@/lib/brand/tokens";
 import { isBrandSide } from "@/lib/nav/items";
+import { inkText, mutedText, panel, primaryButton, radiusStyle, secondaryButton } from "@/lib/brand/ui";
 
 type ColumnKey = "planning" | "io_sent" | "live" | "completed";
 
@@ -64,17 +64,11 @@ const statusLabels: Record<string, string> = {
   cancelled: "Cancelled",
 };
 
-const radiusStyle = { borderRadius: tokens.radius };
-
-const inkText = "text-[var(--ts-ink-on-paper)]";
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
 const accentText = "text-[var(--ts-accent-text)]";
 const hairlineRule = "border-[var(--ts-hairline-on-paper)]";
-const panelClass = "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)]";
-const inkBtnClass =
-  "inline-flex items-center gap-2 bg-[var(--ts-accent)] px-4 py-2.5 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90";
-const ghostBtnClass =
-  "inline-flex items-center gap-2 border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2.5 text-sm font-medium text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-band-shows)]";
+
+const filledButton = `${primaryButton} gap-2 px-4 py-2.5 text-sm`;
+const ghostBtnClass = `${secondaryButton} inline-flex items-center gap-2 px-4 py-2.5 text-sm`;
 const kickerClass =
   "text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--ts-accent-text)]";
 const pulseClass = "animate-pulse bg-[var(--ts-ink-on-paper)]/10";
@@ -115,7 +109,7 @@ function DealCard({
     <div
       draggable
       onDragStart={(e) => onDragStart(e, deal.id)}
-      className={`${panelClass} cursor-grab p-4 active:cursor-grabbing`}
+      className={`${panel} cursor-grab p-4 active:cursor-grabbing`}
       style={radiusStyle}
     >
       {/* Show name + image */}
@@ -294,7 +288,7 @@ export default function DealsClient({
         </div>
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-4">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} className={`h-64 ${panelClass} ${pulseClass}`} style={radiusStyle} />
+            <div key={i} className={`h-64 ${panel} ${pulseClass}`} style={radiusStyle} />
           ))}
         </div>
       </div>
@@ -330,7 +324,7 @@ export default function DealsClient({
           {dealList.length > 0 && (
           <Link
             href="/deals/new"
-            className={inkBtnClass}
+            className={filledButton}
             style={radiusStyle}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -344,7 +338,7 @@ export default function DealsClient({
 
       {/* Summary Bar */}
       <div
-        className={`mb-6 flex flex-wrap items-center gap-x-6 gap-y-3 p-4 ${panelClass}`}
+        className={`mb-6 flex flex-wrap items-center gap-x-6 gap-y-3 p-4 ${panel}`}
         style={radiusStyle}
       >
         <div>
@@ -427,7 +421,7 @@ export default function DealsClient({
           })}
         </div>
       ) : (
-        <div className={panelClass} style={radiusStyle}>
+        <div className={panel} style={radiusStyle}>
           <div aria-hidden="true" className="pointer-events-none grid grid-cols-2 gap-4 p-4 opacity-40 md:grid-cols-4">
             {pipelineColumns.map((col) => (
               <div key={col.key} className={`border p-3 ${hairlineRule}`}>
@@ -443,7 +437,7 @@ export default function DealsClient({
             <p className={`mx-auto max-w-sm text-sm ${mutedText}`}>
               Deals show up here when a show accepts your offer.
             </p>
-            <Link href="/deals/new" className={`${inkBtnClass} mt-6`} style={radiusStyle}>
+            <Link href="/deals/new" className={`${filledButton} mt-6`} style={radiusStyle}>
               New Deal
             </Link>
           </div>

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { tokens } from "@/lib/brand/tokens";
+import { field, inkText, mutedText, panel, primaryButton, radiusStyle, secondaryButton } from "@/lib/brand/ui";
 
 interface Conversation {
   id: string;
@@ -22,16 +22,11 @@ interface AgentMessage {
 const EMPTY =
   "Ask Tay for a campaign plan, a show lookup, or an outreach draft. Anything that changes your account waits for your approval.";
 
-const radiusStyle = { borderRadius: tokens.radius };
-const inkText = "text-[var(--ts-ink-on-paper)]";
-const mutedText = "text-sm text-[var(--ts-ink-muted-on-paper)]";
-const panelClass = "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] p-4";
-const inkBtnClass =
-  "inline-flex items-center bg-[var(--ts-accent)] px-4 py-2 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40";
-const ghostBtnClass =
-  "inline-flex items-center border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2 text-sm font-medium text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-band-shows)] disabled:cursor-not-allowed disabled:opacity-50";
-const fieldClass =
-  "w-full border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-3 py-2 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none";
+const mutedLine = `${mutedText} text-sm`;
+const paddedPanel = `${panel} p-4`;
+const filledButton = `${primaryButton} px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40`;
+const ghostBtnClass = `${secondaryButton} inline-flex items-center px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50`;
+
 const kickerClass =
   "text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--ts-accent-text)]";
 
@@ -177,7 +172,7 @@ export default function AssistantClient() {
     <div className="max-w-3xl p-4 sm:p-8">
       <p className={kickerClass}>For brands</p>
       <h1 className={`mt-2 text-2xl font-semibold tracking-tight ${inkText}`}>Tay</h1>
-      <p className={`mb-6 mt-1 ${mutedText}`}>
+      <p className={`mb-6 mt-1 ${mutedLine}`}>
         Tay can look things up and propose the next step. You approve anything that changes your account.
       </p>
 
@@ -210,7 +205,7 @@ export default function AssistantClient() {
             <li key={row.id}>
               <button
                 type="button"
-                className={row.id === activeId ? inkBtnClass : ghostBtnClass}
+                className={row.id === activeId ? filledButton : ghostBtnClass}
                 style={radiusStyle}
                 onClick={() => void openConversation(row.id)}
               >
@@ -222,16 +217,16 @@ export default function AssistantClient() {
       ) : null}
 
       {error ? (
-        <p className={`mb-4 ${mutedText}`} role="alert">
+        <p className={`mb-4 ${mutedLine}`} role="alert">
           {error}
         </p>
       ) : null}
 
-      <div className={`${panelClass} mb-4`} style={radiusStyle}>
+      <div className={`${paddedPanel} mb-4`} style={radiusStyle}>
         {loading && messages.length === 0 ? (
           <Loading label="Loading." />
         ) : messages.length === 0 ? (
-          <p className={mutedText}>{EMPTY}</p>
+          <p className={mutedLine}>{EMPTY}</p>
         ) : (
           <ul className="space-y-4">
             {messages.map((message) => (
@@ -239,7 +234,7 @@ export default function AssistantClient() {
                 <p className={kickerClass}>{roleLabel(message.role)}</p>
                 <p className={`mt-1 whitespace-pre-wrap ${inkText}`}>{messageText(message)}</p>
                 {message.role === "assistant" && message.action_ids.length > 0 ? (
-                  <p className={`mt-2 ${mutedText}`}>
+                  <p className={`mt-2 ${mutedLine}`}>
                     Waiting for your approval.{" "}
                     <Link href="/settings/agent-actions" className="text-[var(--ts-accent-text)]">
                       Review actions
@@ -259,12 +254,12 @@ export default function AssistantClient() {
           void send();
         }}
       >
-        <label className={mutedText} htmlFor="tay-message">
+        <label className={mutedLine} htmlFor="tay-message">
           Message
         </label>
         <textarea
           id="tay-message"
-          className={`mt-1 ${fieldClass}`}
+          className={`mt-1 ${field}`}
           style={radiusStyle}
           rows={4}
           maxLength={4000}
@@ -274,7 +269,7 @@ export default function AssistantClient() {
         />
         <button
           type="submit"
-          className={`mt-3 ${inkBtnClass}`}
+          className={`mt-3 ${filledButton}`}
           style={radiusStyle}
           disabled={sending || draft.trim().length === 0}
         >
@@ -289,7 +284,7 @@ function Loading({ label }: { label: string }) {
   return (
     <div className="mt-4 flex items-center gap-3" role="status">
       <div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--ts-ink-on-paper)]/20 border-t-[var(--ts-ink-on-paper)]" />
-      <p className={mutedText}>{label}</p>
+      <p className={mutedLine}>{label}</p>
     </div>
   );
 }

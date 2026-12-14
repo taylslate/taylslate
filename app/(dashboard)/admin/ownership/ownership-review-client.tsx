@@ -2,19 +2,15 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { tokens } from "@/lib/brand/tokens";
 import type { OwnershipDetail, OwnershipQueueFilter, OwnershipQueueRow } from "@/lib/ownership/review";
+import { field, mutedText, panel, primaryButton, radiusStyle, secondaryButton } from "@/lib/brand/ui";
 
-const radiusStyle = { borderRadius: tokens.radius };
-const primaryButtonClass =
-  "inline-flex items-center justify-center gap-2 bg-[var(--ts-accent)] px-4 py-2 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ts-accent)] disabled:cursor-not-allowed disabled:opacity-50";
-const ghostButtonClass =
-  "inline-flex items-center justify-center gap-2 border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2 text-sm font-medium text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-band-shows)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ts-accent)] disabled:cursor-not-allowed disabled:opacity-50";
-const cardClass = "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-3";
-const mutedClass = "text-sm text-[var(--ts-ink-muted-on-paper)]";
+const primaryButtonClass = `${primaryButton} justify-center gap-2 px-4 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ts-accent)] disabled:cursor-not-allowed disabled:opacity-50`;
+const ghostButtonClass = `${secondaryButton} inline-flex items-center justify-center gap-2 px-4 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ts-accent)] disabled:cursor-not-allowed disabled:opacity-50`;
+const cardClass = `${panel} px-4 py-3`;
+const mutedClass = `${mutedText} text-sm`;
 const kickerClass = "text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--ts-accent-text)]";
-const fieldClass =
-  "w-full border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-3 py-2 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none";
+
 const labelClass = "mb-1.5 block text-sm font-medium text-[var(--ts-ink-on-paper)]";
 
 const EMPTY = "No proofs need review.";
@@ -303,7 +299,7 @@ export function OwnershipReviewClient({
               onChange={(event) => setReason(event.target.value)}
               maxLength={500}
               rows={3}
-              className={fieldClass}
+              className={field}
               style={radiusStyle}
             />
             <button

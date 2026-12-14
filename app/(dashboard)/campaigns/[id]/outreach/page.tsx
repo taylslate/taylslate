@@ -14,10 +14,8 @@ import {
   redactScoredShowRecord,
 } from "@/lib/relay/contact-visibility";
 import { canReachOutMany } from "@/lib/relay/recipient";
-import { tokens } from "@/lib/brand/tokens";
 import Link from "next/link";
-
-const radiusStyle = { borderRadius: tokens.radius };
+import { radiusStyle } from "@/lib/brand/ui";
 
 export default async function CampaignOutreachPage({
   params,

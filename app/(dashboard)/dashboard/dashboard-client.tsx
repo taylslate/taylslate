@@ -6,6 +6,7 @@ import type { Show, UserRole } from "@/lib/data/types";
 import { isBrandSide } from "@/lib/nav/items";
 import { tokens } from "@/lib/brand/tokens";
 import { toDashboardData, type DashboardData } from "@/lib/data/dashboard-view";
+import { mutedText, panel, primaryButton } from "@/lib/brand/ui";
 
 function fmtDate(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString("en-US", {
@@ -46,11 +47,9 @@ const badgeColor: Record<BadgeTone, string> = {
   accent: "var(--ts-accent-text)",
 };
 
-const cardClass =
-  "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)]";
-const inkBtnClass =
-  "inline-flex items-center gap-2 bg-[var(--ts-accent)] px-4 py-2.5 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90";
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
+const cardClass = panel;
+const filledButton = `${primaryButton} gap-2 px-4 py-2.5 text-sm`;
+
 const pulseClass = "animate-pulse bg-[var(--ts-ink-on-paper)]/10";
 const columnGrid = "grid grid-cols-1 gap-6 lg:grid-cols-2";
 
@@ -176,7 +175,7 @@ export default function DashboardClient({
                 We&apos;ve saved your brand profile. When you start a campaign, we&apos;ll score 50–100 shows against your audience and surface the best matches. Most brands take 2–5 minutes from brief to IO.
               </p>
             </div>
-            <span className={`${inkBtnClass} whitespace-nowrap`} style={{ borderRadius: tokens.radius }}>
+            <span className={`${filledButton} whitespace-nowrap`} style={{ borderRadius: tokens.radius }}>
               Start a campaign
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M5 12h14M12 5l7 7-7 7" />
@@ -202,7 +201,7 @@ export default function DashboardClient({
                   : "Add your podcast or YouTube channel so brands can discover it and send sponsorship outreach."}
               </p>
             </div>
-            <span className={`${inkBtnClass} whitespace-nowrap`} style={{ borderRadius: tokens.radius }}>
+            <span className={`${filledButton} whitespace-nowrap`} style={{ borderRadius: tokens.radius }}>
               {role === "agent" ? "Import shows" : "Add a show"}
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M5 12h14M12 5l7 7-7 7" />
@@ -264,7 +263,7 @@ export default function DashboardClient({
         <div className="mb-8 flex items-center gap-3">
           <Link
             href="/shows"
-            className={inkBtnClass}
+            className={filledButton}
             style={{ borderRadius: tokens.radius }}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -310,14 +309,14 @@ export default function DashboardClient({
                 </p>
                 {isBrand && !showBrandEmptyCta && (
                   <div className="mt-4 text-center">
-                    <Link href="/campaigns" className={inkBtnClass} style={{ borderRadius: tokens.radius }}>
+                    <Link href="/campaigns" className={filledButton} style={{ borderRadius: tokens.radius }}>
                       Open campaigns
                     </Link>
                   </div>
                 )}
                 {!isBrand && !showShowEmptyCta && (
                   <div className="mt-4 text-center">
-                    <Link href="/shows" className={inkBtnClass} style={{ borderRadius: tokens.radius }}>
+                    <Link href="/shows" className={filledButton} style={{ borderRadius: tokens.radius }}>
                       View shows
                     </Link>
                   </div>
@@ -382,7 +381,7 @@ export default function DashboardClient({
                   <p className={`text-center text-sm ${mutedText}`}>No invoices yet.</p>
                   {!showShowEmptyCta && (
                     <div className="mt-4 text-center">
-                      <Link href="/deals" className={inkBtnClass} style={{ borderRadius: tokens.radius }}>
+                      <Link href="/deals" className={filledButton} style={{ borderRadius: tokens.radius }}>
                         Open deals
                       </Link>
                     </div>

@@ -3,14 +3,12 @@
 import { useState } from "react";
 import Link from "next/link";
 import SurfaceEditor from "@/components/shows/SurfaceEditor";
-import { tokens } from "@/lib/brand/tokens";
 import {
   sanitizeShowSurfaceDrafts,
   type SellableSurface,
   type ShowSurfaceDraft,
 } from "@/lib/shows/surfaces";
-
-const radiusStyle = { borderRadius: tokens.radius };
+import { radiusStyle } from "@/lib/brand/ui";
 
 function toDraft(surface: SellableSurface): ShowSurfaceDraft {
   return {
