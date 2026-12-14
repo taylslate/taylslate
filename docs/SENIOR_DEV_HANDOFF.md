@@ -5535,3 +5535,39 @@ After, all four rings are gold `rgb(140, 110, 31)`, 2px, offset 2px, radius 8px.
 - `lib/brand/ink-gold-surfaces.test.ts`
 - `AGENTS.md`, `CLAUDE.md`, `STATUS.md`, `TECHNICAL_SPEC.md` (the lines that described `--brand-*` or the share card)
 
+## Ownership page 500 and missing IO (2026-12-14)
+
+Two crashes. No new route, no auth change, no API change, no migration, no Supabase write, no Vercel env change. `lib/brand/tokens.css` was not edited. `error.tsx`, `not-found.tsx`, `lib/brand/ui.ts`, settings billing, `components/payments`, and `Sidebar.tsx` were not edited.
+
+### B1: `/settings/ownership` returned 500 for a show
+
+`app/(dashboard)/settings/ownership/page.tsx` is a server component. It called `ownershipView()`, which was exported from `ownership-client.tsx`, a client module. Next refuses that call: "Attempted to call ownershipView() from the server but ownershipView is on the client." The same call is on main `5e9c20c`. A show account that gets past sign-in and `requireShowProfile` hits it, and the route answers 500. A brand never reaches the call. The page still `redirect`s a signed-out visitor to `/login?next=/settings/ownership` and still calls `notFound()` when `requireShowProfile` fails. That is the brand path, and it is unchanged.
+
+`ownershipView` and its input and output types now live in `lib/ownership/view.ts`. The server page and the client component both import from there. The function body is the same. The client module no longer exports it. The page still imports the default `OwnershipClient` from the client module, which is the allowed server-to-client pattern.
+
+### B2: `/deals/[id]/io` crashed when no insertion order existed
+
+View IO on a deal card links here. The page loads the deal, then `GET /api/deals/[id]/io`. A 404 tries `POST /api/deals/[id]/io/generate`. When that returns 400 (the deal is not in `planning`, which is the usual case for a View IO link), the page used to mount `IOGeneratorForm` with no saved IO. The form's first state read is `(existingIO?.competitor_exclusion ?? deal.competitor_exclusion).join(", ")` in `components/io/IOGeneratorForm.tsx`. A deal body that omits `competitor_exclusion` throws `TypeError: Cannot read properties of undefined (reading 'join')`. There is no `error.tsx` on this route, so production shows the default "Application error" page. Dev shows the TypeError overlay. The form file was not edited.
+
+The page now returns before building the editor when no IO was loaded. A missing IO, a failed generate (including a 409 whose retry does not return an IO), and a thrown fetch all render the same in-app panel: "This IO isn't ready yet." and a link to `/deals/[id]`. The panel uses the existing paper, hairline, ink, and accent-text classes. When an IO is returned, the editor still mounts. Generate is still attempted on a 404. The API responses are unchanged, and the panel does not print the API error text.
+
+### Checks
+
+`npx tsc --noEmit --incremental false` is clean after `npx next build`, so it includes the generated route types.
+
+`npx vitest run --maxWorkers=4`: 580 files, 4796 passed, 41 skipped. The new ownership test reads `page.tsx` and requires `ownershipView` to come from `@/lib/ownership/view`, and requires the client import to be only the default component. Existing `ownershipView` cases now import that module. No ownership test pinned old colors. There was no IO page test, so none was rewritten for old copy. `app/(dashboard)/deals/[id]/io/page.test.tsx` is new: 404 then generate 400, a rejected deal fetch, and a 200 IO that still shows the editor.
+
+`npx eslint --max-warnings 0` on the six touched TypeScript files: 0 errors. `npm run lint` still reports 8 errors and 39 warnings in other files. None are in this change.
+
+`npx next build` compiled and generated 154 pages. `/settings/ownership` and `/deals/[id]/io` stayed dynamic. The throwaway preview used for the screenshots is not in the diff.
+
+### Security
+
+Both routes keep their previous gates. Ownership is still sign-in, then a show profile, or 404. The IO page is still the dashboard client page and still calls the same deal and IO endpoints. No new column is selected. The empty state does not echo database or API error text. A failed fetch test asserts the thrown message is not rendered.
+
+### Where
+
+- `lib/ownership/view.ts`
+- `app/(dashboard)/settings/ownership/page.tsx`, `ownership-client.tsx`, `ownership.test.tsx`
+- `app/(dashboard)/deals/[id]/io/page.tsx`, `page.test.tsx`
+
