@@ -5689,3 +5689,76 @@ Before and after were compared pixel for pixel (every channel byte). All eight p
 - `CLAUDE.md`, `AGENTS.md`, `STATUS.md` (where to import the class strings)
 - `app/(dashboard)/settings/api-keys/api-keys.test.tsx` (the settings-page hash)
 
+## Payment panel and billing status (2026-12-14)
+
+Brand style sweep, job 6 of 9. Audit findings F06 and F07. Started from `ca080a4`.
+
+F06: The settings card field painted Stripe's card element with the retired paper colors `#1c1915` and `#5c564c`. The deal page already used Ink & Gold. Both fields now read `stripeFieldHex` in `lib/brand/tokens.ts`. Text is `#141c2b` (`inkGoldHex.ink`, `--ts-ink-on-paper`). Placeholder is `#46526a` (`--ts-ink-muted-on-paper`). Stripe Elements paint in a cross-origin iframe and cannot read CSS variables. Existing token values were not changed.
+
+F07: The billing header printed `profiles.subscription_status` raw, so a brand with no subscription saw "none". `subscriptionStatusLabel` maps none to "No subscription", active to "Active", trialing to "Trial", past_due to "Payment past due", canceled to "Canceled", and incomplete to "Incomplete". Any other value renders nothing. The profile read and the snapshot passed to `BillingClient` are unchanged. `BillingClient` does not render the status.
+
+`CardForm`, `ConnectOnboarding`, `Wave12DealClient` (style constants and the Stripe colors only), and the billing page, view, and client import `lib/brand/ui.ts`. Where a local string differed in padding or width, that extra sits beside `primaryButton`, `secondaryButton`, `panel`, or `field`. The deal status-pill map is unchanged. `lib/brand/ui.test.ts` no longer excludes billing, `components/payments/`, or `Wave12DealClient` from the banned-constant scan.
+
+Payment logic, Stripe calls, PaymentIntent and SetupIntent flows, webhooks, fees, `lib/billing/plans.ts`, the deal state machine, and API routes were not edited. No new route. No auth change. No migration. No Vercel env change. `lib/brand/tokens.css` was not edited.
+
+### Checks
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run --maxWorkers=4`: 584 files, 4813 passed, 41 skipped. New tests: `lib/billing/subscription-status-label.test.ts` and `lib/brand/stripe-field.test.ts`. `lib/brand/ui.test.ts` dropped the exclusion for this lane. No existing test pinned the old card hex or the raw status word, so no assertion value was rewritten.
+
+`npm run lint` still reports the existing 8 errors and 39 warnings. None are in the files this job edited. `npx eslint` on those files is clean.
+
+`npx next build` compiled in 17.4s and generated 154 pages. The throwaway preview route is not in the route list.
+
+### Screenshots
+
+Local `npx next dev`. A throwaway page under `/auth/magic/style-preview` rendered mock billing snapshots and Stripe CardElement fields. The page was not committed. Nothing was written to the database. Desktop shots are 1280 wide.
+
+Billing after shots are `BillingSettingsView`. Before shots reconstruct the previous header, which printed the raw code, next to the same plan cards. Card and deal field shots are the Stripe card iframe. Computed color on the card-number input:
+
+- Settings field before: text `rgb(28, 25, 21)`, placeholder `rgb(92, 86, 76)`
+- Settings field after, and both deal field shots: text `rgb(20, 28, 43)`, placeholder `rgb(70, 82, 106)`
+
+The deal page payment panel shot is the real `Wave12DealClient` with a mock signed deal. The card field there stays behind "Add card on file" until Stripe config returns a publishable key. This environment has no Taylslate Stripe key, so that button is the live panel. The field colors above are the same `stripeFieldHex` the component passes.
+
+### Follow-ups
+
+Search of `app/` and `components/` for `#1c1915`, `#5c564c`, `#c17a45`, and `#f2ebe1`: no screen paints them. The remaining hits are test guards that assert the hex is absent:
+
+- `app/error-pages.test.tsx:56`
+- `app/onboarding/ink-gold.test.tsx:37`
+- `app/onboarding/ink-gold.test.tsx:38`
+- `app/auth/magic/page.test.tsx:37`
+- `app/auth/magic/page.test.tsx:38`
+- `app/(auth)/forgot-password/page.test.tsx:68`
+- `app/(auth)/forgot-password/page.test.tsx:69`
+- `app/(auth)/login/page.test.tsx:157`
+- `app/(auth)/login/page.test.tsx:158`
+- `app/(auth)/login/page.test.tsx:178`
+- `app/(auth)/reset-password/page.test.tsx:45`
+- `app/(auth)/reset-password/page.test.tsx:46`
+- `app/(auth)/reset-password/page.test.tsx:55`
+- `app/(auth)/reset-password/page.test.tsx:56`
+- `app/(auth)/reset-password/reset-password-form.test.tsx:53`
+- `app/(auth)/reset-password/reset-password-form.test.tsx:54`
+- `app/(auth)/signup/page.test.tsx:95`
+- `app/(auth)/signup/page.test.tsx:96`
+- `app/(auth)/signup/show/page.test.tsx:63`
+- `app/(auth)/signup/show/page.test.tsx:64`
+- `components/auth/show-email-code.test.tsx:39`
+- `components/auth/show-email-code.test.tsx:40`
+
+`:root` in `lib/brand/tokens.css` still holds the retired palette for email. It is outside `app/` and `components/` and was not edited.
+
+`app/(dashboard)/settings/ownership/`, `app/(dashboard)/deals/[id]/io/`, `components/layout/Sidebar.tsx`, and `lib/email/` still define their own style constants. Those lanes were not this job.
+
+### Where
+
+- `components/payments/CardForm.tsx`, `components/payments/ConnectOnboarding.tsx`
+- `components/deals/Wave12DealClient.tsx` (style constants and Stripe colors only)
+- `app/(dashboard)/settings/billing/page.tsx`, `billing-view.tsx`, `billing-client.tsx`
+- `lib/billing/subscription-status-label.ts`, `lib/billing/subscription-status-label.test.ts`
+- `lib/brand/tokens.ts` (`stripeFieldHex` only; existing values unchanged), `lib/brand/stripe-field.test.ts`, `lib/brand/ui.test.ts`
+- `CLAUDE.md`, `AGENTS.md`, `STATUS.md`
+

@@ -532,7 +532,7 @@ Ink & Gold is the live palette. `app/globals.css` sets the unwrapped defaults: c
 
 ## Conventions
 
-- Use `var(--ts-*)` from `lib/brand/tokens.css` for colors. The share card cannot read CSS variables, so it imports `inkGoldHex`. Buttons, panels, fields, and text colors are the class strings in `lib/brand/ui.ts`.
+- Use `var(--ts-*)` from `lib/brand/tokens.css` for colors. The share card cannot read CSS variables, so it imports `inkGoldHex`. Stripe card fields import `stripeFieldHex` from `lib/brand/tokens.ts` (ink `#141c2b`, muted `#46526a`) because Elements cannot read CSS variables. Buttons, panels, fields, and text colors are the class strings in `lib/brand/ui.ts`. The billing header uses `subscriptionStatusLabel` in `lib/billing/subscription-status-label.ts` instead of the raw subscription status.
 - File naming: lowercase with hyphens for files, PascalCase for components
 - All monetary values in USD, stored as numbers (not strings)
 - Dates stored as ISO strings, displayed with `toLocaleDateString()`

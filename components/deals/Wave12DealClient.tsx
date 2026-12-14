@@ -16,7 +16,16 @@ import IoPreviewFrame from "@/components/deals/IoPreviewFrame";
 import PaymentStatusList, { type DealPaymentView } from "@/components/deals/PaymentStatusList";
 import { derivePromoCode } from "@/lib/io/promo-code";
 import { formatDateOnly } from "@/lib/format/date-only";
-import { tokens } from "@/lib/brand/tokens";
+import { stripeFieldHex } from "@/lib/brand/tokens";
+import {
+  field,
+  inkText,
+  mutedText,
+  panel,
+  primaryButton,
+  radiusStyle,
+  secondaryButton,
+} from "@/lib/brand/ui";
 
 interface Props {
   deal: Wave12Deal;
@@ -80,22 +89,13 @@ const STATUS_LABEL: Record<Wave12DealStatus, string> = {
   cancelled: "Cancelled",
 };
 
-const radiusStyle = { borderRadius: tokens.radius };
-
-const inkText = "text-[var(--ts-ink-on-paper)]";
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
 const accentText = "text-[var(--ts-accent-text)]";
 const hairlineRule = "border-[var(--ts-hairline-on-paper)]";
-const panelClass = "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)]";
 const sectionHead = `mb-3 text-xs font-medium uppercase tracking-wider ${mutedText}`;
 const kickerClass =
   "text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--ts-accent-text)]";
-const inkBtnClass =
-  "inline-flex w-full items-center justify-center bg-[var(--ts-accent)] px-4 py-2.5 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
-const ghostBtnClass =
-  "inline-flex items-center justify-center border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2 text-sm font-medium text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-band-shows)] disabled:cursor-not-allowed disabled:opacity-50";
-const fieldClass =
-  "w-full border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-3 py-2 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none";
+const signButton = `${primaryButton} w-full justify-center px-4 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-50`;
+const quietButton = `${secondaryButton} inline-flex items-center justify-center px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50`;
 
 // Quiet paper washes. Same vocabulary as outreach status chips.
 const STATUS_COLOR: Record<Wave12DealStatus, string> = {
@@ -157,17 +157,16 @@ function DealCardSetupForm({
 
   return (
     <form onSubmit={handleSubmit} className="mt-3 space-y-3">
-      <div className={`px-3 py-3 ${panelClass}`} style={radiusStyle}>
+      <div className={`px-3 py-3 ${panel}`} style={radiusStyle}>
         <CardElement
           options={{
             style: {
               base: {
                 fontSize: "14px",
-                // Stripe paints this field in a cross-origin iframe, so it
-                // cannot read --ts-* variables. Matches .brand-app
-                // --ts-ink-on-paper (#141C2B) and --ts-ink-muted-on-paper (#46526A).
-                color: "#141C2B",
-                "::placeholder": { color: "#46526A" },
+                // Cross-origin iframe. stripeFieldHex is --ts-ink-on-paper
+                // and --ts-ink-muted-on-paper.
+                color: stripeFieldHex.text,
+                "::placeholder": { color: stripeFieldHex.placeholder },
               },
             },
           }}
@@ -176,7 +175,7 @@ function DealCardSetupForm({
       <button
         type="submit"
         disabled={!stripe || saving}
-        className={inkBtnClass}
+        className={signButton}
         style={radiusStyle}
       >
         {saving ? "Saving card..." : "Save card on file"}
@@ -471,7 +470,7 @@ export default function Wave12DealClient({
 
       <div className="px-4 py-6 sm:px-8">
       {signingParam && (
-        <div className={`mb-4 p-3 text-sm ${panelClass} ${inkText}`} style={radiusStyle}>
+        <div className={`mb-4 p-3 text-sm ${panel} ${inkText}`} style={radiusStyle}>
           {awaitingSignatureConfirmation ? (
             <>Confirming your signature with DocuSign — this page updates automatically once the webhook lands…</>
           ) : (
@@ -482,7 +481,7 @@ export default function Wave12DealClient({
         </div>
       )}
       {error && (
-        <div className={`mb-4 p-3 text-sm ${panelClass} ${accentText}`} style={radiusStyle}>
+        <div className={`mb-4 p-3 text-sm ${panel} ${accentText}`} style={radiusStyle}>
           {error}
         </div>
       )}
@@ -495,7 +494,7 @@ export default function Wave12DealClient({
 
         {/* Sidebar */}
         <div className="space-y-4">
-          <div className={`p-5 ${panelClass}`} style={radiusStyle}>
+          <div className={`p-5 ${panel}`} style={radiusStyle}>
             <h2 className={sectionHead}>
               Agreed terms
             </h2>
@@ -524,7 +523,7 @@ export default function Wave12DealClient({
 
           {/* Promo code — brand-editable at IO time (planning), else read-only. */}
           {canEditPromo ? (
-            <div className={`p-5 ${panelClass}`} style={radiusStyle}>
+            <div className={`p-5 ${panel}`} style={radiusStyle}>
               <h2 className={sectionHead}>
                 Promo code
               </h2>
@@ -535,7 +534,7 @@ export default function Wave12DealClient({
                   setPromoSaved(false);
                 }}
                 placeholder="e.g. HUBERMAN"
-                className={`${fieldClass} font-mono uppercase tracking-wide`}
+                className={`${field} font-mono uppercase tracking-wide`}
                 style={radiusStyle}
               />
               <p className={`mt-2 text-xs ${mutedText}`}>
@@ -546,7 +545,7 @@ export default function Wave12DealClient({
                 <button
                   onClick={savePromoCode}
                   disabled={savingPromo}
-                  className={ghostBtnClass}
+                  className={quietButton}
                   style={radiusStyle}
                 >
                   {savingPromo ? "Saving…" : "Save promo code"}
@@ -560,7 +559,7 @@ export default function Wave12DealClient({
             </div>
           ) : (
             deal.promo_code && (
-              <div className={`p-5 ${panelClass}`} style={radiusStyle}>
+              <div className={`p-5 ${panel}`} style={radiusStyle}>
                 <h2 className={sectionHead}>
                   Promo code
                 </h2>
@@ -574,7 +573,7 @@ export default function Wave12DealClient({
           {/* Tracking link — generated on read, read-only for both roles.
               Omitted cleanly when the brand has no website on file. */}
           {trackingLink && (
-            <div className={`p-5 ${panelClass}`} style={radiusStyle}>
+            <div className={`p-5 ${panel}`} style={radiusStyle}>
               <h2 className={sectionHead}>
                 Tracking link
               </h2>
@@ -588,7 +587,7 @@ export default function Wave12DealClient({
               <div className="mt-3 flex items-center gap-3">
                 <button
                   onClick={copyTrackingLink}
-                  className={ghostBtnClass}
+                  className={quietButton}
                   style={radiusStyle}
                 >
                   Copy link
@@ -606,7 +605,7 @@ export default function Wave12DealClient({
               link), generated on read, read-only for both roles. The show is
               who pastes it. Omitted cleanly when there's nothing actionable. */}
           {showNotesBlurb && (
-            <div className={`p-5 ${panelClass}`} style={radiusStyle}>
+            <div className={`p-5 ${panel}`} style={radiusStyle}>
               <h2 className={sectionHead}>
                 Show notes
               </h2>
@@ -619,7 +618,7 @@ export default function Wave12DealClient({
               <div className="mt-3 flex items-center gap-3">
                 <button
                   onClick={copyBlurb}
-                  className={ghostBtnClass}
+                  className={quietButton}
                   style={radiusStyle}
                 >
                   Copy blurb
@@ -639,7 +638,7 @@ export default function Wave12DealClient({
             proposals={makeGoods}
           />
 
-          <div className={`p-5 ${panelClass}`} style={radiusStyle}>
+          <div className={`p-5 ${panel}`} style={radiusStyle}>
             <h2 className={sectionHead}>
               Signature status
             </h2>
@@ -662,7 +661,7 @@ export default function Wave12DealClient({
               <button
                 onClick={sendToDocuSign}
                 disabled={signing}
-                className={`mt-4 ${inkBtnClass}`}
+                className={`mt-4 ${signButton}`}
                 style={radiusStyle}
               >
                 {signing ? "Opening DocuSign…" : "Sign IO"}
@@ -671,7 +670,7 @@ export default function Wave12DealClient({
           </div>
 
           {(needsPaymentMethod || hasPaymentMethod) && (
-            <div className={`p-5 ${panelClass}`} style={radiusStyle}>
+            <div className={`p-5 ${panel}`} style={radiusStyle}>
               <h2 className={sectionHead}>
                 Payment method
               </h2>
@@ -708,7 +707,7 @@ export default function Wave12DealClient({
                     <button
                       onClick={loadPaymentForm}
                       disabled={loadingStripe}
-                      className={`mt-3 ${inkBtnClass}`}
+                      className={`mt-3 ${signButton}`}
                       style={radiusStyle}
                     >
                       {loadingStripe ? "Loading Stripe..." : "Add card on file"}
@@ -742,12 +741,12 @@ export default function Wave12DealClient({
 
           {/* Actions */}
           {(canSign || isCancellable) && (
-            <div className={`space-y-3 p-5 ${panelClass}`} style={radiusStyle}>
+            <div className={`space-y-3 p-5 ${panel}`} style={radiusStyle}>
               {canSign && (
                 <button
                   onClick={sendToDocuSign}
                   disabled={signing || cancelling}
-                  className={inkBtnClass}
+                  className={signButton}
                   style={radiusStyle}
                 >
                   {signing ? "Opening DocuSign…" : "Sign IO"}
@@ -757,7 +756,7 @@ export default function Wave12DealClient({
                 <button
                   onClick={() => setShowCancelForm(true)}
                   disabled={signing || cancelling}
-                  className={`w-full ${ghostBtnClass}`}
+                  className={`w-full ${quietButton}`}
                   style={radiusStyle}
                 >
                   Cancel deal
@@ -770,7 +769,7 @@ export default function Wave12DealClient({
                     onChange={(e) => setCancelReason(e.target.value)}
                     placeholder="Reason (optional)"
                     rows={3}
-                    className={fieldClass}
+                    className={field}
                     style={radiusStyle}
                   />
                   <div className="flex justify-end gap-2">
@@ -784,7 +783,7 @@ export default function Wave12DealClient({
                     <button
                       onClick={cancelDeal}
                       disabled={cancelling}
-                      className={`${ghostBtnClass} ${accentText}`}
+                      className={`${quietButton} ${accentText}`}
                       style={radiusStyle}
                     >
                       {cancelling ? "Cancelling…" : "Confirm cancel"}
@@ -795,7 +794,7 @@ export default function Wave12DealClient({
             </div>
           )}
           {grossPerEp != null && (
-            <div className={`p-5 text-sm ${panelClass}`} style={radiusStyle}>
+            <div className={`p-5 text-sm ${panel}`} style={radiusStyle}>
               ${grossPerEp}
             </div>
           )}

@@ -128,7 +128,7 @@ New and restyled surfaces use `--ts-*` tokens only. `globals.css` no longer defi
 
 ## Conventions
 
-- Use `var(--ts-*)` from `lib/brand/tokens.css` / `lib/brand/tokens.ts` for colors. The share card imports `inkGoldHex` because ImageResponse cannot read CSS variables.
+- Use `var(--ts-*)` from `lib/brand/tokens.css` / `lib/brand/tokens.ts` for colors. The share card imports `inkGoldHex` because ImageResponse cannot read CSS variables. Stripe card fields import `stripeFieldHex` (text `#141c2b`, placeholder `#46526a`) because Elements paint in a cross-origin iframe and cannot read `--ts-*` variables. Billing shows `subscriptionStatusLabel` (`lib/billing/subscription-status-label.ts`) instead of the raw `subscription_status` code.
 - Buttons, cards, fields, and the two text colors come from `lib/brand/ui.ts` (`primaryButton`, `secondaryButton`, `inkFilledButton`, `panel`, `field`, `mutedText`, `inkText`, `radiusStyle`). Add padding beside the string when a screen already uses a different size. Do not paste a second copy of the fill or the hairline.
 - File naming: lowercase-with-hyphens for files, PascalCase for components.
 - Monetary values in USD as numbers (not strings). Dates as ISO strings, displayed via `toLocaleDateString()`.

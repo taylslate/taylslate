@@ -3,17 +3,11 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { PLANS, listPublicPlans, type PlanId } from "@/lib/billing/plans";
-import { tokens } from "@/lib/brand/tokens";
+import { inkText, mutedText, panel, primaryButton, radiusStyle, secondaryButton } from "@/lib/brand/ui";
 
-const radiusStyle = { borderRadius: tokens.radius };
-const inkText = "text-[var(--ts-ink-on-paper)]";
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
 const accentText = "text-[var(--ts-accent-text)]";
-const panelClass = "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)]";
-const inkBtnClass =
-  "inline-flex items-center bg-[var(--ts-accent)] px-4 py-2 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
-const ghostBtnClass =
-  "inline-flex items-center justify-center border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] text-sm font-medium text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-band-shows)] disabled:cursor-not-allowed disabled:opacity-50";
+const upgradeButton = `${primaryButton} px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50`;
+const downgradeButton = `${secondaryButton} inline-flex items-center justify-center text-sm disabled:cursor-not-allowed disabled:opacity-50`;
 
 export interface BillingProfileSnapshot {
   plan: PlanId;
@@ -116,7 +110,7 @@ export default function BillingClient({
             plan.id !== "pay_as_you_go" &&
             plan.monthlyBaseCents > currentBase;
           return (
-            <div key={plan.id} className={`p-4 ${panelClass}`} style={radiusStyle}>
+            <div key={plan.id} className={`p-4 ${panel}`} style={radiusStyle}>
               <div className="mb-0.5 flex items-center justify-between gap-2">
                 <h2 className={`font-semibold ${inkText}`}>{plan.label}</h2>
                 {isCurrent && (
@@ -146,7 +140,7 @@ export default function BillingClient({
                     handleUpgrade(plan.id);
                   }}
                   disabled={isPending}
-                  className={`mt-4 ${inkBtnClass}`}
+                  className={`mt-4 ${upgradeButton}`}
                   style={radiusStyle}
                   aria-label={`Upgrade to ${plan.label}`}
                 >
@@ -159,7 +153,7 @@ export default function BillingClient({
       </div>
 
       {initial.plan !== "pay_as_you_go" && (
-        <div className={`mb-6 p-5 ${panelClass}`} style={radiusStyle}>
+        <div className={`mb-6 p-5 ${panel}`} style={radiusStyle}>
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <h2 className={`font-semibold ${inkText}`}>
@@ -174,7 +168,7 @@ export default function BillingClient({
               type="button"
               onClick={handleDowngrade}
               disabled={isPending}
-              className={`px-4 py-2 ${ghostBtnClass}`}
+              className={`px-4 py-2 ${downgradeButton}`}
               style={radiusStyle}
             >
               {isPending ? "Working…" : "Downgrade"}

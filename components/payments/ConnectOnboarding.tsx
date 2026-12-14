@@ -1,15 +1,11 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { tokens } from "@/lib/brand/tokens";
+import { inkText, mutedText, panel, primaryButton, radiusStyle } from "@/lib/brand/ui";
 
-const radiusStyle = { borderRadius: tokens.radius };
-const inkText = "text-[var(--ts-ink-on-paper)]";
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
 const accentText = "text-[var(--ts-accent-text)]";
-const panelClass = "mb-6 border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] p-5";
-const inkBtnClass =
-  "inline-flex items-center bg-[var(--ts-accent)] px-4 py-2 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
+const paymentPanel = `mb-6 p-5 ${panel}`;
+const connectButton = `${primaryButton} px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50`;
 
 interface ConnectStatus {
   connected: boolean;
@@ -64,7 +60,7 @@ export default function ConnectOnboarding() {
 
   if (loading) {
     return (
-      <div className={panelClass} style={radiusStyle}>
+      <div className={paymentPanel} style={radiusStyle}>
         <h2 className={`mb-4 font-semibold ${inkText}`}>Receive Payments</h2>
         <p className={`text-sm ${mutedText}`}>Loading payout status...</p>
       </div>
@@ -75,7 +71,7 @@ export default function ConnectOnboarding() {
   const isPartiallyOnboarded = status?.connected && !isFullyOnboarded;
 
   return (
-    <div className={panelClass} style={radiusStyle}>
+    <div className={paymentPanel} style={radiusStyle}>
       <h2 className={`mb-4 font-semibold ${inkText}`}>Receive Payments</h2>
 
       {isFullyOnboarded ? (
@@ -105,7 +101,7 @@ export default function ConnectOnboarding() {
           <button
             onClick={handleConnect}
             disabled={actionLoading}
-            className={inkBtnClass}
+            className={connectButton}
             style={radiusStyle}
           >
             {actionLoading ? "Redirecting..." : isPartiallyOnboarded ? "Continue Setup" : "Connect Bank Account"}

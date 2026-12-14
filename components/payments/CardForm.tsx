@@ -3,15 +3,12 @@
 import { useState, useEffect } from "react";
 import { loadStripe, Stripe } from "@stripe/stripe-js";
 import { Elements, CardElement, useStripe, useElements } from "@stripe/react-stripe-js";
-import { tokens } from "@/lib/brand/tokens";
+import { stripeFieldHex } from "@/lib/brand/tokens";
+import { inkText, mutedText, panel, primaryButton, radiusStyle } from "@/lib/brand/ui";
 
-const radiusStyle = { borderRadius: tokens.radius };
-const inkText = "text-[var(--ts-ink-on-paper)]";
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
 const accentText = "text-[var(--ts-accent-text)]";
-const panelClass = "mb-6 border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] p-5";
-const inkBtnClass =
-  "inline-flex items-center bg-[var(--ts-accent)] px-4 py-2 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
+const paymentPanel = `mb-6 p-5 ${panel}`;
+const saveButton = `${primaryButton} px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50`;
 
 interface PaymentMethod {
   id: string;
@@ -63,17 +60,16 @@ function AddCardForm({ clientSecret, onSuccess }: { clientSecret: string; onSucc
 
   return (
     <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-      <div className="border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] p-3" style={radiusStyle}>
+      <div className={`p-3 ${panel}`} style={radiusStyle}>
         <CardElement
           options={{
             style: {
               base: {
                 fontSize: "14px",
-                // Stripe paints this field in a cross-origin iframe, so it
-                // cannot read --ts-* variables. Matches --ts-ink-on-paper
+                // Cross-origin iframe. stripeFieldHex is --ts-ink-on-paper
                 // and --ts-ink-muted-on-paper.
-                color: "#1c1915",
-                "::placeholder": { color: "#5c564c" },
+                color: stripeFieldHex.text,
+                "::placeholder": { color: stripeFieldHex.placeholder },
               },
             },
           }}
@@ -83,7 +79,7 @@ function AddCardForm({ clientSecret, onSuccess }: { clientSecret: string; onSucc
         <button
           type="submit"
           disabled={!stripe || saving}
-          className={inkBtnClass}
+          className={saveButton}
           style={radiusStyle}
         >
           {saving ? "Saving..." : "Save Card"}
@@ -167,7 +163,7 @@ export default function CardForm() {
 
   if (loading) {
     return (
-      <div className={panelClass} style={radiusStyle}>
+      <div className={paymentPanel} style={radiusStyle}>
         <h2 className={`mb-4 font-semibold ${inkText}`}>Payment Methods</h2>
         <p className={`text-sm ${mutedText}`}>Loading payment methods...</p>
       </div>
@@ -175,7 +171,7 @@ export default function CardForm() {
   }
 
   return (
-    <div className={panelClass} style={radiusStyle}>
+    <div className={paymentPanel} style={radiusStyle}>
       <h2 className={`mb-4 font-semibold ${inkText}`}>Payment Methods</h2>
 
       {paymentMethods.length > 0 ? (
@@ -216,7 +212,7 @@ export default function CardForm() {
       ) : (
         <button
           onClick={handleAddCard}
-          className={inkBtnClass}
+          className={saveButton}
           style={radiusStyle}
         >
           Add Payment Method
