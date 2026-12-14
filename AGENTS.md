@@ -532,7 +532,7 @@ Ink & Gold is the live palette. `app/globals.css` sets the unwrapped defaults: c
 
 ## Conventions
 
-- Use `var(--ts-*)` from `lib/brand/tokens.css` for colors. The share card cannot read CSS variables, so it imports `inkGoldHex`.
+- Use `var(--ts-*)` from `lib/brand/tokens.css` for colors. The share card cannot read CSS variables, so it imports `inkGoldHex`. Buttons, panels, fields, and text colors are the class strings in `lib/brand/ui.ts`.
 - File naming: lowercase with hyphens for files, PascalCase for components
 - All monetary values in USD, stored as numbers (not strings)
 - Dates stored as ISO strings, displayed with `toLocaleDateString()`

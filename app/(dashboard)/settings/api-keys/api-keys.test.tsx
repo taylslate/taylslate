@@ -312,8 +312,9 @@ describe("settings index card", () => {
       ""
     );
     expect(without).not.toContain("/settings/api-keys");
+    // Settings page class strings now come from lib/brand/ui.ts.
     expect(createHash("sha256").update(without).digest("hex")).toBe(
-      "416458575de174fb08f421c1de95dbf093472911c8773736ea2f747dc0a0a6bd"
+      "09dd89926900e4e69063ab7923ee9c356bb4872978a4408f691bf9d7cf38afc7"
     );
     expect(readFileSync(join(process.cwd(), "app/(dashboard)/settings/api-keys/api-keys-client.tsx"), "utf8"))
       .not.toMatch(/localStorage|sessionStorage|console\.log/);

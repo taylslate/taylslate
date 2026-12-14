@@ -77,26 +77,19 @@ import {
   ShowAnnotations,
 } from "@/components/discovery/FounderAnnotations";
 import MarketSignals from "@/components/discovery/MarketSignals";
-import { tokens } from "@/lib/brand/tokens";
 import {
   computeMarketSignals,
   recordedPricing,
   type MarketSignal,
 } from "@/lib/discovery/market-signals";
+import { fieldSurface, inkText, mutedText, panel, primaryButton, radiusStyle } from "@/lib/brand/ui";
 
-const radiusStyle = { borderRadius: tokens.radius };
-
-const inkText = "text-[var(--ts-ink-on-paper)]";
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
 const accentText = "text-[var(--ts-accent-text)]";
 const kickerClass =
   "text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--ts-accent-text)]";
-const panelClass =
-  "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)]";
-const inkBtnClass =
-  "inline-flex items-center justify-center gap-2 bg-[var(--ts-accent)] px-5 py-2 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
-const fieldClass =
-  "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] text-[var(--ts-ink-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none disabled:opacity-50";
+
+const filledButton = `${primaryButton} justify-center gap-2 px-5 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50`;
+const textField = `${fieldSurface} focus:border-[var(--ts-accent)] focus:outline-none disabled:opacity-50`;
 const accentLinkClass =
   "font-medium text-[var(--ts-accent-text)] hover:underline disabled:cursor-not-allowed disabled:no-underline disabled:opacity-40";
 const mutedLinkClass =
@@ -938,7 +931,7 @@ function TieredScoredUniverse({
           <p className={kickerClass}>For brands</p>
           <Link
             href={`/campaigns/${campaignId}/learning`}
-            className={`ml-auto px-3 py-1.5 text-xs ${fieldClass}`}
+            className={`ml-auto px-3 py-1.5 text-xs ${textField}`}
             style={radiusStyle}
           >
             What we learned
@@ -946,7 +939,7 @@ function TieredScoredUniverse({
           <button
             onClick={onRerun}
             disabled={rerunning}
-            className={`px-3 py-1.5 text-xs ${fieldClass} disabled:cursor-not-allowed`}
+            className={`px-3 py-1.5 text-xs ${textField} disabled:cursor-not-allowed`}
             style={radiusStyle}
           >
             {rerunning ? "Re-running…" : "Re-run discovery"}
@@ -1097,7 +1090,7 @@ function TieredScoredUniverse({
             onClick={goToPlan}
             disabled={!canBuild || handingOff}
             aria-label="Media plan — next"
-            className={`px-6 py-2.5 text-sm font-semibold ${inkBtnClass}`}
+            className={`px-6 py-2.5 text-sm font-semibold ${filledButton}`}
             style={radiusStyle}
           >
             {handingOff ? "Opening…" : "Media plan — next"}
@@ -1150,7 +1143,7 @@ function TestSection({
   const remaining = shows.length - shown.length;
 
   return (
-    <section data-testid="tier-test" className={panelClass} style={radiusStyle}>
+    <section data-testid="tier-test" className={panel} style={radiusStyle}>
       <div className={`border-b ${hairlineRule} px-4 py-3`}>
         <SectionHeading
           title="Test portfolio"
@@ -1240,7 +1233,7 @@ function ScaleSection({
   const remaining = shows.length - shown.length;
 
   return (
-    <section data-testid="tier-scale" className={panelClass} style={radiusStyle}>
+    <section data-testid="tier-scale" className={panel} style={radiusStyle}>
       <div className={`border-b ${hairlineRule} px-4 py-3`}>
         <SectionHeading
           title="Scale tier"
@@ -1324,7 +1317,7 @@ function BenchSection({
   const remaining = shows.length - shown.length;
 
   return (
-    <section data-testid="tier-bench" className={panelClass} style={radiusStyle}>
+    <section data-testid="tier-bench" className={panel} style={radiusStyle}>
       <button
         onClick={() => setOpen((v) => !v)}
         className={`flex w-full items-center gap-2 px-4 py-3 text-sm font-semibold ${mutedText}`}
@@ -1928,7 +1921,7 @@ function ShowOverrideControls({
           onChange={(e) =>
             onPlacementOverride(entry.showId, e.target.value as Placement)
           }
-          className={`px-1.5 py-0.5 ${fieldClass}`}
+          className={`px-1.5 py-0.5 ${textField}`}
           style={radiusStyle}
         >
           {PLACEMENTS.map((p) => (
@@ -1955,7 +1948,7 @@ function ShowOverrideControls({
               if (e.key === "Enter") commitCpm();
               if (e.key === "Escape") setEditing(false);
             }}
-            className={`w-16 px-1.5 py-0.5 ${fieldClass}`}
+            className={`w-16 px-1.5 py-0.5 ${textField}`}
             style={radiusStyle}
           />
         ) : (
@@ -2329,7 +2322,7 @@ function CenteredState({
       {action && (
         <button
           onClick={action.onClick}
-          className={`mt-2 ${inkBtnClass}`}
+          className={`mt-2 ${filledButton}`}
           style={radiusStyle}
         >
           {action.label}

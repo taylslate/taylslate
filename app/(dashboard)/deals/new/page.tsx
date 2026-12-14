@@ -5,17 +5,14 @@ import { useRouter } from "next/navigation";
 import type { Placement, PriceType, Show } from "@/lib/data";
 import { ENABLED_AD_TYPES } from "@/lib/deals/ad-type";
 import { splitPackageCents } from "@/lib/deals/package-lines";
-import { tokens } from "@/lib/brand/tokens";
+import { inkText, mutedText, panel, radiusStyle } from "@/lib/brand/ui";
 
-const radiusStyle = { borderRadius: tokens.radius };
-const inkText = "text-[var(--ts-ink-on-paper)]";
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
 const kickerClass =
   "text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--ts-accent-text)]";
 const inputClass =
   "min-w-0 w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2.5 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none";
 const labelClass = "mb-1.5 block text-sm font-medium text-[var(--ts-ink-on-paper)]";
-const panelClass = "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] p-5";
+const paddedPanel = `${panel} p-5`;
 const chipOn =
   "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-band-brands)] text-[var(--ts-ink-on-paper)]";
 const chipOff =
@@ -262,7 +259,7 @@ export default function NewDealPage() {
         </div>
 
         {/* Agency (optional) */}
-        <div className={panelClass} style={radiusStyle}>
+        <div className={paddedPanel} style={radiusStyle}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <label className={`text-sm font-medium ${inkText}`}>Agency</label>
             <button

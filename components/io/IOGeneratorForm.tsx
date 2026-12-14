@@ -3,26 +3,20 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { tokens } from "@/lib/brand/tokens";
 import { NO_VERIFIED_OWNER } from "@/lib/deals/package-lines";
 import { MASKED_CONTACT } from "@/lib/relay/io-contact";
 import DeliveryProof from "@/components/io/DeliveryProof";
 import type { Deal, Show, InsertionOrder, Profile, IOLineItem, Placement, IoPayer } from "@/lib/data/types";
+import { inkText, mutedText, panel, primaryButton, radiusStyle, secondaryButton } from "@/lib/brand/ui";
 
-const radiusStyle = { borderRadius: tokens.radius };
-const inkText = "text-[var(--ts-ink-on-paper)]";
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
 const accentText = "text-[var(--ts-accent-text)]";
 const kickerClass =
   "text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--ts-accent-text)]";
-const panelClass =
-  "mb-6 border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] p-5";
+const paddedPanel = `${panel} mb-6 p-5`;
 const sectionHead =
   "mb-4 text-sm font-semibold uppercase tracking-wider text-[var(--ts-ink-on-paper)]";
-const inkBtnClass =
-  "inline-flex items-center justify-center gap-2 bg-[var(--ts-accent)] px-5 py-2.5 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
-const ghostBtnClass =
-  "inline-flex items-center justify-center gap-2 border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-5 py-2.5 text-sm font-medium text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-band-shows)] disabled:cursor-not-allowed disabled:opacity-50";
+const filledButton = `${primaryButton} justify-center gap-2 px-5 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-50`;
+const ghostBtnClass = `${secondaryButton} inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-50`;
 const netDueClass =
   "w-full border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-band-brands)] px-3 py-2 text-sm font-semibold text-[var(--ts-ink-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none";
 
@@ -505,7 +499,7 @@ export default function IOGeneratorForm({
       </div>
 
       {/* IO Number */}
-      <div className={panelClass} style={radiusStyle}>
+      <div className={paddedPanel} style={radiusStyle}>
         <div className="flex items-center justify-between gap-3">
           <div>
             <span className={`text-xs font-medium uppercase tracking-wider ${mutedText}`}>IO Number</span>
@@ -529,7 +523,7 @@ export default function IOGeneratorForm({
       </div>
 
       {/* Advertiser */}
-      <section className={panelClass} style={radiusStyle}>
+      <section className={paddedPanel} style={radiusStyle}>
         <h2 className={sectionHead}>Advertiser</h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
@@ -562,7 +556,7 @@ export default function IOGeneratorForm({
       </section>
 
       {/* Publisher */}
-      <section className={panelClass} style={radiusStyle}>
+      <section className={paddedPanel} style={radiusStyle}>
         <h2 className={sectionHead}>Publisher</h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
@@ -596,7 +590,7 @@ export default function IOGeneratorForm({
 
       {/* Agency */}
       {(isEditing || agencyCompany) && (
-        <section className={panelClass} style={radiusStyle}>
+        <section className={paddedPanel} style={radiusStyle}>
           <h2 className={sectionHead}>Agency</h2>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
@@ -648,7 +642,7 @@ export default function IOGeneratorForm({
       )}
 
       {/* Line Items */}
-      <section className={panelClass} style={radiusStyle}>
+      <section className={paddedPanel} style={radiusStyle}>
         <div className="flex items-center justify-between mb-4">
           <h2 className={`${sectionHead} mb-0`}>Line Items</h2>
           {isEditing && (
@@ -940,7 +934,7 @@ export default function IOGeneratorForm({
       </section>
 
       {/* Terms */}
-      <section className={panelClass} style={radiusStyle}>
+      <section className={paddedPanel} style={radiusStyle}>
         <h2 className={sectionHead}>Terms &amp; Conditions</h2>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
@@ -1075,7 +1069,7 @@ export default function IOGeneratorForm({
 
       {/* Signature section (view mode, existing signed IO) */}
       {!isEditing && hasExistingIO && savedIO?.signed_at && (
-        <section className={panelClass} style={radiusStyle}>
+        <section className={paddedPanel} style={radiusStyle}>
           <h2 className={sectionHead}>Signed</h2>
           <div className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
             <div>
@@ -1119,7 +1113,7 @@ export default function IOGeneratorForm({
               <button
                 onClick={handleSave}
                 disabled={isSaving}
-                className={inkBtnClass} style={radiusStyle}
+                className={filledButton} style={radiusStyle}
               >
                 {isSaving ? "Sending..." : "Send IO"}
               </button>
@@ -1141,7 +1135,7 @@ export default function IOGeneratorForm({
         <button
           onClick={() => setShowSendConfirm(true)}
           disabled={isSending}
-          className={inkBtnClass} style={radiusStyle}
+          className={filledButton} style={radiusStyle}
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
             <line x1="22" y1="2" x2="11" y2="13" />
@@ -1154,7 +1148,7 @@ export default function IOGeneratorForm({
             type="button"
             onClick={handleDocuSign}
             disabled={isDocuSigning || verifiedOwner !== "yes"}
-            className={inkBtnClass}
+            className={filledButton}
             style={radiusStyle}
           >
             {isDocuSigning ? "Opening DocuSign..." : "Send via DocuSign"}
@@ -1170,7 +1164,7 @@ export default function IOGeneratorForm({
           <button
             onClick={handleGenerateInvoice}
             disabled={isGeneratingInvoice}
-            className={inkBtnClass} style={radiusStyle}
+            className={filledButton} style={radiusStyle}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
@@ -1224,7 +1218,7 @@ export default function IOGeneratorForm({
               <button
                 onClick={handleSendEmail}
                 disabled={isSending}
-                className={inkBtnClass} style={radiusStyle}
+                className={filledButton} style={radiusStyle}
               >
                 {isSending ? (
                   <>

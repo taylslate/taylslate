@@ -13,7 +13,6 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { tokens } from "@/lib/brand/tokens";
 import type {
   BriefChangedField,
   BriefChangedFieldKey,
@@ -28,6 +27,7 @@ import ReturningCheckIn, {
   type CheckInDelta,
   type PriorBriefValues,
 } from "./returning-check-in";
+import { fieldSurface, radiusStyle } from "@/lib/brand/ui";
 
 export interface ReturningContext {
   patternId: string;
@@ -43,12 +43,9 @@ interface Props {
 
 const MAX_GOALS = 3;
 
-const radiusStyle = { borderRadius: tokens.radius };
+const controlClass = `${fieldSurface} text-sm placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none`;
 
-const controlClass =
-  "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none";
-
-const fieldClass = `w-full px-4 py-2.5 ${controlClass}`;
+const textField = `w-full px-4 py-2.5 ${controlClass}`;
 
 const labelClass = "mb-2 block text-sm font-medium";
 
@@ -516,7 +513,7 @@ export default function BriefIntakeForm({
                 onChange={(e) => setCustomerText(e.target.value)}
                 rows={4}
                 placeholder="Who buys this? What do they care about? What's worked before?"
-                className={`${fieldClass} resize-none`}
+                className={`${textField} resize-none`}
                 style={radiusStyle}
               />
             </section>
@@ -590,7 +587,7 @@ export default function BriefIntakeForm({
                 value={goalsContext}
                 onChange={(e) => setGoalsContext(e.target.value)}
                 placeholder="Anything we should know about these goals?"
-                className={`mt-2 ${fieldClass}`}
+                className={`mt-2 ${textField}`}
                 style={radiusStyle}
               />
             </div>
@@ -681,7 +678,7 @@ export default function BriefIntakeForm({
                 onChange={(e) => setExclusions(e.target.value)}
                 rows={2}
                 placeholder="Competitors we shouldn't appear next to, topics we want to avoid."
-                className={`${fieldClass} resize-none`}
+                className={`${textField} resize-none`}
                 style={radiusStyle}
               />
             </div>

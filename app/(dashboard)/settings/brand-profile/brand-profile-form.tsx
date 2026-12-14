@@ -7,18 +7,11 @@ import type {
   BrandProfile,
   BrandTargetGender,
 } from "@/lib/data/types";
-import { tokens } from "@/lib/brand/tokens";
+import { field, inkText, mutedText, panel, primaryButton, radiusStyle } from "@/lib/brand/ui";
 
-const radiusStyle = { borderRadius: tokens.radius };
-
-const inkText = "text-[var(--ts-ink-on-paper)]";
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
 const hairlineRule = "border-[var(--ts-hairline-on-paper)]";
-const panelClass = "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)]";
-const fieldClass =
-  "w-full border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-3 py-2 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none";
-const inkBtnClass =
-  "inline-flex items-center gap-2 bg-[var(--ts-accent)] px-6 py-2.5 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40";
+
+const filledButton = `${primaryButton} gap-2 px-6 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-40`;
 const kickerClass =
   "text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--ts-accent-text)]";
 const chipOn = `border ${hairlineRule} bg-[var(--ts-band-brands)] ${inkText}`;
@@ -183,7 +176,7 @@ export default function BrandProfileForm({ profile }: { profile: BrandProfile | 
             maxLength={MAX_BRAND_NAME}
             required
             placeholder="e.g. Aurora Sleep"
-            className={fieldClass}
+            className={field}
             style={radiusStyle}
           />
           <Hint>
@@ -197,7 +190,7 @@ export default function BrandProfileForm({ profile }: { profile: BrandProfile | 
             onChange={(e) => setIdentity(e.target.value)}
             rows={4}
             placeholder="Start typing..."
-            className={`${fieldClass} resize-none`}
+            className={`${field} resize-none`}
             style={radiusStyle}
           />
           <Hint>
@@ -212,7 +205,7 @@ export default function BrandProfileForm({ profile }: { profile: BrandProfile | 
             value={website}
             onChange={(e) => setWebsite(e.target.value)}
             placeholder="https://yourbrand.com"
-            className={fieldClass}
+            className={field}
             style={radiusStyle}
           />
         </Section>
@@ -223,7 +216,7 @@ export default function BrandProfileForm({ profile }: { profile: BrandProfile | 
             onChange={(e) => setCustomer(e.target.value)}
             rows={4}
             placeholder="Start typing..."
-            className={`${fieldClass} resize-none`}
+            className={`${field} resize-none`}
             style={radiusStyle}
           />
           <Hint>
@@ -233,7 +226,7 @@ export default function BrandProfileForm({ profile }: { profile: BrandProfile | 
         </Section>
 
         <Section title="Target age range">
-          <div className={`p-5 ${panelClass}`} style={radiusStyle}>
+          <div className={`p-5 ${panel}`} style={radiusStyle}>
             <div className="mb-5 flex items-center justify-center gap-6">
               <div className="text-center">
                 <div className={`text-[10px] font-medium uppercase tracking-wider ${mutedText}`}>From</div>
@@ -340,7 +333,7 @@ export default function BrandProfileForm({ profile }: { profile: BrandProfile | 
             onChange={(e) => setExclusions(e.target.value)}
             rows={3}
             placeholder="Start typing..."
-            className={`${fieldClass} resize-none`}
+            className={`${field} resize-none`}
             style={radiusStyle}
           />
           <Hint>
@@ -358,7 +351,7 @@ export default function BrandProfileForm({ profile }: { profile: BrandProfile | 
           type="button"
           onClick={handleSave}
           disabled={saving}
-          className={inkBtnClass}
+          className={filledButton}
           style={radiusStyle}
         >
           {saving ? "Saving…" : "Save changes"}

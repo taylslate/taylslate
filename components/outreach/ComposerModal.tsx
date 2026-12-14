@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from "react";
 import type { OutreachPlacement } from "@/lib/data/types";
-import { tokens } from "@/lib/brand/tokens";
+import { field, inkText, mutedText, panel, primaryButton, radiusStyle, secondaryButton } from "@/lib/brand/ui";
 
 export interface ComposerShow {
   show_id?: string | null;
@@ -30,19 +30,10 @@ interface Props {
   onSent: (outreachId: string) => void;
 }
 
-const radiusStyle = { borderRadius: tokens.radius };
-
-const inkText = "text-[var(--ts-ink-on-paper)]";
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
 const hairlineRule = "border-[var(--ts-hairline-on-paper)]";
-const panelClass =
-  "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)]";
-const fieldClass =
-  "w-full border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-3 py-2 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none";
-const inkBtnClass =
-  "inline-flex items-center justify-center bg-[var(--ts-accent)] px-5 py-2 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40";
-const ghostBtnClass =
-  "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2 text-sm font-medium text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-band-shows)] disabled:opacity-50";
+
+const filledButton = `${primaryButton} justify-center px-5 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40`;
+const ghostBtnClass = `${secondaryButton} px-4 py-2 text-sm disabled:opacity-50`;
 
 const PLACEMENTS: { value: OutreachPlacement; label: string }[] = [
   { value: "pre-roll", label: "Pre-roll" },
@@ -200,7 +191,7 @@ export default function ComposerModal({ show, campaignId, onClose, onSent }: Pro
 
         <div className="space-y-5 p-6">
           {/* Show summary */}
-          <div className={`${panelClass} p-4 text-sm`} style={radiusStyle}>
+          <div className={`${panel} p-4 text-sm`} style={radiusStyle}>
             <Stat
               label="Show standard CPM"
               value={show.show_standard_cpm ? `$${show.show_standard_cpm.toFixed(2)}` : "—"}
@@ -209,7 +200,7 @@ export default function ComposerModal({ show, campaignId, onClose, onSent }: Pro
 
           {/* Recipient */}
           <Field label="Recipient">
-            <div className={fieldClass} style={radiusStyle}>
+            <div className={field} style={radiusStyle}>
               Sent through Taylslate
             </div>
           </Field>
@@ -223,7 +214,7 @@ export default function ComposerModal({ show, campaignId, onClose, onSent }: Pro
                 step={0.5}
                 value={cpm}
                 onChange={(e) => setCpm(Number(e.target.value))}
-                className={fieldClass}
+                className={field}
                 style={radiusStyle}
               />
             </Field>
@@ -234,7 +225,7 @@ export default function ComposerModal({ show, campaignId, onClose, onSent }: Pro
                 step={1}
                 value={episodes}
                 onChange={(e) => setEpisodes(Number(e.target.value))}
-                className={fieldClass}
+                className={field}
                 style={radiusStyle}
               />
             </Field>
@@ -242,7 +233,7 @@ export default function ComposerModal({ show, campaignId, onClose, onSent }: Pro
               <select
                 value={placement}
                 onChange={(e) => setPlacement(e.target.value as OutreachPlacement)}
-                className={fieldClass}
+                className={field}
                 style={radiusStyle}
               >
                 {PLACEMENTS.map((p) => (
@@ -256,7 +247,7 @@ export default function ComposerModal({ show, campaignId, onClose, onSent }: Pro
                   type="date"
                   value={flightStart}
                   onChange={(e) => setFlightStart(e.target.value)}
-                  className={fieldClass}
+                  className={field}
                   style={radiusStyle}
                 />
                 <span className={`text-xs ${mutedText}`}>to</span>
@@ -264,7 +255,7 @@ export default function ComposerModal({ show, campaignId, onClose, onSent }: Pro
                   type="date"
                   value={flightEnd}
                   onChange={(e) => setFlightEnd(e.target.value)}
-                  className={fieldClass}
+                  className={field}
                   style={radiusStyle}
                 />
               </div>
@@ -285,7 +276,7 @@ export default function ComposerModal({ show, campaignId, onClose, onSent }: Pro
               disabled={drafting}
               rows={9}
               placeholder={drafting ? "Drafting your pitch…" : "Write your pitch…"}
-              className={`${fieldClass} py-2.5 leading-relaxed`}
+              className={`${field} py-2.5 leading-relaxed`}
               style={radiusStyle}
             />
             <p className={`mt-1.5 text-[11px] ${mutedText}`}>
@@ -315,7 +306,7 @@ export default function ComposerModal({ show, campaignId, onClose, onSent }: Pro
           <button
             onClick={send}
             disabled={!canSend || sending || drafting}
-            className={inkBtnClass}
+            className={filledButton}
             style={radiusStyle}
           >
             {sending ? "Sending…" : "Send outreach"}

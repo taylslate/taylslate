@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import type { InvoiceStatus, Invoice, InvoiceLineItem, InsertionOrder } from "@/lib/data/types";
 import { MASKED_CONTACT } from "@/lib/relay/io-contact";
+import { inkText, mutedText, panel, primaryButton, secondarySurface } from "@/lib/brand/ui";
 
 interface InvoiceWithLineItems extends Invoice {
   line_items: InvoiceLineItem[];
@@ -20,16 +21,12 @@ interface Deal {
   status: string;
 }
 
-const inkText = "text-[var(--ts-ink-on-paper)]";
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
 const accentText = "text-[var(--ts-accent-text)]";
 const hairlineRule = "border-[var(--ts-hairline-on-paper)]";
-const panelClass = "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)]";
+
 const radiusClass = "rounded-[var(--ts-radius)]";
-const inkBtnClass =
-  "inline-flex items-center gap-2 rounded-[var(--ts-radius)] bg-[var(--ts-accent)] px-4 py-2.5 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
-const ghostBtnClass =
-  "inline-flex items-center gap-2 rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2 text-sm font-medium text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-ink-on-paper)]/[0.04] disabled:cursor-not-allowed disabled:opacity-50";
+const filledButton = `${primaryButton} gap-2 rounded-[var(--ts-radius)] px-4 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-50`;
+const ghostBtnClass = `${secondarySurface} ${inkText} inline-flex items-center gap-2 rounded-[var(--ts-radius)] px-4 py-2 text-sm hover:bg-[var(--ts-ink-on-paper)]/[0.04] disabled:cursor-not-allowed disabled:opacity-50`;
 const pulseClass = "animate-pulse rounded-[var(--ts-radius)] bg-[var(--ts-ink-on-paper)]/10";
 const textLinkClass =
   "inline-flex items-center gap-1.5 text-xs font-medium text-[var(--ts-accent-text)] hover:underline disabled:opacity-50";
@@ -274,7 +271,7 @@ export default function InvoicesPage() {
         </div>
         <div className="grid grid-cols-3 gap-4 mb-8">
           {[1, 2, 3].map((i) => (
-            <div key={i} className={`p-4 ${panelClass} ${radiusClass}`}>
+            <div key={i} className={`p-4 ${panel} ${radiusClass}`}>
               <div className={`mb-2 h-3 w-20 ${pulseClass}`} />
               <div className={`h-6 w-16 ${pulseClass}`} />
             </div>
@@ -282,7 +279,7 @@ export default function InvoicesPage() {
         </div>
         <div className="space-y-3">
           {[1, 2, 3].map((i) => (
-            <div key={i} className={`p-5 ${panelClass} ${radiusClass}`}>
+            <div key={i} className={`p-5 ${panel} ${radiusClass}`}>
               <div className={`h-4 w-48 ${pulseClass}`} />
             </div>
           ))}
@@ -302,11 +299,11 @@ export default function InvoicesPage() {
             </p>
           </div>
         </div>
-        <div className={`p-6 text-center ${panelClass} ${radiusClass}`}>
+        <div className={`p-6 text-center ${panel} ${radiusClass}`}>
           <p className={`text-sm font-medium ${accentText}`}>{error}</p>
           <button
             onClick={fetchData}
-            className={`mt-3 ${inkBtnClass}`}
+            className={`mt-3 ${filledButton}`}
           >
             Retry
           </button>
@@ -334,7 +331,7 @@ export default function InvoicesPage() {
               setGenerateError(null);
               setSelectedIOId("");
             }}
-            className={inkBtnClass}
+            className={filledButton}
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 5v14M5 12h14" />
@@ -345,15 +342,15 @@ export default function InvoicesPage() {
       </div>
 
       <div className="grid grid-cols-3 gap-4 mb-8">
-        <div className={`p-4 ${panelClass} ${radiusClass}`}>
+        <div className={`p-4 ${panel} ${radiusClass}`}>
           <div className={`text-xs font-medium uppercase tracking-wider mb-1 ${mutedText}`}>Outstanding</div>
           <div className={`text-xl font-bold ${inkText}`}>${stats.total_outstanding.toLocaleString()}</div>
         </div>
-        <div className={`p-4 ${panelClass} ${radiusClass}`}>
+        <div className={`p-4 ${panel} ${radiusClass}`}>
           <div className={`text-xs font-medium uppercase tracking-wider mb-1 ${mutedText}`}>Paid This Month</div>
           <div className={`text-xl font-bold ${inkText}`}>${stats.total_paid_this_month.toLocaleString()}</div>
         </div>
-        <div className={`p-4 ${panelClass} ${radiusClass}`}>
+        <div className={`p-4 ${panel} ${radiusClass}`}>
           <div className={`text-xs font-medium uppercase tracking-wider mb-1 ${mutedText}`}>Pending</div>
           <div className={`text-xl font-bold ${inkText}`}>{pendingCount}</div>
         </div>
@@ -369,7 +366,7 @@ export default function InvoicesPage() {
               <Link
                 key={invoice.id}
                 href={`/invoices/${invoice.id}`}
-                className={`group flex items-center justify-between p-5 ${panelClass} ${radiusClass} transition-colors hover:border-[var(--ts-ink-on-paper)]`}
+                className={`group flex items-center justify-between p-5 ${panel} ${radiusClass} transition-colors hover:border-[var(--ts-ink-on-paper)]`}
               >
                 <div className="flex items-center gap-4">
                   <div className={`flex h-10 w-10 items-center justify-center border bg-[var(--ts-paper)] ${hairlineRule} ${radiusClass} ${inkText}`}>
@@ -428,7 +425,7 @@ export default function InvoicesPage() {
           })}
         </div>
       ) : (
-        <div className={`${panelClass} ${radiusClass}`}>
+        <div className={`${panel} ${radiusClass}`}>
           <div aria-hidden="true" className={`pointer-events-none divide-y opacity-40 ${hairlineRule}`}>
             <div className="flex items-center justify-between px-5 py-4">
               <div>
@@ -443,7 +440,7 @@ export default function InvoicesPage() {
             <p className={`mx-auto mb-6 max-w-sm text-center text-sm ${mutedText}`}>
               Invoices will appear here once deals are completed and delivered.
             </p>
-            <Link href="/deals" className={inkBtnClass}>
+            <Link href="/deals" className={filledButton}>
               Open deals
             </Link>
           </div>
@@ -454,7 +451,7 @@ export default function InvoicesPage() {
       {showGenerateModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--ts-ink-on-paper)]/40" onClick={() => setShowGenerateModal(false)}>
           <div
-            className={`mx-4 w-full max-w-lg p-6 ${panelClass} ${radiusClass}`}
+            className={`mx-4 w-full max-w-lg p-6 ${panel} ${radiusClass}`}
             onClick={(e) => e.stopPropagation()}
           >
             {!generatedInvoice ? (
@@ -469,7 +466,7 @@ export default function InvoicesPage() {
                   <select
                     value={selectedIOId}
                     onChange={(e) => setSelectedIOId(e.target.value)}
-                    className={`w-full px-4 py-2.5 text-sm focus:border-[var(--ts-accent)] focus:outline-none ${panelClass} ${radiusClass} ${inkText}`}
+                    className={`w-full px-4 py-2.5 text-sm focus:border-[var(--ts-accent)] focus:outline-none ${panel} ${radiusClass} ${inkText}`}
                   >
                     <option value="">Select an IO</option>
                     {invoiceableIOs.map((io) => {
@@ -484,7 +481,7 @@ export default function InvoicesPage() {
                 </div>
 
                 {selectedIOId && (
-                  <div className={`mb-4 p-3 ${panelClass} ${radiusClass}`}>
+                  <div className={`mb-4 p-3 ${panel} ${radiusClass}`}>
                     {(() => {
                       const io = invoiceableIOs.find((o) => o.id === selectedIOId);
                       if (!io) return null;
@@ -522,7 +519,7 @@ export default function InvoicesPage() {
                 )}
 
                 {generateError && (
-                  <div className={`mb-4 p-3 ${panelClass} ${radiusClass}`}>
+                  <div className={`mb-4 p-3 ${panel} ${radiusClass}`}>
                     <p className={`text-sm ${accentText}`}>{generateError}</p>
                   </div>
                 )}
@@ -537,7 +534,7 @@ export default function InvoicesPage() {
                   <button
                     onClick={handleGenerate}
                     disabled={!selectedIOId || isGenerating}
-                    className={inkBtnClass}
+                    className={filledButton}
                   >
                     {isGenerating ? (
                       <>
@@ -567,7 +564,7 @@ export default function InvoicesPage() {
                   </div>
                 </div>
 
-                <div className={`mb-4 space-y-2 p-4 text-sm ${panelClass} ${radiusClass}`}>
+                <div className={`mb-4 space-y-2 p-4 text-sm ${panel} ${radiusClass}`}>
                   <div className="flex justify-between">
                     <span className={mutedText}>Bill to</span>
                     <span className={`font-medium ${inkText}`}>{generatedInvoice.bill_to_name}</span>
@@ -607,7 +604,7 @@ export default function InvoicesPage() {
                 </div>
 
                 {generatedInvoice.line_items.some((li) => li.make_good) && (
-                  <div className={`mb-4 p-3 ${panelClass} ${radiusClass}`}>
+                  <div className={`mb-4 p-3 ${panel} ${radiusClass}`}>
                     <p className={`text-sm font-medium ${accentText}`}>Make-good applied</p>
                     <p className={`mt-0.5 text-xs ${mutedText}`}>
                       One or more episodes underdelivered by &gt;10%. Those line items are zeroed out and make-good episodes will be scheduled.
@@ -636,7 +633,7 @@ export default function InvoicesPage() {
                   </button>
                   <button
                     onClick={handleSendGenerated}
-                    className={inkBtnClass}
+                    className={filledButton}
                   >
                     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                       <line x1="22" y1="2" x2="11" y2="13" />
@@ -654,16 +651,16 @@ export default function InvoicesPage() {
       {/* Send Confirmation Modal */}
       {showSendConfirm && invoiceToSend && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--ts-ink-on-paper)]/40" onClick={() => setShowSendConfirm(false)}>
-          <div className={`mx-4 w-full max-w-md p-6 ${panelClass} ${radiusClass}`} onClick={(e) => e.stopPropagation()}>
+          <div className={`mx-4 w-full max-w-md p-6 ${panel} ${radiusClass}`} onClick={(e) => e.stopPropagation()}>
             <h3 className={`text-lg font-semibold mb-2 ${inkText}`}>Send Invoice via Email</h3>
             <p className={`text-sm mb-4 ${mutedText}`}>
               This will email <strong>{invoiceToSend.invoice_number}</strong> as a PDF attachment to:
             </p>
-            <div className={`mb-3 p-3 ${panelClass} ${radiusClass}`}>
+            <div className={`mb-3 p-3 ${panel} ${radiusClass}`}>
               <div className={`text-sm font-medium ${inkText}`}>{invoiceToSend.bill_to_name}</div>
               <div className={`text-sm ${mutedText}`}>{MASKED_CONTACT}</div>
             </div>
-            <div className={`mb-5 space-y-1.5 p-3 text-sm ${panelClass} ${radiusClass}`}>
+            <div className={`mb-5 space-y-1.5 p-3 text-sm ${panel} ${radiusClass}`}>
               <div className="flex justify-between">
                 <span className={mutedText}>Advertiser</span>
                 <span className={`font-medium ${inkText}`}>{invoiceToSend.advertiser_name}</span>
@@ -695,7 +692,7 @@ export default function InvoicesPage() {
               <button
                 onClick={handleSendEmail}
                 disabled={isSending}
-                className={inkBtnClass}
+                className={filledButton}
               >
                 {isSending ? (
                   <>
@@ -716,7 +713,7 @@ export default function InvoicesPage() {
 
       {/* Send result toast */}
       {sendResult && (
-        <div className={`mt-4 p-4 ${panelClass} ${radiusClass}`}>
+        <div className={`mt-4 p-4 ${panel} ${radiusClass}`}>
           <div className="flex items-start gap-3">
             {sendResult.success ? (
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`mt-0.5 shrink-0 ${inkText}`}>

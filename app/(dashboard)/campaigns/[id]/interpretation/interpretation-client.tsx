@@ -16,7 +16,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { tokens } from "@/lib/brand/tokens";
 import type {
   BrandDecision,
   BriefGoal,
@@ -24,21 +23,16 @@ import type {
   ConvictionBand,
   InterpretedRing,
 } from "@/lib/data/types";
+import { field, mutedText, primaryTone, radiusStyle } from "@/lib/brand/ui";
 
 const MAX_REFINEMENTS = 3;
 
-const radiusStyle = { borderRadius: tokens.radius };
+const textField = `${field} resize-none`;
 
-const fieldClass =
-  "w-full border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-3 py-2 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none resize-none";
-
-const inkBtnClass =
-  "inline-flex items-center justify-center gap-2 bg-[var(--ts-accent)] text-[var(--ts-accent-foreground)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
+const filledButton = `${primaryTone} justify-center gap-2 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50`;
 
 const alertClass =
   "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] text-sm text-[var(--ts-ink-on-paper)]";
-
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
 
 const accentLinkClass =
   "font-medium text-[var(--ts-accent-text)] hover:underline disabled:cursor-not-allowed disabled:no-underline disabled:opacity-40";
@@ -232,7 +226,7 @@ export default function InterpretationClient({
         <button
           type="button"
           disabled
-          className={`w-full py-3 text-sm font-medium ${inkBtnClass}`}
+          className={`w-full py-3 text-sm font-medium ${filledButton}`}
           style={radiusStyle}
         >
           Confirm interpretation and discover shows
@@ -450,7 +444,7 @@ export default function InterpretationClient({
           type="button"
           onClick={handleConfirm}
           disabled={confirming || persistenceFailed || refinesInFlight > 0}
-          className={`w-full py-3 text-sm font-medium ${inkBtnClass}`}
+          className={`w-full py-3 text-sm font-medium ${filledButton}`}
           style={radiusStyle}
         >
           {confirming ? (
@@ -627,7 +621,7 @@ function RingCard({
             onChange={(e) => setText(e.target.value)}
             rows={2}
             placeholder="Tell me what's off — who's the customer really?"
-            className={fieldClass}
+            className={textField}
             style={radiusStyle}
           />
           <div className="mt-2 flex items-center gap-2">
@@ -635,7 +629,7 @@ function RingCard({
               type="button"
               onClick={submitRefine}
               disabled={submitting || !text.trim()}
-              className={`px-3 py-1.5 text-xs font-medium ${inkBtnClass}`}
+              className={`px-3 py-1.5 text-xs font-medium ${filledButton}`}
               style={radiusStyle}
             >
               {submitting ? "Re-reading…" : "Submit refinement"}
@@ -746,7 +740,7 @@ function AddRing({
         onChange={(e) => setText(e.target.value)}
         rows={2}
         placeholder="What audience are we missing? Frame it however you'd describe it."
-        className={fieldClass}
+        className={textField}
         style={radiusStyle}
       />
       <div className="mt-2 flex items-center gap-2">
@@ -754,7 +748,7 @@ function AddRing({
           type="button"
           onClick={submit}
           disabled={submitting || !text.trim()}
-          className={`px-3 py-1.5 text-xs font-medium ${inkBtnClass}`}
+          className={`px-3 py-1.5 text-xs font-medium ${filledButton}`}
           style={radiusStyle}
         >
           {submitting ? "Reading…" : "Add this ring"}

@@ -5,19 +5,16 @@ import { useRouter } from "next/navigation";
 import IOPreview from "@/components/io/IOPreview";
 import type { InsertionOrder, IOLineItem, Placement, PriceType } from "@/lib/data";
 import { dealsFromImportedIO } from "@/lib/deals/import-deals";
-import { tokens } from "@/lib/brand/tokens";
+import { inkText, mutedText, panel, primaryButton, radiusStyle, secondaryButton } from "@/lib/brand/ui";
 
 type Step = "choose" | "pdf" | "manual" | "preview" | "confirmed";
 
-const radiusStyle = { borderRadius: tokens.radius };
-const inkText = "text-[var(--ts-ink-on-paper)]";
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
 const kickerClass =
   "text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--ts-accent-text)]";
 const inputClass =
   "min-w-0 w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2.5 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none";
 const labelClass = "mb-1.5 block text-sm font-medium text-[var(--ts-ink-on-paper)]";
-const panelClass = "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] p-5";
+const paddedPanel = `${panel} p-5`;
 const chipOn =
   "rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-band-brands)] px-3 py-1.5 text-xs font-medium text-[var(--ts-ink-on-paper)]";
 const chipOff =
@@ -25,10 +22,8 @@ const chipOff =
 const linkClass = "text-sm font-medium text-[var(--ts-accent-text)] hover:underline";
 const errorClass =
   "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] p-4 text-sm text-[var(--ts-accent-text)]";
-const inkBtnClass =
-  "inline-flex items-center justify-center gap-2 rounded-[var(--ts-radius)] bg-[var(--ts-accent)] px-5 py-2.5 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
-const ghostBtnClass =
-  "inline-flex items-center justify-center rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-5 py-2.5 text-sm font-medium text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-band-shows)]";
+const filledButton = `${primaryButton} justify-center gap-2 rounded-[var(--ts-radius)] px-5 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-50`;
+const ghostBtnClass = `${secondaryButton} inline-flex items-center justify-center rounded-[var(--ts-radius)] px-5 py-2.5 text-sm`;
 
 // Default empty line item
 function emptyLineItem(index: number): IOLineItem {
@@ -516,7 +511,7 @@ export default function ImportIOPage() {
       {step === "manual" && (
         <div className="space-y-6">
           {/* Advertiser Section */}
-          <section className={panelClass} style={radiusStyle}>
+          <section className={paddedPanel} style={radiusStyle}>
             <h2 className={`mb-4 text-sm font-semibold uppercase tracking-wider ${inkText}`}>
               Advertiser
             </h2>
@@ -555,7 +550,7 @@ export default function ImportIOPage() {
           </section>
 
           {/* Publisher Section */}
-          <section className={panelClass} style={radiusStyle}>
+          <section className={paddedPanel} style={radiusStyle}>
             <h2 className={`mb-4 text-sm font-semibold uppercase tracking-wider ${inkText}`}>
               Publisher
             </h2>
@@ -604,7 +599,7 @@ export default function ImportIOPage() {
           </section>
 
           {/* Agency Toggle + Section */}
-          <section className={panelClass} style={radiusStyle}>
+          <section className={paddedPanel} style={radiusStyle}>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
               <h2 className={`text-sm font-semibold uppercase tracking-wider ${inkText}`}>
                 Agency
@@ -669,7 +664,7 @@ export default function ImportIOPage() {
           </section>
 
           {/* Line Items */}
-          <section className={panelClass} style={radiusStyle}>
+          <section className={paddedPanel} style={radiusStyle}>
             <h2 className={`mb-4 text-sm font-semibold uppercase tracking-wider ${inkText}`}>
               Line Items
             </h2>
@@ -817,7 +812,7 @@ export default function ImportIOPage() {
           </section>
 
           {/* Terms */}
-          <section className={panelClass} style={radiusStyle}>
+          <section className={paddedPanel} style={radiusStyle}>
             <h2 className={`mb-4 text-sm font-semibold uppercase tracking-wider ${inkText}`}>
               Terms &amp; Conditions
             </h2>
@@ -890,7 +885,7 @@ export default function ImportIOPage() {
           <div className="border-t border-[var(--ts-hairline-on-paper)] pt-6">
             <button
               onClick={handleManualSubmit}
-              className={`${inkBtnClass} w-full py-3`}
+              className={`${filledButton} w-full py-3`}
             >
               Preview IO
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -962,7 +957,7 @@ export default function ImportIOPage() {
           <div className="flex flex-wrap items-center gap-3">
             <button
               onClick={() => router.push("/deals")}
-              className={inkBtnClass}
+              className={filledButton}
             >
               View Deals
             </button>

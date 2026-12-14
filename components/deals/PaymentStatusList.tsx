@@ -1,9 +1,5 @@
-import { tokens } from "@/lib/brand/tokens";
+import { inkText, mutedText, panel, radiusStyle } from "@/lib/brand/ui";
 
-const radiusStyle = { borderRadius: tokens.radius };
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
-const inkText = "text-[var(--ts-ink-on-paper)]";
-const panelClass = "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)]";
 const sectionHead = `mb-3 text-xs font-medium uppercase tracking-wider ${mutedText}`;
 
 export interface DealPaymentView {
@@ -61,7 +57,7 @@ export default function PaymentStatusList({
 }) {
   if (payments.length === 0) return null;
   return (
-    <div className={`mt-6 p-5 ${panelClass}`} style={radiusStyle}>
+    <div className={`mt-6 p-5 ${panel}`} style={radiusStyle}>
       <h2 className={sectionHead}>Payments</h2>
       <ul className="space-y-2">
         {payments.map((row, index) => (

@@ -7,18 +7,13 @@ import type { Deal, DealStatus, Placement, PriceType, UserRole } from "@/lib/dat
 import { isBrandSide } from "@/lib/nav/items";
 import MakeGoodPanel from "@/components/deals/MakeGoodPanel";
 import { formatDateOnly } from "@/lib/format/date-only";
-import { tokens } from "@/lib/brand/tokens";
+import { inkText, mutedText, primaryButton, radiusStyle, secondaryButton } from "@/lib/brand/ui";
 
-const radiusStyle = { borderRadius: tokens.radius };
-const inkText = "text-[var(--ts-ink-on-paper)]";
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
 const hairlineRule = "border-[var(--ts-hairline-on-paper)]";
 const kickerClass =
   "text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--ts-accent-text)]";
-const inkBtnClass =
-  "inline-flex items-center gap-2 rounded-[var(--ts-radius)] bg-[var(--ts-accent)] px-5 py-2.5 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
-const ghostBtnClass =
-  "inline-flex items-center gap-2 rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-5 py-2.5 text-sm font-medium text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-band-shows)]";
+const filledButton = `${primaryButton} gap-2 rounded-[var(--ts-radius)] px-5 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-50`;
+const ghostBtnClass = `${secondaryButton} inline-flex items-center gap-2 rounded-[var(--ts-radius)] px-5 py-2.5 text-sm`;
 const pulseClass = "animate-pulse bg-[var(--ts-ink-on-paper)]/10";
 
 const statusOptions: { value: DealStatus; label: string }[] = [
@@ -504,7 +499,7 @@ export default function LegacyDealClient({
             <button
               onClick={handleSave}
               disabled={isSaving}
-              className={inkBtnClass}
+              className={filledButton}
             >
               {isSaving ? (
                 <>
@@ -617,7 +612,7 @@ export default function LegacyDealClient({
             {hasIO ? (
               <Link
                 href={`/deals/${deal.id}/io`}
-                className={inkBtnClass}
+                className={filledButton}
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
@@ -629,7 +624,7 @@ export default function LegacyDealClient({
               <button
                 onClick={handleGenerateIO}
                 disabled={isGeneratingIO}
-                className={inkBtnClass}
+                className={filledButton}
               >
                 {isGeneratingIO ? (
                   <>

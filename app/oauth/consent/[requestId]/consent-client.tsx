@@ -10,13 +10,13 @@ import {
   UNAVAILABLE_COPY,
   type ConsentScope,
 } from "@/lib/mcp-oauth/copy";
+import { panel } from "@/lib/brand/ui";
 
 const KNOWN = new Set([EXPIRED_COPY, PLAN_COPY, UNAVAILABLE_COPY]);
 
 const shellClass = `brand-app flex min-h-screen items-center justify-center bg-[var(--ts-canvas)] p-6 text-[var(--ts-ink-on-paper)] ${appDisplayFont.variable} ${appBodyFont.variable}`;
 
-const cardClass =
-  "w-full max-w-md rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] p-8 shadow-sm";
+const cardClass = `${panel} w-full max-w-md rounded-[var(--ts-radius)] p-8 shadow-sm`;
 
 const navyButtonClass =
   "rounded-[var(--ts-radius)] bg-[var(--ts-accent)] px-4 py-2 font-semibold text-[var(--ts-accent-foreground)] disabled:opacity-50";

@@ -3,13 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import type { MonthlyStatement } from "@/lib/statements/monthly";
 import { STATEMENT_FOOTER } from "@/lib/statements/monthly";
+import { inkText, mutedText, panel, secondarySurface } from "@/lib/brand/ui";
 
-const inkText = "text-[var(--ts-ink-on-paper)]";
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
-const panelClass = "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)]";
 const radiusClass = "rounded-[var(--ts-radius)]";
-const ghostBtnClass =
-  "inline-flex items-center gap-2 rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2 text-sm font-medium text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-ink-on-paper)]/[0.04] disabled:cursor-not-allowed disabled:opacity-50";
+const ghostBtnClass = `${secondarySurface} ${inkText} inline-flex items-center gap-2 rounded-[var(--ts-radius)] px-4 py-2 text-sm hover:bg-[var(--ts-ink-on-paper)]/[0.04] disabled:cursor-not-allowed disabled:opacity-50`;
 
 function currentUtcMonth(): string {
   const now = new Date();
@@ -99,19 +96,19 @@ export default function StatementsPage() {
       </div>
 
       {error && (
-        <div className={`mb-4 p-4 text-sm ${panelClass} ${radiusClass} text-[var(--ts-accent-text)]`}>{error}</div>
+        <div className={`mb-4 p-4 text-sm ${panel} ${radiusClass} text-[var(--ts-accent-text)]`}>{error}</div>
       )}
 
-      {loading && <div className={`p-6 text-sm ${mutedText} ${panelClass} ${radiusClass}`}>Loading statement...</div>}
+      {loading && <div className={`p-6 text-sm ${mutedText} ${panel} ${radiusClass}`}>Loading statement...</div>}
 
       {!loading && statement && statement.reads.length === 0 && (
-        <div className={`p-6 text-sm ${mutedText} ${panelClass} ${radiusClass}`}>
+        <div className={`p-6 text-sm ${mutedText} ${panel} ${radiusClass}`}>
           No verified reads were charged in this month.
         </div>
       )}
 
       {!loading && statement && statement.reads.length > 0 && (
-        <div className={`overflow-x-auto ${panelClass} ${radiusClass}`}>
+        <div className={`overflow-x-auto ${panel} ${radiusClass}`}>
           <table className="w-full text-left text-sm">
             <thead className={mutedText}>
               <tr className="border-b border-[var(--ts-hairline-on-paper)]">

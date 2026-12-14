@@ -1,16 +1,12 @@
 "use client";
 
 import { useId, useState } from "react";
-import { tokens } from "@/lib/brand/tokens";
+import { field, mutedText, panel, primaryFill, radiusStyle } from "@/lib/brand/ui";
 
-const radiusStyle = { borderRadius: tokens.radius };
-const primaryButtonClass =
-  "inline-flex items-center justify-center gap-2 bg-[var(--ts-accent)] px-4 py-2 text-sm font-medium text-[var(--ts-accent-foreground)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ts-accent)] disabled:cursor-not-allowed disabled:opacity-50";
-const cardClass =
-  "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-4";
-const mutedClass = "text-sm text-[var(--ts-ink-muted-on-paper)]";
-const fieldClass =
-  "w-full border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-3 py-2 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none";
+const primaryButtonClass = `${primaryFill} justify-center gap-2 px-4 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ts-accent)] disabled:cursor-not-allowed disabled:opacity-50`;
+const cardClass = `${panel} px-4 py-4`;
+const mutedClass = `${mutedText} text-sm`;
+
 const labelClass = "mb-1.5 block text-sm font-medium text-[var(--ts-ink-on-paper)]";
 
 export interface OwnerRosterLinkClientProps {
@@ -124,7 +120,7 @@ export function OwnerRosterLinkClient({
               </label>
               <textarea
                 id={noteId}
-                className={fieldClass}
+                className={field}
                 style={radiusStyle}
                 rows={4}
                 value={note}

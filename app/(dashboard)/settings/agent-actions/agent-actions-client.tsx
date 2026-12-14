@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { tokens } from "@/lib/brand/tokens";
+import { field, inkText, mutedText, panel, primaryButton, radiusStyle, secondaryButton } from "@/lib/brand/ui";
 
 interface ListedAction {
   id: string;
@@ -43,16 +43,11 @@ const TAB_LABEL: Record<Tab, string> = {
   expired: "Expired",
 };
 
-const radiusStyle = { borderRadius: tokens.radius };
-const inkText = "text-[var(--ts-ink-on-paper)]";
-const mutedText = "text-sm text-[var(--ts-ink-muted-on-paper)]";
-const panelClass = "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] p-4";
-const inkBtnClass =
-  "inline-flex items-center bg-[var(--ts-accent)] px-4 py-2 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40";
-const ghostBtnClass =
-  "inline-flex items-center border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2 text-sm font-medium text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-band-shows)] disabled:cursor-not-allowed disabled:opacity-50";
-const fieldClass =
-  "w-full border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-3 py-2 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none";
+const mutedLine = `${mutedText} text-sm`;
+const paddedPanel = `${panel} p-4`;
+const filledButton = `${primaryButton} px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-40`;
+const ghostBtnClass = `${secondaryButton} inline-flex items-center px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50`;
+
 const kickerClass =
   "text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--ts-accent-text)]";
 
@@ -157,7 +152,7 @@ export default function AgentActionsClient() {
     <div className="max-w-2xl p-4 sm:p-8">
       <p className={kickerClass}>For brands</p>
       <h1 className={`mt-2 text-2xl font-semibold tracking-tight ${inkText}`}>Agent actions</h1>
-      <p className={`mb-6 mt-1 ${mutedText}`}>
+      <p className={`mb-6 mt-1 ${mutedLine}`}>
         Actions your API keys propose wait here until you approve or reject them.
       </p>
 
@@ -168,7 +163,7 @@ export default function AgentActionsClient() {
             type="button"
             role="tab"
             aria-selected={tab === status}
-            className={tab === status ? inkBtnClass : ghostBtnClass}
+            className={tab === status ? filledButton : ghostBtnClass}
             style={radiusStyle}
             onClick={() => {
               setConfirm(null);
@@ -181,7 +176,7 @@ export default function AgentActionsClient() {
       </div>
 
       {notice ? (
-        <p className={`mt-4 ${mutedText}`} role="status">
+        <p className={`mt-4 ${mutedLine}`} role="status">
           {notice}{" "}
           {noticeHref ? (
             <Link href={noticeHref} className="text-[var(--ts-accent-text)]">
@@ -191,15 +186,15 @@ export default function AgentActionsClient() {
         </p>
       ) : null}
       {loadError ? (
-        <p className={`mt-4 ${mutedText}`} role="alert">
+        <p className={`mt-4 ${mutedLine}`} role="alert">
           {loadError}
         </p>
       ) : null}
 
       {loading && rows.length === 0 ? (
-        <p className={`mt-6 ${mutedText}`}>Loading.</p>
+        <p className={`mt-6 ${mutedLine}`}>Loading.</p>
       ) : rows.length === 0 && !loadError ? (
-        <p className={`mt-6 ${mutedText}`}>
+        <p className={`mt-6 ${mutedLine}`}>
           {tab === "pending"
             ? "Nothing waiting. Actions your API keys propose show up here for you to approve."
             : `No ${TAB_LABEL[tab].toLowerCase()} actions.`}
@@ -271,23 +266,23 @@ function ActionRow({
       ? row.result_campaign_id
       : null;
   return (
-    <li className={panelClass} style={radiusStyle}>
+    <li className={paddedPanel} style={radiusStyle}>
       <p className={`font-medium ${inkText}`}>{label}</p>
-      <p className={`mt-1 ${mutedText}`}>
+      <p className={`mt-1 ${mutedLine}`}>
         {row.key.name ?? "Unnamed key"}
         {row.key.prefix ? ` · ${row.key.prefix}` : ""}
       </p>
-      <p className={`mt-1 ${mutedText}`}>Requested {formatWhen(row.created_at)}</p>
+      <p className={`mt-1 ${mutedLine}`}>Requested {formatWhen(row.created_at)}</p>
       <Summary summary={row.summary} />
-      {row.decision_note ? <p className={`mt-2 ${mutedText}`}>{row.decision_note}</p> : null}
+      {row.decision_note ? <p className={`mt-2 ${mutedLine}`}>{row.decision_note}</p> : null}
       {row.kind === "outreach.draft" && row.status === "approved" ? (
         <p className={`mt-2 ${inkText}`}>Approved. Nothing was sent.</p>
       ) : null}
       {row.kind === "campaign.create" && row.status === "approved" && row.executed_at && !campaignId ? (
-        <p className={`mt-2 ${mutedText}`}>Draft was removed.</p>
+        <p className={`mt-2 ${mutedLine}`}>Draft was removed.</p>
       ) : null}
       {row.execution_error ? (
-        <p className={`mt-2 ${mutedText}`} role="alert">
+        <p className={`mt-2 ${mutedLine}`} role="alert">
           {row.execution_error}
         </p>
       ) : null}
@@ -302,7 +297,7 @@ function ActionRow({
         <div className="mt-3 flex flex-wrap gap-2">
           <button
             type="button"
-            className={inkBtnClass}
+            className={filledButton}
             style={radiusStyle}
             aria-label={`Approve ${label}`}
             disabled={busy}
@@ -332,14 +327,14 @@ function ActionRow({
             value={note}
             maxLength={500}
             rows={3}
-            className={fieldClass}
+            className={field}
             style={radiusStyle}
             onChange={(event) => onNote(event.target.value)}
           />
           <div className="mt-3 flex flex-wrap gap-2">
             <button
               type="button"
-              className={inkBtnClass}
+              className={filledButton}
               style={radiusStyle}
               disabled={busy}
               onClick={() => onConfirm(confirm)}
@@ -381,7 +376,7 @@ function Summary({ summary }: { summary: ActionSummary }) {
         <p className={`mt-1 ${inkText}`}>{summary.subject ?? ""}</p>
         {summary.body ? (
           <details className="mt-2">
-            <summary className={mutedText}>Draft</summary>
+            <summary className={mutedLine}>Draft</summary>
             <p className={`mt-2 whitespace-pre-wrap ${inkText}`}>{summary.body}</p>
           </details>
         ) : null}

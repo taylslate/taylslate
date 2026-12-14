@@ -2,15 +2,12 @@
 
 import { useState } from "react";
 import { loadStripe, type Stripe } from "@stripe/stripe-js";
-import { tokens } from "@/lib/brand/tokens";
 import { stripeHostedVerificationUrl } from "@/lib/payments/ach-schema";
+import { inkText, mutedText, primaryButton, radiusStyle } from "@/lib/brand/ui";
 
-const radiusStyle = { borderRadius: tokens.radius };
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
 const accentText = "text-[var(--ts-accent-text)]";
-const inkText = "text-[var(--ts-ink-on-paper)]";
-const inkBtnClass =
-  "inline-flex w-full items-center justify-center bg-[var(--ts-accent)] px-4 py-2.5 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
+
+const filledButton = `${primaryButton} w-full justify-center px-4 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-50`;
 
 const MANDATE =
   "By clicking Accept, you authorize Taylslate to debit the bank account specified above for any amount owed for charges arising from your use of Taylslate's services and/or purchase of products from Taylslate, pursuant to Taylslate's website and terms, until this authorization is revoked. You may amend or cancel this authorization at any time by providing notice to Taylslate with 30 (thirty) days notice. If you use Taylslate's services or purchase additional products periodically pursuant to Taylslate's terms, you authorize Taylslate to debit your bank account periodically. Payments that fall outside of the regular debits authorized above will only be debited after your authorization is obtained.";
@@ -182,7 +179,7 @@ export default function BankSetupPanel({
             type="button"
             onClick={acceptMandate}
             disabled={busy}
-            className={inkBtnClass}
+            className={filledButton}
             style={radiusStyle}
           >
             {busy ? "Saving bank account..." : "Accept"}

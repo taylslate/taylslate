@@ -4,17 +4,14 @@ import { useState, useEffect, useCallback, use } from "react";
 import Link from "next/link";
 import type { Invoice, InvoiceStatus } from "@/lib/data/types";
 import { MASKED_CONTACT } from "@/lib/relay/io-contact";
+import { inkText, mutedText, panel, primaryButton, secondarySurface } from "@/lib/brand/ui";
 
-const inkText = "text-[var(--ts-ink-on-paper)]";
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
 const accentText = "text-[var(--ts-accent-text)]";
 const hairlineRule = "border-[var(--ts-hairline-on-paper)]";
-const panelClass = "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)]";
+
 const radiusClass = "rounded-[var(--ts-radius)]";
-const inkBtnClass =
-  "inline-flex items-center gap-2 rounded-[var(--ts-radius)] bg-[var(--ts-accent)] px-4 py-2.5 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
-const ghostBtnClass =
-  "inline-flex items-center gap-2 rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2.5 text-sm font-medium text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-ink-on-paper)]/[0.04] disabled:cursor-not-allowed disabled:opacity-50";
+const filledButton = `${primaryButton} gap-2 rounded-[var(--ts-radius)] px-4 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-50`;
+const ghostBtnClass = `${secondarySurface} ${inkText} inline-flex items-center gap-2 rounded-[var(--ts-radius)] px-4 py-2.5 text-sm hover:bg-[var(--ts-ink-on-paper)]/[0.04] disabled:cursor-not-allowed disabled:opacity-50`;
 const pillBase =
   "inline-block rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-2.5 py-1 text-xs font-medium";
 
@@ -159,7 +156,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6" /></svg>
           All Invoices
         </Link>
-        <div className={`p-4 ${panelClass} ${radiusClass}`}>
+        <div className={`p-4 ${panel} ${radiusClass}`}>
           <h1 className={`text-sm font-medium ${accentText}`}>{error || "Invoice not found"}</h1>
         </div>
       </div>
@@ -204,7 +201,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
             </button>
             <button
               onClick={() => setShowSendModal(true)}
-              className={inkBtnClass}
+              className={filledButton}
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
                 <line x1="22" y1="2" x2="11" y2="13" />
@@ -216,7 +213,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
               <button
                 onClick={handleMarkPaid}
                 disabled={isMarkingPaid}
-                className={inkBtnClass}
+                className={filledButton}
               >
                 {isMarkingPaid ? (
                   <>
@@ -241,7 +238,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
       </div>
 
       {/* From / To */}
-      <section className={`mb-6 p-5 ${panelClass} ${radiusClass}`}>
+      <section className={`mb-6 p-5 ${panel} ${radiusClass}`}>
         <div className="grid grid-cols-2 gap-8">
           <div>
             <h2 className={`mb-3 text-xs font-semibold uppercase tracking-wider ${mutedText}`}>From</h2>
@@ -257,7 +254,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
       </section>
 
       {/* Reference Info */}
-      <section className={`mb-6 p-5 ${panelClass} ${radiusClass}`}>
+      <section className={`mb-6 p-5 ${panel} ${radiusClass}`}>
         <h2 className={`mb-4 text-xs font-semibold uppercase tracking-wider ${mutedText}`}>Reference</h2>
         <div className="grid grid-cols-2 gap-4">
           <div>
@@ -280,7 +277,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
       </section>
 
       {/* Line Items Table */}
-      <section className={`mb-6 overflow-hidden ${panelClass} ${radiusClass}`}>
+      <section className={`mb-6 overflow-hidden ${panel} ${radiusClass}`}>
         <div className="px-5 pt-5 pb-3">
           <h2 className={`text-xs font-semibold uppercase tracking-wider ${mutedText}`}>Line Items</h2>
         </div>
@@ -331,7 +328,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
       </section>
 
       {/* Totals */}
-      <section className={`mb-6 p-5 ${panelClass} ${radiusClass}`}>
+      <section className={`mb-6 p-5 ${panel} ${radiusClass}`}>
         <div className="flex flex-col items-end gap-2 text-sm">
           <div className="flex justify-between w-64">
             <span className={mutedText}>Subtotal</span>
@@ -352,7 +349,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
 
       {/* Notes */}
       {invoice.notes && (
-        <section className={`mb-6 p-5 ${panelClass} ${radiusClass}`}>
+        <section className={`mb-6 p-5 ${panel} ${radiusClass}`}>
           <h2 className={`mb-3 text-xs font-semibold uppercase tracking-wider ${mutedText}`}>Notes</h2>
           <p className={`whitespace-pre-wrap text-sm ${mutedText}`}>{invoice.notes}</p>
         </section>
@@ -362,7 +359,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
       {showSendModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center">
           <div className="absolute inset-0 bg-[var(--ts-ink-on-paper)]/40" onClick={() => !isSending && setShowSendModal(false)} />
-          <div className={`relative w-full max-w-md p-6 ${panelClass} ${radiusClass}`}>
+          <div className={`relative w-full max-w-md p-6 ${panel} ${radiusClass}`}>
             <h3 className={`mb-2 text-lg font-semibold ${inkText}`}>Send Invoice</h3>
             <p className={`mb-1 text-sm ${mutedText}`}>
               This will send <span className={`font-medium ${inkText}`}>{invoice.invoice_number}</span> to:
@@ -384,7 +381,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
               <button
                 onClick={handleSendInvoice}
                 disabled={isSending}
-                className={inkBtnClass}
+                className={filledButton}
               >
                 {isSending ? (
                   <>

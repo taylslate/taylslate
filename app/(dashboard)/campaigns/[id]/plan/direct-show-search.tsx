@@ -3,15 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { audienceDisplay } from "@/lib/shows/audience-visibility";
-import { tokens } from "@/lib/brand/tokens";
+import { inkText, mutedText, radiusStyle, secondarySurface } from "@/lib/brand/ui";
 
-const radiusStyle = { borderRadius: tokens.radius };
 const DEBOUNCE_MS = 300;
 
-const ghostBtnClass =
-  "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2 text-sm font-medium hover:bg-[var(--ts-band-shows)] disabled:cursor-not-allowed disabled:opacity-50";
-const inkText = "text-[var(--ts-ink-on-paper)]";
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
+const ghostBtnClass = `${secondarySurface} px-4 py-2 text-sm hover:bg-[var(--ts-band-shows)] disabled:cursor-not-allowed disabled:opacity-50`;
+
 const hairline = "border border-[var(--ts-hairline-on-paper)]";
 
 const KNOWN_ERRORS = new Set([

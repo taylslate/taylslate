@@ -3,22 +3,15 @@
 import { useState } from "react";
 import type { Outreach } from "@/lib/data/types";
 import { formatDateOnly } from "@/lib/format/date-only";
-import { tokens } from "@/lib/brand/tokens";
 import { ShowEmailCode } from "@/components/auth/show-email-code";
 import { safeRedirectPath } from "@/lib/auth/safe-redirect";
+import { field, inkText, mutedText, panel, primaryButton, radiusStyle } from "@/lib/brand/ui";
 
-const radiusStyle = { borderRadius: tokens.radius };
-const inkText = "text-[var(--ts-ink-on-paper)]";
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
 const accentText = "text-[var(--ts-accent-text)]";
-const panelClass = "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)]";
-const inkBtnClass =
-  "inline-flex items-center justify-center bg-[var(--ts-accent)] px-5 py-2.5 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
-const ghostBtnClass =
-  "inline-flex items-center justify-center border border-[var(--ts-ink-on-paper)]/20 px-5 py-2.5 text-sm font-medium text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-band-shows)] disabled:cursor-not-allowed disabled:opacity-50";
+
+const filledButton = `${primaryButton} justify-center px-5 py-2.5 text-sm disabled:cursor-not-allowed disabled:opacity-50`;
+const ghostBtnClass = `${inkText} inline-flex items-center justify-center border border-[var(--ts-ink-on-paper)]/20 px-5 py-2.5 text-sm font-medium hover:bg-[var(--ts-band-shows)] disabled:cursor-not-allowed disabled:opacity-50`;
 const textBtnClass = `px-4 py-2 text-sm ${mutedText} hover:text-[var(--ts-ink-on-paper)] disabled:opacity-50`;
-const fieldClass =
-  "w-full border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-3 py-2 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none";
 
 interface PitchClientProps {
   token: string;
@@ -112,7 +105,7 @@ export default function PitchClient(props: PitchClientProps) {
       </div>
 
       {/* Pitch body */}
-      <article className={`mb-5 p-6 ${panelClass}`} style={radiusStyle}>
+      <article className={`mb-5 p-6 ${panel}`} style={radiusStyle}>
         {outreach.pitch_body
           .split(/\n{2,}/)
           .map((p) => p.trim())
@@ -128,7 +121,7 @@ export default function PitchClient(props: PitchClientProps) {
       </article>
 
       {/* Proposed terms */}
-      <section className={`mb-6 p-6 ${panelClass}`} style={radiusStyle}>
+      <section className={`mb-6 p-6 ${panel}`} style={radiusStyle}>
         <h2 className={`mb-4 text-xs font-semibold uppercase tracking-wider ${mutedText}`}>
           Proposed terms
         </h2>
@@ -176,7 +169,7 @@ export default function PitchClient(props: PitchClientProps) {
           <button
             onClick={accept}
             disabled={submitting}
-            className={inkBtnClass}
+            className={filledButton}
             style={radiusStyle}
           >
             Accept offer
@@ -184,7 +177,7 @@ export default function PitchClient(props: PitchClientProps) {
           <button
             onClick={() => setMode("counter")}
             disabled={submitting}
-            className={inkBtnClass}
+            className={filledButton}
             style={radiusStyle}
           >
             Counter terms
@@ -315,7 +308,7 @@ function UnonboardedActions({
 
   if (codeMode) {
     return (
-      <div className={`p-5 ${panelClass}`} style={radiusStyle}>
+      <div className={`p-5 ${panel}`} style={radiusStyle}>
         <div className={`mb-3 text-sm font-semibold ${inkText}`}>
           Sign in with a code
         </div>
@@ -340,7 +333,7 @@ function UnonboardedActions({
 
   if (magicSent) {
     return (
-      <div className={`p-5 ${panelClass}`} style={radiusStyle}>
+      <div className={`p-5 ${panel}`} style={radiusStyle}>
         <div className={`text-sm font-semibold ${inkText}`}>Check your inbox</div>
         <p className={`mt-1 text-sm ${mutedText}`}>
           We just sent a sign-in link to <strong>{email}</strong>. Click it to set up
@@ -360,7 +353,7 @@ function UnonboardedActions({
 
   if (mode === "view") {
     return (
-      <div className={`p-5 ${panelClass}`} style={radiusStyle}>
+      <div className={`p-5 ${panel}`} style={radiusStyle}>
         <div className={`mb-2 text-sm font-semibold ${inkText}`}>
           Interested? Set up your account to respond.
         </div>
@@ -374,13 +367,13 @@ function UnonboardedActions({
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@yourshow.com"
-            className={`flex-1 px-3 py-2.5 ${fieldClass}`}
+            className={`flex-1 px-3 py-2.5 ${field}`}
             style={radiusStyle}
           />
           <button
             onClick={startMagic}
             disabled={submitting || !email}
-            className={inkBtnClass}
+            className={filledButton}
             style={radiusStyle}
           >
             {submitting ? "Sending…" : "Set up my account"}
@@ -421,7 +414,7 @@ function CounterForm({
   const [counterCpm, setCounterCpm] = useState<number>(proposedCpm);
   const [message, setMessage] = useState<string>("");
   return (
-    <div className={`space-y-3 p-5 ${panelClass}`} style={radiusStyle}>
+    <div className={`space-y-3 p-5 ${panel}`} style={radiusStyle}>
       <div>
         <label className={`mb-1.5 block text-xs font-medium uppercase tracking-wider ${mutedText}`}>
           Your counter CPM ($)
@@ -432,7 +425,7 @@ function CounterForm({
           step={0.5}
           value={counterCpm}
           onChange={(e) => setCounterCpm(Number(e.target.value))}
-          className={fieldClass}
+          className={field}
           style={radiusStyle}
         />
       </div>
@@ -445,7 +438,7 @@ function CounterForm({
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           placeholder="e.g. Happy to do this, but my mid-roll rate is $X with a 4-spot minimum."
-          className={fieldClass}
+          className={field}
           style={radiusStyle}
         />
       </div>
@@ -456,7 +449,7 @@ function CounterForm({
         <button
           onClick={() => onSubmit(counterCpm, message.trim() || undefined)}
           disabled={submitting || counterCpm <= 0}
-          className={inkBtnClass}
+          className={filledButton}
           style={radiusStyle}
         >
           Send counter
@@ -477,7 +470,7 @@ function DeclineForm({
 }) {
   const [reason, setReason] = useState<string>("");
   return (
-    <div className={`space-y-3 p-5 ${panelClass}`} style={radiusStyle}>
+    <div className={`space-y-3 p-5 ${panel}`} style={radiusStyle}>
       <div>
         <label className={`mb-1.5 block text-xs font-medium uppercase tracking-wider ${mutedText}`}>
           Reason (optional)
@@ -487,7 +480,7 @@ function DeclineForm({
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           placeholder="Optional — helps the brand understand."
-          className={fieldClass}
+          className={field}
           style={radiusStyle}
         />
       </div>

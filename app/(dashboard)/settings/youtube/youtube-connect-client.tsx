@@ -3,10 +3,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { tokens } from "@/lib/brand/tokens";
 import type { YoutubeStatus } from "@/lib/youtube-oauth/store";
-
-const radiusStyle = { borderRadius: tokens.radius };
+import { radiusStyle } from "@/lib/brand/ui";
 
 const ERROR_TEXT: Record<string, string> = {
   state: "That connection attempt expired. Start it again.",

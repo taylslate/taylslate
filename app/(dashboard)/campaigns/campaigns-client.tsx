@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import type { Campaign, CampaignStatus } from "@/lib/data/types";
 import { tokens } from "@/lib/brand/tokens";
+import { fieldSurface, mutedText, panel, primaryButton } from "@/lib/brand/ui";
 
 type BadgeTone = "ink" | "muted" | "accent";
 type StatusFilter = "all" | CampaignStatus;
@@ -32,14 +33,11 @@ const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
   { value: "archived", label: "Archived only" },
 ];
 
-const cardClass =
-  "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)]";
-const inkBtnClass =
-  "inline-flex items-center gap-2 bg-[var(--ts-accent)] px-4 py-2.5 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90";
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
+const cardClass = panel;
+const filledButton = `${primaryButton} gap-2 px-4 py-2.5 text-sm`;
+
 const pulseClass = "animate-pulse bg-[var(--ts-ink-on-paper)]/10";
-const fieldClass =
-  "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-3 py-2 text-sm text-[var(--ts-ink-on-paper)]";
+const textField = `${fieldSurface} px-3 py-2 text-sm`;
 
 function fmtDate(dateStr: string): string {
   return new Date(dateStr).toLocaleDateString("en-US", {
@@ -154,7 +152,7 @@ export default function CampaignsClient({
         </div>
         <Link
           href="/campaigns/new"
-          className={`${inkBtnClass} sm:shrink-0`}
+          className={`${filledButton} sm:shrink-0`}
           style={{ borderRadius: tokens.radius }}
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -173,7 +171,7 @@ export default function CampaignsClient({
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search campaigns"
-              className={`${fieldClass} min-w-[12rem] flex-1`}
+              className={`${textField} min-w-[12rem] flex-1`}
               style={{ borderRadius: tokens.radius }}
             />
             <label className="sr-only" htmlFor="campaign-status">Filter by status</label>
@@ -181,7 +179,7 @@ export default function CampaignsClient({
               id="campaign-status"
               value={status}
               onChange={(event) => setStatus(event.target.value as StatusFilter)}
-              className={fieldClass}
+              className={textField}
               style={{ borderRadius: tokens.radius }}
             >
               {STATUS_FILTERS.map((option) => (
@@ -193,7 +191,7 @@ export default function CampaignsClient({
               id="campaign-sort"
               value={sort}
               onChange={(event) => setSort(event.target.value as SortKey)}
-              className={fieldClass}
+              className={textField}
               style={{ borderRadius: tokens.radius }}
             >
               <option value="newest">Newest</option>
@@ -255,7 +253,7 @@ export default function CampaignsClient({
                   setStatus("all");
                   setSort("newest");
                 }}
-                className={`${inkBtnClass} mt-4`}
+                className={`${filledButton} mt-4`}
                 style={{ borderRadius: tokens.radius }}
               >
                 Clear filters
@@ -276,7 +274,7 @@ export default function CampaignsClient({
             </p>
             <Link
               href="/campaigns/new"
-              className={`${inkBtnClass} mt-6`}
+              className={`${filledButton} mt-6`}
               style={{ borderRadius: tokens.radius }}
             >
               New campaign

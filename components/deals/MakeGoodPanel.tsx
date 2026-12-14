@@ -6,6 +6,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { MakeGoodOptionId, MakeGoodRecord } from "@/lib/make-goods/types";
+import { inkFilledButton, inkText, mutedText, panel, radiusStyle, secondaryButton } from "@/lib/brand/ui";
 
 interface Props {
   dealId: string;
@@ -16,14 +17,7 @@ interface Props {
   autoload?: boolean;
 }
 
-const panelClass = "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)]";
-const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
-const inkText = "text-[var(--ts-ink-on-paper)]";
-const radiusStyle = { borderRadius: "var(--ts-radius)" };
-const ghostBtnClass =
-  "inline-flex items-center justify-center border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-3 py-2 text-sm font-medium text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-band-shows)] disabled:cursor-not-allowed disabled:opacity-50";
-const inkBtnClass =
-  "inline-flex items-center justify-center bg-[var(--ts-ink-on-paper)] px-3 py-2 text-sm font-medium text-[var(--ts-paper)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
+const ghostBtnClass = `${secondaryButton} inline-flex items-center justify-center px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50`;
 
 function kindLabel(kind: MakeGoodRecord["kind"]): string {
   return kind === "missed" ? "Missed spot" : "Short delivery";
@@ -128,7 +122,7 @@ export default function MakeGoodPanel({
   }
 
   return (
-    <div className={`p-5 ${panelClass}`} style={radiusStyle}>
+    <div className={`p-5 ${panel}`} style={radiusStyle}>
       <h2 className={`mb-3 text-xs font-medium uppercase tracking-wider ${mutedText}`}>
         Make-good
       </h2>
@@ -184,7 +178,7 @@ export default function MakeGoodPanel({
                   <div className="flex flex-wrap gap-2 pt-1">
                     <button
                       type="button"
-                      className={inkBtnClass}
+                      className={inkFilledButton}
                       style={radiusStyle}
                       disabled={busy !== null}
                       onClick={() => decide(row, "approve")}
