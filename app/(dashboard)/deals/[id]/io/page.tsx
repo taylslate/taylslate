@@ -88,12 +88,15 @@ export default function IOPage({ params }: { params: Promise<{ id: string }> }) 
                 rememberContactFlags(retryData, setPublisherContactHidden, setAdvertiserContactHidden);
               }
             } else {
-              const genErr = await genRes.json();
-              // Non-fatal — IO generation failed but we can still show the form
-              console.warn("IO generation failed:", genErr.error);
+              const genBody = (await genRes.json().catch(() => null)) as { error?: unknown } | null;
+              console.warn("IO generation failed:", genBody?.error);
             }
           }
         }
+
+        // No saved IO. The editor reads competitor_exclusion.join and throws
+        // when that field is missing, which is the client crash on this page.
+        if (!io) return;
 
         setExistingIO(io);
 
@@ -181,23 +184,20 @@ export default function IOPage({ params }: { params: Promise<{ id: string }> }) 
     );
   }
 
-  if (error || !deal || !show || !brand) {
+  if (error || !deal || !show || !brand || !existingIO) {
     return (
       <div className="max-w-4xl p-4 sm:p-8">
-        <Link
-          href="/deals"
-          className={`mb-3 flex items-center gap-1.5 text-xs ${mutedText} hover:text-[var(--ts-ink-on-paper)]`}
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-            <path d="m15 18-6-6 6-6" />
-          </svg>
-          All Deals
-        </Link>
         <div
-          className="mt-6 border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] p-4 text-sm text-[var(--ts-accent-text)]"
+          className="mt-6 border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] p-4 text-sm text-[var(--ts-ink-on-paper)]"
           style={radiusStyle}
         >
-          {error || "Deal not found"}
+          <p>This IO isn&apos;t ready yet.</p>
+          <Link
+            href={`/deals/${id}`}
+            className="mt-3 inline-flex text-sm font-medium text-[var(--ts-accent-text)] hover:underline"
+          >
+            Back to the deal
+          </Link>
         </div>
       </div>
     );
