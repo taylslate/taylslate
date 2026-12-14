@@ -5571,3 +5571,54 @@ Both routes keep their previous gates. Ownership is still sign-in, then a show p
 - `app/(dashboard)/settings/ownership/page.tsx`, `ownership-client.tsx`, `ownership.test.tsx`
 - `app/(dashboard)/deals/[id]/io/page.tsx`, `page.test.tsx`
 
+## Error, 404, and crash pages (2026-12-14)
+
+Brand style sweep, job 7 of 9. Unmatched URLs, render errors, and the root crash page use Ink & Gold. A missing deal and a missing campaign stay inside the dashboard chrome. No new product route. No auth change. No migration. No Vercel env change. `lib/brand/tokens.css` was not edited.
+
+### What people see
+
+`app/not-found.tsx` is the unmatched URL page. Canvas, the marketing wordmark, a Fraunces heading "Page not found", one muted line, and a navy button. A Supabase auth cookie name (`sb-<ref>-auth-token`, including a chunk suffix) sends that button to `/dashboard`. Any other request gets "Back home" to `/`. The page reads cookie names only.
+
+`app/error.tsx` catches a render error outside the dashboard. `app/(dashboard)/error.tsx` catches one inside it and leaves the sidebar. Both say "Something went wrong", one muted line, "Try again" (`reset`), and a link to `/dashboard`. They log with `console.error` and do not render `error.message`, `error.stack`, or `error.digest`.
+
+`app/global-error.tsx` still calls `Sentry.captureException` when `NEXT_PUBLIC_SENTRY_DSN` is set. It no longer renders `next/error`. It draws the same crash layout with inline styles and `inkGoldHex`, because it replaces the root layout and cannot use `.brand-app`. The muted line is `#46526a`, the `.brand-app` value of `--ts-ink-muted-on-paper`.
+
+`notFound()` under `/campaigns` and `/deals` renders `app/(dashboard)/campaigns/not-found.tsx` and `app/(dashboard)/deals/not-found.tsx` inside the dashboard layout. Next places that boundary on the parent segment, so a missing campaign id and a missing plan, outreach, learning, or interpretation id all use the campaigns file. The link goes back to the list. A missing legacy deal does not call `notFound()`. It still returns 200. The client now shows the same not-found content instead of the bare "Deal not found" heading. "Failed to load deal" still uses the old heading.
+
+### Status codes
+
+Checked on local `next dev`:
+
+- `/auth/magic/no-such-page` (public prefix, unmatched): 404 before and after.
+- `/no-such-private-page` signed out: 307 to `/login?next=...` before and after. `proxy.ts` was not edited.
+- The same public 404 with an auth cookie name: still 404. The button text changes.
+- A temporary client throw returned 500 and rendered the new error page. That route was deleted before the build.
+
+### Checks
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run --maxWorkers=4`: 580 files, 4801 passed, 41 skipped. No existing test pinned the old `NextError` markup, so none were rewritten. `app/error-pages.test.tsx` is new (9 tests).
+
+`npx eslint --max-warnings 0` on the new TypeScript files: 0 errors. `npm run lint` still reports 8 errors and 39 warnings. The only one in a touched file is the pre-existing `setState` effect in `legacy-client.tsx` at the chrome check. This change did not edit that effect.
+
+`npx next build` compiled and generated 154 pages. `/_not-found` is dynamic. The route list has no preview path.
+
+### Screenshots
+
+`docs/screenshots/STYLE-ERR1/`. Local `npx next dev`. The devtools portal was hidden in the shots.
+
+Unknown URL before and after are the real response for `/auth/magic/no-such-page`. Signed in is that same URL with a cookie named `sb-project-auth-token`. The campaign before shot is that same Next default 404, taken while `app/not-found.tsx` was moved aside and then restored. The deal before shot is the previous heading markup inside the real `Sidebar`. The deal and campaign after shots, and the in-chrome error shot, render the real components in that shell because those routes need a session. The root crash shot renders `GlobalError`. The forced throw was a temporary client page that returned 500 and showed "Something went wrong" without the thrown message. It was deleted and is not in the diff. Nothing was written to the database.
+
+Computed styles on the real 404: body background `rgb(246, 245, 242)`, text `rgb(20, 28, 43)`, Figtree. The heading is Fraunces at weight 640. The muted line is `rgb(70, 82, 106)`. The button is `rgb(27, 42, 74)` with cream `rgb(251, 247, 238)` and radius 8px.
+
+### Where
+
+- `app/not-found.tsx`, `app/error.tsx`, `app/global-error.tsx`, `app/(dashboard)/error.tsx`
+- `app/(dashboard)/deals/not-found.tsx`, `app/(dashboard)/campaigns/not-found.tsx`
+- `app/(dashboard)/deals/[id]/legacy-client.tsx` (the missing-deal branch only)
+- `components/status/status-screen.tsx`, `components/status/error-recovery.tsx`, `components/status/session-cookie.ts`
+- `app/error-pages.test.tsx`
+- `docs/MONITORING.md`, `STATUS.md` (the design line)
+- `docs/screenshots/STYLE-ERR1/`
+

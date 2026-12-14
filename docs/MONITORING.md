@@ -10,6 +10,14 @@ Sentry is initialized for the browser, the Node server, and the edge runtime. `i
 
 Source map upload runs only when `SENTRY_AUTH_TOKEN` is set. Without that token, `withSentryConfig` sets `sourcemaps.disable` and does not create a release. A Sentry build error is swallowed so the Next build still finishes.
 
+## Error pages
+
+`app/not-found.tsx` is the page for an unmatched URL. It stays a 404. A Supabase auth cookie name sends the button to `/dashboard`. Without that cookie the button goes home. The page does not read the cookie value and does not load a profile.
+
+`app/error.tsx` catches a render error outside the dashboard. `app/(dashboard)/error.tsx` catches one inside the dashboard and leaves the sidebar in place. `app/global-error.tsx` replaces the root layout when that layout throws. It still calls `Sentry.captureException` when `NEXT_PUBLIC_SENTRY_DSN` is set. These pages log with `console.error` (the root crash page keeps the Sentry call) and do not render `error.message` or a stack.
+
+`notFound()` under `/deals` and `/campaigns` renders `app/(dashboard)/deals/not-found.tsx` and `app/(dashboard)/campaigns/not-found.tsx` inside the dashboard layout. Those responses stay 404. A missing legacy deal still returns 200. The deal page shows the same not-found content after the client read.
+
 ## Privacy
 
 - `sendDefaultPii` is false. SDK 11 reads `dataCollection` instead, and every category is set off: user info, cookies, headers, HTTP bodies, query strings, database parameters, queue payloads, stack-frame variables, and AI or MCP content.

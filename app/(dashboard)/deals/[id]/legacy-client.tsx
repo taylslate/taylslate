@@ -8,6 +8,7 @@ import { isBrandSide } from "@/lib/nav/items";
 import MakeGoodPanel from "@/components/deals/MakeGoodPanel";
 import { formatDateOnly } from "@/lib/format/date-only";
 import { tokens } from "@/lib/brand/tokens";
+import { RecordNotFound } from "@/components/status/status-screen";
 
 const radiusStyle = { borderRadius: tokens.radius };
 const inkText = "text-[var(--ts-ink-on-paper)]";
@@ -154,6 +155,10 @@ export default function LegacyDealClient({
     );
   }
 
+  if (!deal && error !== "Failed to load deal") {
+    return <RecordNotFound href="/deals" label="Back to deals" />;
+  }
+
   if (error || !deal) {
     return (
       <div className={`min-h-screen bg-[var(--ts-canvas)] p-4 sm:p-8 ${inkText}`}>
@@ -161,7 +166,7 @@ export default function LegacyDealClient({
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6" /></svg>
           Deals
         </Link>
-        <h1 className={`text-xl font-semibold ${inkText}`}>{error || "Deal not found"}</h1>
+        <h1 className={`text-xl font-semibold ${inkText}`}>{error}</h1>
       </div>
     );
   }
