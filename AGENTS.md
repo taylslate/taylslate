@@ -528,21 +528,11 @@ Discovery agent doesn't disappear at scale — it shifts framing from "diagnosti
 
 ## Design System
 
-All colors use CSS custom properties from `globals.css`:
-- `--brand-navy` / `--brand-navy-light` — dark backgrounds (landing page)
-- `--brand-blue` / `--brand-blue-light` — primary action color
-- `--brand-teal` / `--brand-teal-light` — secondary accent
-- `--brand-orange` — tertiary accent (sponsor badges)
-- `--brand-surface` / `--brand-surface-elevated` — light backgrounds (dashboard)
-- `--brand-border` — borders
-- `--brand-text` / `--brand-text-secondary` / `--brand-text-muted` — text hierarchy
-- `--brand-success` / `--brand-warning` / `--brand-error` — status colors
-
-The signed-in app and the public pitch page at `/outreach/[token]` use Ink & Gold (`.brand-app` in `lib/brand/tokens.css`). Marketing pages use the launch palette.
+Ink & Gold is the live palette. `app/globals.css` sets the unwrapped defaults: canvas `#f6f5f2`, ink `#141c2b`, hairline scrollbar `#ddd8ce`, Figtree via `var(--font-app-sans)`, and a gold `#8c6e1f` focus ring. `.brand-app` in `lib/brand/tokens.css` is the same palette on the signed-in app, marketing pages, auth, and the public pitch page at `/outreach/[token]`. The share card (`app/opengraph-image.tsx`) uses the `inkGoldHex` channels from `lib/brand/tokens.ts`. `--brand-*` is not defined.
 
 ## Conventions
 
-- Use `var(--brand-*)` CSS variables for colors, not hardcoded values
+- Use `var(--ts-*)` from `lib/brand/tokens.css` for colors. The share card cannot read CSS variables, so it imports `inkGoldHex`.
 - File naming: lowercase with hyphens for files, PascalCase for components
 - All monetary values in USD, stored as numbers (not strings)
 - Dates stored as ISO strings, displayed with `toLocaleDateString()`

@@ -30,7 +30,7 @@ taylslate/
 ├── app/
 │   ├── layout.tsx                    # Root layout
 │   ├── page.tsx                      # Landing page (dark navy theme)
-│   ├── globals.css                   # Design tokens (--brand-blue, --brand-surface, etc.)
+│   ├── globals.css                   # Unwrapped Ink & Gold defaults (canvas, ink, focus ring)
 │   ├── onboarding/
 │   │   ├── layout.tsx
 │   │   └── page.tsx                  # Agent onboarding: role selection, CSV import

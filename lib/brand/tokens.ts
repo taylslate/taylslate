@@ -20,11 +20,14 @@
  * review at /admin/airchecks/[ioLineItemId], managed brands at
  * /admin/brands, the onboarding role
  * picker, /onboarding/brand/*, /shows, and /onboarding/show/*.
- * globals.css still defines --brand-*. No page uses those variables.
+ * globals.css body defaults are Ink & Gold. Nothing reads --brand-*.
  *
  * :root stays the marketing paper/copper palette (email asserts #f2ebe1).
  * Logged-in chrome and the public pitch page set .brand-app, which
  * overrides these variables to Ink & Gold.
+ *
+ * inkGoldHex is for surfaces that cannot read CSS variables (the share
+ * card). The channels match the .brand-app block in tokens.css.
  */
 export const tokens = {
   field: "var(--ts-field)",
@@ -43,4 +46,19 @@ export const tokens = {
   radius: "var(--ts-radius)",
   bandBrands: "var(--ts-band-brands)",
   bandShows: "var(--ts-band-shows)",
+} as const;
+
+export const inkGoldHex = {
+  navy: "#1b2a4a",
+  cream: "#fbf7ee",
+  canvas: "#f6f5f2",
+  ink: "#141c2b",
+  /** Marks, and the focus ring. 4.41:1 on canvas. 2.96:1 on navy, under 3:1. */
+  gold: "#8c6e1f",
+  /**
+   * Large text on navy. #8c6e1f is 2.96:1 on #1b2a4a.
+   * Same hue, lightness 35%. 3.18:1 on navy, 4.10:1 on canvas.
+   */
+  goldOnNavy: "#927320",
+  hairline: "#ddd8ce",
 } as const;

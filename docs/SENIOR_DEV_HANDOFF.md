@@ -5483,3 +5483,55 @@ The API routes that serve the PDFs were not edited. No new route. No auth change
 ### Tests
 
 No existing test pinned the old navy or blue. `lib/pdf/io-generator.anchors.test.ts` still requires the four anchor strings in white, at the same positions, and the promo-code baseline still ignores color. `lib/pdf/palette.test.ts` is new. It locks the channels and checks the rendered color operators.
+
+## Share card and global defaults (2026-12-13)
+
+Brand style sweep, job 4 of 9. The social card and the unwrapped defaults in `app/globals.css` now use Ink & Gold. Layout, copy, size, and alt text of the card are unchanged. No new route. No auth change. No migration. No Vercel env change. `lib/brand/tokens.css` was not edited.
+
+### Share card
+
+`app/opengraph-image.tsx` is still 1200×630. Background is navy `#1b2a4a`. Wordmark and headline are cream `#fbf7ee`. The eyebrow stays `LAUNCH.eyebrow` ("January 2027") and the headline stays `LAUNCH.headline`. The mark in the marketing nav is `public/mark.png`, not an SVG, so the card keeps the text wordmark.
+
+`#8c6e1f` on navy is 2.96:1, under 3:1 for large text. The eyebrow uses `#927320`, the same hue at lightness 35%. That is 3.18:1 on navy and 4.10:1 on canvas. Cream on navy is 13.30:1. The channels are `inkGoldHex` in `lib/brand/tokens.ts`. ImageResponse cannot read CSS variables.
+
+Fraunces and Figtree are not files in the repo. `next/font` does not ship them. The only font file in the Next package is Noto Sans, which is what ImageResponse already uses. Reading a hashed `.next` woff2 at request time is not reliable, and the card does not fetch a font. The default sans stays.
+
+### globals.css
+
+`--brand-*` is removed. `rg` found `var(--brand-` only in `app/globals.css` itself. Tests ban the string. They do not read the variables. Body background is canvas `#f6f5f2`, text is ink `#141c2b`, scrollbar thumb is hairline `#ddd8ce`. Body font is `var(--font-app-sans), Figtree, sans-serif`.
+
+`:root` in `tokens.css` is still the retired paper palette, so the body cannot use `var(--ts-canvas)` and get the Ink & Gold canvas. The hexes are the `.brand-app` values. `tokens.css` values were not changed. Its comment still says globals.css defines `--brand-*`. That comment is now stale. This job did not edit that file.
+
+The focus ring is 2px solid `#8c6e1f`, offset 2px, radius 8px. Navy on a navy button is 1:1. `#8c6e1f` is 4.41:1 on the canvas and 4.81:1 on white, which is where the offset ring is drawn, so it stays visible beside a navy button. `#8c6e1f` on the navy fill itself is 2.96:1. The ring does not sit on that fill.
+
+`.brand-app :focus-visible` in `tokens.css` is more specific than `*:focus-visible` and was painting that navy ring on the home page, login, and the dashboard. The rule in globals.css is `:root:root *:focus-visible` so the gold ring wins without editing `tokens.css`.
+
+`app/layout.tsx` puts the existing Figtree and Fraunces variable classes on `<html>`. Without that, `--font-app-sans` is unset on `body` and the font declaration is dropped. Wrapped screens already set the same variables on their own shells.
+
+### Checks
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run --maxWorkers=4`: 579 files, 4792 passed, 41 skipped. No existing test pinned the old card colors or the globals palette, so none were rewritten. `lib/brand/ink-gold-surfaces.test.ts` is new. `components/layout/Sidebar.test.tsx` and `app/(dashboard)/campaigns/campaigns-client.test.tsx` passed in that run.
+
+`npx eslint --max-warnings 0` on `app/layout.tsx`, `app/opengraph-image.tsx`, `lib/brand/tokens.ts`, and `lib/brand/ink-gold-surfaces.test.ts`: 0 errors. `npm run lint` still reports 8 errors and 39 warnings in other files. None are in this change.
+
+`npx next build` compiled and generated 154 pages. `/opengraph-image` is static.
+
+### Screenshots
+
+Local `npx next dev`. Home and `/login` are the real pages. The dashboard shot renders `Sidebar` and `DashboardClient` with mock data. A fixed "Unwrapped focus" button was only on that throwaway page, to show the ring outside `.brand-app`. The page and the proxy bypass were deleted and are not in the diff. Nothing was written to the database.
+
+Before, a settled keyboard focus on home, login, and the dashboard New Campaign link was navy `rgb(27, 42, 74)`, 2px, offset 2px, radius 8px. The unwrapped button was blue `rgb(46, 125, 232)`, radius 4px. Body background was `rgb(247, 248, 250)`, text `rgb(26, 31, 39)`, system sans.
+
+After, all four rings are gold `rgb(140, 110, 31)`, 2px, offset 2px, radius 8px. Body background is `rgb(246, 245, 242)`, text `rgb(20, 28, 43)`, Figtree. Unfocused home, login, and the mock dashboard look the same apart from that ring. The share card corner pixel is `(27, 42, 74)`.
+
+### Where
+
+- `app/opengraph-image.tsx`
+- `app/globals.css`
+- `app/layout.tsx` (font variables on `<html>` only)
+- `lib/brand/tokens.ts` (`inkGoldHex`, and the globals comment)
+- `lib/brand/ink-gold-surfaces.test.ts`
+- `AGENTS.md`, `CLAUDE.md`, `STATUS.md`, `TECHNICAL_SPEC.md` (the lines that described `--brand-*` or the share card)
+
