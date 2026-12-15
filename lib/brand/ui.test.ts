@@ -25,9 +25,6 @@ const BANNED_DEF =
   /^(?:export )?const (inkBtnClass|panelClass|fieldClass|mutedText|inkText|radiusStyle)\s*=/m;
 
 const EXCLUDED = [
-  "app/(dashboard)/settings/billing/",
-  "components/payments/",
-  "components/deals/Wave12DealClient.tsx",
   "app/(dashboard)/settings/ownership/",
   "app/(dashboard)/deals/[id]/io/",
   "lib/email/",

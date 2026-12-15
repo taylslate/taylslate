@@ -27,7 +27,9 @@
  * overrides these variables to Ink & Gold.
  *
  * inkGoldHex is for surfaces that cannot read CSS variables (the share
- * card). The channels match the .brand-app block in tokens.css.
+ * card). stripeFieldHex is the card-field pair for Stripe Elements,
+ * which paint in a cross-origin iframe and cannot read --ts-* variables.
+ * The channels match the .brand-app block in tokens.css.
  *
  * Button, panel, field, and text class strings live in lib/brand/ui.ts.
  * Import those instead of copying a navy fill or a hairline card.
@@ -64,4 +66,13 @@ export const inkGoldHex = {
    */
   goldOnNavy: "#927320",
   hairline: "#ddd8ce",
+} as const;
+
+/**
+ * Stripe CardElement colors. Text is --ts-ink-on-paper. Placeholder is
+ * --ts-ink-muted-on-paper. Elements cannot read the CSS variables.
+ */
+export const stripeFieldHex = {
+  text: inkGoldHex.ink,
+  placeholder: "#46526a",
 } as const;
