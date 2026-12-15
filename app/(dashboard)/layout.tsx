@@ -84,7 +84,7 @@ export default async function DashboardLayout({
       />
       <main className="ml-[240px] min-h-screen">
         {impersonating && (
-          <div className="sticky top-0 z-40 flex items-center justify-center bg-[var(--ts-field)] px-6 py-2 text-center text-sm font-medium text-[var(--ts-ink)]">
+          <div className="sticky top-0 z-40 flex items-center justify-center bg-[var(--ts-accent)] px-6 py-2 text-center text-sm font-medium text-[var(--ts-accent-foreground)]">
             <span>Impersonating {impersonating.label}</span>
             {canReturnToAdmin && <ReturnToAdminButton />}
           </div>

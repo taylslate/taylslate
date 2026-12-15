@@ -341,7 +341,7 @@ export default function Sidebar({
               <path d="M21 13v2a4 4 0 0 1-4 4H3" />
             </svg>
             <span className="min-w-0">
-              <span className="block text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--ts-accent-text)]">
+              <span className="block text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ts-accent-text)]">
                 {isBrandSide(role) ? "Brands" : "Shows"}
               </span>
               {switching ? "Switching…" : `View as ${canSwitchTo}`}
@@ -350,7 +350,7 @@ export default function Sidebar({
         )}
         {isAdmin && (
           <div className="mb-3">
-            <div className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--ts-ink-muted-on-paper)]">
+            <div className="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--ts-ink-muted-on-paper)]">
               Internal
             </div>
             <Link
@@ -360,7 +360,7 @@ export default function Sidebar({
             >
               Managed brands
             </Link>
-            <div className="px-3 pb-1.5 pt-2 text-[10px] font-semibold uppercase tracking-wider text-[var(--ts-ink-muted-on-paper)]">
+            <div className="px-3 pb-1.5 pt-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--ts-ink-muted-on-paper)]">
               View as
             </div>
             <button
@@ -420,8 +420,16 @@ export default function Sidebar({
             </span>
           </div>
           <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-medium">{planLabel}</div>
-            <Link href="/settings" className="text-xs text-[var(--ts-accent-text)] hover:underline">Upgrade</Link>
+            {role === "show" ? (
+              displayName ? (
+                <div className="truncate text-sm font-medium">{displayName}</div>
+              ) : null
+            ) : (
+              <>
+                <div className="truncate text-sm font-medium">{planLabel}</div>
+                <Link href="/settings" className="text-xs text-[var(--ts-accent-text)] hover:underline">Upgrade</Link>
+              </>
+            )}
           </div>
         </div>
       </div>

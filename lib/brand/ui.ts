@@ -15,6 +15,7 @@
  * - field — standard text input (full width, 8px-token radius via style).
  * - mutedText / inkText — the two text colors.
  * - radiusStyle — `{ borderRadius: var(--ts-radius) }` for the style prop.
+ * - modalScrim — the full-screen modal backdrop (ink at 40%).
  *
  * Existing screens that already differ in padding, type size, hover, or
  * focus keep that difference beside the matching chrome string
@@ -62,5 +63,8 @@ export const field = `w-full ${fieldSurface} px-3 py-2 text-sm placeholder:text-
 export const mutedText = "text-[var(--ts-ink-muted-on-paper)]";
 
 export const inkText = "text-[var(--ts-ink-on-paper)]";
+
+/** Full-screen modal backdrop. Ink at 40%. */
+export const modalScrim = "bg-[var(--ts-ink-on-paper)]/40";
 
 export const radiusStyle = { borderRadius: tokens.radius } as const;

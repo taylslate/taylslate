@@ -19,7 +19,7 @@ export function MockupBanner() {
     <p
       role="status"
       data-testid="mockup-banner"
-      className="border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-band-brands)] px-4 py-2 text-sm text-[var(--ts-ink-on-paper)]"
+      className="border border-[var(--ts-hairline-on-paper)] border-l-[3px] border-l-[var(--ts-gold)] bg-[var(--ts-paper)] px-4 py-2 text-sm text-[var(--ts-ink-on-paper)]"
       style={mockupRadius}
     >
       Mockup. Nothing here is saved.
