@@ -187,6 +187,12 @@ describe("Sidebar chrome", () => {
     expect(internal.parentElement).not.toContainElement(
       screen.getByRole("button", { name: "View as show" }),
     );
+    expect(internal.className).toContain("text-[11px]");
+    expect(internal.className).toContain("text-[var(--ts-ink-muted-on-paper)]");
+    expect(internal.className).not.toContain("text-[10px]");
+    const viewAs = screen.getByText("View as", { exact: true });
+    expect(viewAs.className).toContain("text-[11px]");
+    expect(viewAs.className).toContain("text-[var(--ts-ink-muted-on-paper)]");
     expect(screen.getByRole("button", { name: "View as show" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Log in as Test Brand 1" }));
@@ -212,6 +218,10 @@ describe("Sidebar chrome", () => {
     expect(toShow.className).toContain("bg-[var(--ts-band-brands)]");
     expect(toShow.className).toContain("text-[var(--ts-ink-on-paper)]");
     expect(toShow.innerHTML).toContain("text-[var(--ts-accent-text)]");
+    expect(toShow.innerHTML).toContain(
+      "text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--ts-accent-text)]",
+    );
+    expect(toShow.innerHTML).not.toContain("text-[10px]");
     expect(toShow.querySelector("svg")?.getAttribute("class")).toContain("text-[var(--ts-gold)]");
     fireEvent.click(toShow);
     expect(fetchMock).toHaveBeenCalledWith(
@@ -296,6 +306,29 @@ describe("Sidebar chrome", () => {
     });
     expect(mockReplace).toHaveBeenCalledWith("/dashboard");
     expect(mockRefresh).toHaveBeenCalled();
+  });
+
+  it("hides the plan label and Upgrade link on a show account", () => {
+    const { rerender } = render(
+      <Sidebar role="show" displayName="North Shore" planLabel="Pilot" />,
+    );
+    expect(screen.queryByRole("link", { name: "Upgrade" })).toBeNull();
+    expect(screen.queryByText("Pilot")).toBeNull();
+    expect(screen.queryByText("Free")).toBeNull();
+    expect(screen.getByText("North Shore")).toBeInTheDocument();
+    expect(screen.getByText("NS")).toBeInTheDocument();
+
+    rerender(<Sidebar role="show" planLabel="Scale" />);
+    expect(screen.queryByRole("link", { name: "Upgrade" })).toBeNull();
+    expect(screen.queryByText("Scale")).toBeNull();
+    expect(screen.queryByText("Free")).toBeNull();
+
+    rerender(<Sidebar role="brand" displayName="North Shore" planLabel="Pilot" />);
+    expect(screen.getByText("Pilot")).toBeInTheDocument();
+    expect(screen.queryByText("North Shore")).toBeNull();
+    const upgrade = screen.getByRole("link", { name: "Upgrade" });
+    expect(upgrade).toHaveAttribute("href", "/settings");
+    expect(upgrade).toHaveClass("text-[var(--ts-accent-text)]");
   });
 
   it("shows the signed-in plan name", () => {

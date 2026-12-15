@@ -55,6 +55,11 @@ describe("ImportShowsModal", () => {
     render(<ShowsClient initialShows={[existing]} />);
     fireEvent.click(screen.getByRole("button", { name: "Import Shows" }));
 
+    const importScrim = screen.getByRole("heading", { name: "Import Shows" }).parentElement
+      ?.parentElement;
+    expect(importScrim?.className).toContain("bg-[var(--ts-ink-on-paper)]/40");
+    expect(importScrim?.className).not.toContain("bg-black");
+
     expect(screen.getByRole("heading", { name: "Import Shows" })).toHaveClass(
       "text-lg",
       "font-semibold",
@@ -89,5 +94,16 @@ describe("ImportShowsModal", () => {
     expect(screen.getByRole("heading", { name: "Alpha Desk" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Beta Desk" })).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the ink scrim on the add-show form", () => {
+    render(<ShowsClient initialShows={[listed("show-0", "Morning Desk")]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add Show" }));
+    const scrim = screen.getByRole("heading", { name: "Add Show" }).parentElement
+      ?.parentElement;
+    expect(scrim?.className).toContain("fixed inset-0");
+    expect(scrim?.className).toContain("bg-[var(--ts-ink-on-paper)]/40");
+    expect(scrim?.className).toContain("z-50");
+    expect(scrim?.className).not.toContain("bg-black");
   });
 });

@@ -49,7 +49,13 @@ function expectNoEmDash(container: HTMLElement) {
 async function renderPage(node: Promise<ReactNode> | ReactNode) {
   const element = await node;
   const view = render(element as ReactElement);
-  expect(screen.getByTestId("mockup-banner")).toHaveTextContent("Mockup. Nothing here is saved.");
+  const banner = screen.getByTestId("mockup-banner");
+  expect(banner).toHaveTextContent("Mockup. Nothing here is saved.");
+  expect(banner.className).toContain("bg-[var(--ts-paper)]");
+  expect(banner.className).toContain("text-[var(--ts-ink-on-paper)]");
+  expect(banner.className).toContain("border-[var(--ts-hairline-on-paper)]");
+  expect(banner.className).toContain("border-l-[var(--ts-gold)]");
+  expect(banner.className).not.toContain("bg-[var(--ts-band-brands)]");
   expectNoEmDash(view.container);
   expect(mocks.requireMockupAdmin).toHaveBeenCalled();
   return view;

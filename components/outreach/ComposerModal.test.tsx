@@ -42,6 +42,11 @@ describe("ComposerModal", () => {
     expect(document.querySelector("input[type='email']")).toBeNull();
     expect(screen.queryByText("Audience")).toBeNull();
     expect(screen.queryByText("Est. spot price")).toBeNull();
+    const scrim = document.querySelector(".fixed.inset-0");
+    expect(scrim?.className).toContain("bg-[var(--ts-ink-on-paper)]/40");
+    expect(scrim?.className).not.toContain("bg-[var(--ts-field)]");
+    expect(scrim?.className).toContain("p-4");
+
     expect(screen.getByText("Sent through Taylslate")).toBeTruthy();
     expect(screen.getByText("Recipient")).toBeTruthy();
 

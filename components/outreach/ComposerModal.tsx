@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from "react";
 import type { OutreachPlacement } from "@/lib/data/types";
-import { field, inkText, mutedText, panel, primaryButton, radiusStyle, secondaryButton } from "@/lib/brand/ui";
+import { field, inkText, modalScrim, mutedText, panel, primaryButton, radiusStyle, secondaryButton } from "@/lib/brand/ui";
 
 export interface ComposerShow {
   show_id?: string | null;
@@ -164,7 +164,7 @@ export default function ComposerModal({ show, campaignId, onClose, onSent }: Pro
     Boolean(flightEnd);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--ts-field)]/45 p-4">
+    <div className={`fixed inset-0 z-50 flex items-center justify-center ${modalScrim} p-4`}>
       <div
         className={`max-h-[90vh] w-full max-w-2xl overflow-y-auto border bg-[var(--ts-paper)] ${hairlineRule}`}
         style={radiusStyle}

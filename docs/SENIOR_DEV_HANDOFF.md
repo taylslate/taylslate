@@ -5817,3 +5817,59 @@ A search of `docs/EMAILS.md` and `docs/email-previews/` for `#1c1915`, `#5c564c`
 - `STATUS.md`, `README.md` (the current-truth email sentence)
 - `docs/SENIOR_DEV_HANDOFF.md` (this section)
 
+## Sidebar, scrims, and admin chrome (2026-12-15)
+
+Brand style sweep, job 9 of 9. Audit findings F12, F13, and F14. Started from `92cf1d6`.
+
+### F12. Show accounts do not see a plan
+
+The sidebar footer still shows the plan name and the Upgrade link for a brand (and for agency and agent). When `role` is `show`, that slot shows `displayName` instead, in the same `text-sm font-medium` line. There is no Upgrade link. An empty name leaves the avatar and adds nothing else. The layout still passes `planLabel`. No new fetch. `lib/billing/plans.ts` was not edited.
+
+### F13. One modal scrim
+
+`modalScrim` in `lib/brand/ui.ts` is `bg-[var(--ts-ink-on-paper)]/40`. The add/edit show form, the import show modal, and the outreach composer use it. Click-to-close, z-index, padding, and layout on those three are unchanged. The composer still has no click-to-close. The IO, invoice, and roster-request scrims were already that class and were not edited.
+
+### F14. Admin chrome
+
+The impersonation bar is `bg-[var(--ts-accent)]` with `text-[var(--ts-accent-foreground)]`. Same text, same `ReturnToAdminButton`, same sticky position. Inside `.brand-app`, the old `--ts-field` / `--ts-ink` pair already computed to navy `rgb(27, 42, 74)` and cream `rgb(251, 247, 238)`. The button text is cream on that navy and stays readable. The button classes were not edited.
+
+INTERNAL, VIEW AS, and the gold Brands/Shows kicker are `text-[11px]`. The colors are unchanged: muted ink for the two labels, `--ts-accent-text` for the kicker.
+
+The mockup banner is a white card (`--ts-paper`), a hairline, ink text, and a 3px gold left edge (`--ts-gold`). The sentence and `data-testid="mockup-banner"` are unchanged.
+
+### Checks
+
+`npx tsc --noEmit` is clean.
+
+`npx vitest run --maxWorkers=4`: 584 files, 4816 passed, 41 skipped. New tests: the show footer hides Pilot, Scale, Free, and Upgrade, and a brand footer still shows Pilot and Upgrade; the add-show form scrim is the ink scrim. Updated pins, same tests: import modal scrim, composer scrim, mockup banner classes, `modalScrim`, and the 11px admin labels. No test pinned the old impersonation classes.
+
+`npx eslint --max-warnings 0` on the touched TypeScript files reports the pre-existing `<img>` warning in `Sidebar.test.tsx` (the Next image mock, line 51). No new error. `npm run lint` still reports 8 errors and 39 warnings.
+
+`npx next build` compiled in 15.6s and generated 154 pages. The throwaway preview route is not in the route list.
+
+### Screenshots
+
+Headless Chrome, local `npx next dev`. A throwaway page at `/auth/magic/style-chrome-preview` rendered the real sidebar, shows client, composer, mockup banner, and return button. It was not committed. Nothing was written to the database. The before server was a worktree of `92cf1d6`. Desktop shots are 1280 wide.
+
+Computed styles:
+
+- Show add and import scrims before: `oklab(0 0 0 / 0.4)`. After, and the composer after: `oklab(0.226377 -0.00412162 -0.0314271 / 0.4)` (ink at 40%). Composer before was field at 45%.
+- Impersonation bar before and after: background `rgb(27, 42, 74)`, text `rgb(251, 247, 238)`. Return to admin button text is the same cream.
+- Admin labels before 10px, after 11px. Brands kicker `rgb(122, 95, 23)`. INTERNAL and VIEW AS `rgb(70, 82, 106)`.
+- Mockup banner before: `rgb(244, 237, 216)`, 1px hairline. After: `rgb(255, 255, 255)`, ink text, left edge `rgb(140, 110, 31)` at 3px.
+
+Clicking the add-show scrim closes the form.
+
+The July 7 note in `STATUS.md` still calls the bar orange. That sentence records the bar as it shipped that day.
+
+### Where
+
+- `components/layout/Sidebar.tsx`, `components/layout/Sidebar.test.tsx`
+- `app/(dashboard)/layout.tsx` (banner classes only)
+- `app/(dashboard)/shows/shows-client.tsx`, `app/(dashboard)/shows/import-modal.test.tsx`
+- `components/outreach/ComposerModal.tsx`, `components/outreach/ComposerModal.test.tsx`
+- `app/(dashboard)/admin/mockups/chrome.tsx`, `app/(dashboard)/admin/mockups/mockups.test.tsx`
+- `lib/brand/ui.ts` (`modalScrim` only), `lib/brand/ui.test.ts`
+- `STATUS.md` (the design sentence)
+- `docs/SENIOR_DEV_HANDOFF.md` (this section)
+

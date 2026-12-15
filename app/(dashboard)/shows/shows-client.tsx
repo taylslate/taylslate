@@ -7,6 +7,7 @@ import {
   parseCSV,
   type ParsedCSVRow,
 } from "@/lib/utils/fuzzy-match";
+import { modalScrim } from "@/lib/brand/ui";
 
 type AgentShow = Show & { commission_rate?: number; last_api_refresh?: string };
 
@@ -211,7 +212,7 @@ export default function ShowsClient({ initialShows }: { initialShows?: AgentShow
   const inputClass = "w-full rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2.5 text-sm text-[var(--ts-ink-on-paper)] placeholder:text-[var(--ts-ink-muted-on-paper)] focus:border-[var(--ts-accent)] focus:outline-none";
 
   const renderForm = (onSave: () => void, onCancel: () => void, title: string) => (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50" onClick={onCancel}>
+    <div className={`fixed inset-0 ${modalScrim} flex items-center justify-center z-50`} onClick={onCancel}>
       <div className="mx-4 max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] p-6 text-[var(--ts-ink-on-paper)]" onClick={(e) => e.stopPropagation()}>
         <h3 className="mb-1 text-lg font-semibold text-[var(--ts-ink-on-paper)]">{title}</h3>
         <p className="mb-5 text-sm text-[var(--ts-ink-muted-on-paper)]">
@@ -710,7 +711,7 @@ function ImportShowsModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center z-50" onClick={onClose}>
+    <div className={`fixed inset-0 ${modalScrim} flex items-center justify-center z-50`} onClick={onClose}>
       <div className="mx-4 max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-[var(--ts-radius)] border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] p-6 text-[var(--ts-ink-on-paper)]" onClick={(e) => e.stopPropagation()}>
         <h3 className="text-lg font-semibold text-[var(--ts-ink-on-paper)] mb-1">Import Shows</h3>
         <p className="text-sm text-[var(--ts-ink-muted-on-paper)] mb-5">Upload a CSV file with your show roster.</p>

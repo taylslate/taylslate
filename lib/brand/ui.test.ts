@@ -7,6 +7,7 @@ import {
   fieldSurface,
   inkFilledButton,
   inkText,
+  modalScrim,
   mutedText,
   panel,
   primaryButton,
@@ -69,6 +70,7 @@ describe("Ink & Gold UI primitives", () => {
     );
     expect(mutedText).toBe("text-[var(--ts-ink-muted-on-paper)]");
     expect(inkText).toBe("text-[var(--ts-ink-on-paper)]");
+    expect(modalScrim).toBe("bg-[var(--ts-ink-on-paper)]/40");
     expect(inkFilledButton).toBe(
       "inline-flex items-center justify-center bg-[var(--ts-ink-on-paper)] px-3 py-2 text-sm font-medium text-[var(--ts-paper)] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50",
     );
