@@ -5770,7 +5770,7 @@ What sends was already Ink & Gold. The docs and the committed previews still sho
 
 Rendered HTML is byte-identical to the render from the literals this replaced. 36 previews, compared file by file before the token edit and after it. No mismatch.
 
-`docs/email-previews/` holds 36 files, one per `renderEmailPreviews()` id. Four were missing and are now committed: `roster-admin-alert`, `roster-rep-decision`, `roster-owner-notice`, `roster-dispute-alert`. None were deleted. Sample data in `lib/email/preview.ts` was already fixed (two renders matched), so that file was not edited. The footer year comes from `renderEmailLayout` (`new Date().getFullYear()`). That is the live footer. Regenerate the folder when the year rolls.
+`docs/email-previews/` holds 36 files, one per `renderEmailPreviews()` id. Four were missing and are now committed: `roster-admin-alert`, `roster-rep-decision`, `roster-owner-notice`, `roster-dispute-alert`. None were deleted. Sample data in `lib/email/preview.ts` was already fixed (two renders matched), so that file was not edited. The footer year comes from `renderEmailLayout` (`new Date().getFullYear()`). That is the live footer. The drift guard strips that year on both sides before comparing, so a January rollover does not fail CI.
 
 `docs/EMAILS.md` now describes the white field, the 4px navy bar, navy buttons with cream text and an 8px radius, Georgia headings, the system sans body, gold `#8c6e1f` on white, gold `#7a5f17` on the app canvas, and the logo at `https://www.taylslate.com/mark.png`. The preview inventory is the 36 ids. The retired paper and copper hexes are gone from that doc and from the preview folder.
 

@@ -87,13 +87,16 @@ describe("email previews", () => {
       `docs/email-previews has extra or missing files. Run \`${REGENERATE}\`.`,
     ).toEqual(expected);
 
+    // The live footer year changes on 1 January, so the guard compares markup with that year stripped.
+    const stripFooterYear = (html: string) => html.replace(/© \d{4} Taylslate/g, "© YEAR Taylslate");
+
     for (const preview of previews) {
       const file = path.join(PREVIEW_DIR, `${preview.id}.html`);
       const html = readFileSync(file, "utf8");
       expect(
-        html,
+        stripFooterYear(html),
         `${preview.id}.html does not match renderEmailPreviews(). Run \`${REGENERATE}\`.`,
-      ).toBe(preview.html);
+      ).toBe(stripFooterYear(preview.html));
     }
   });
 });
