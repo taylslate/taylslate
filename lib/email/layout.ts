@@ -1,28 +1,26 @@
 // Shared layout for every Taylslate email.
 //
 // Email clients ignore CSS variables and web fonts, so this file uses
-// literal hex and a serif stack instead of the signed-in brand-app class.
-// The field stays white so the message reads the same in every client.
+// hex from inkGoldHex and a serif stack instead of the signed-in brand-app
+// class. The field stays white so the message reads the same in every
+// client. inkGoldHex.canvas is the app canvas, not this field.
 // Links are gold on this white field. Gold on canvas would be #7a5f17.
-//   ink         #141c2b
-//   muted       #46526a
-//   hairline    #ddd8ce
-//   button      #1b2a4a
-//   button text #fbf7ee
-//   accent      #8c6e1f  (links only)
 // A thin navy bar sits above the logo. The mark stays on the white field
 // under that bar. Headings and the wordmark use Georgia in place of
 // Fraunces. Body copy stays on EMAIL_FONT.
 // Buttons are navy fill with cream text and an 8px radius.
 
+import { inkGoldHex } from "@/lib/brand/tokens";
+
 export const emailColors = {
+  // White field. There is no #ffffff constant on inkGoldHex.
   canvas: "#ffffff",
-  ink: "#141c2b",
-  muted: "#46526a",
-  accent: "#8c6e1f",
-  hairline: "#ddd8ce",
-  button: "#1b2a4a",
-  buttonText: "#fbf7ee",
+  ink: inkGoldHex.ink,
+  muted: inkGoldHex.muted,
+  accent: inkGoldHex.gold,
+  hairline: inkGoldHex.hairline,
+  button: inkGoldHex.navy,
+  buttonText: inkGoldHex.cream,
 } as const;
 
 export const EMAIL_WORDMARK = "taylslate";

@@ -5762,3 +5762,58 @@ Search of `app/` and `components/` for `#1c1915`, `#5c564c`, `#c17a45`, and `#f2
 - `lib/brand/tokens.ts` (`stripeFieldHex` only; existing values unchanged), `lib/brand/stripe-field.test.ts`, `lib/brand/ui.test.ts`
 - `CLAUDE.md`, `AGENTS.md`, `STATUS.md`
 
+## Email preview drift guard (2026-12-15)
+
+Brand style sweep, job 8 of 9. Audit finding F08. Started from `d75e163`.
+
+What sends was already Ink & Gold. The docs and the committed previews still showed the retired ink bar. `emailColors` now reads ink, muted, hairline, navy, cream, and gold from `inkGoldHex` in `lib/brand/tokens.ts`. The field stays `#ffffff`. `inkGoldHex.canvas` is the app canvas `#f6f5f2`, and there is no white constant, so the field stays a literal. Added `inkGoldHex.muted` (`#46526a`, `.brand-app` `--ts-ink-muted-on-paper`). No existing token value changed.
+
+Rendered HTML is byte-identical to the render from the literals this replaced. 36 previews, compared file by file before the token edit and after it. No mismatch.
+
+`docs/email-previews/` holds 36 files, one per `renderEmailPreviews()` id. Four were missing and are now committed: `roster-admin-alert`, `roster-rep-decision`, `roster-owner-notice`, `roster-dispute-alert`. None were deleted. Sample data in `lib/email/preview.ts` was already fixed (two renders matched), so that file was not edited. The footer year comes from `renderEmailLayout` (`new Date().getFullYear()`). That is the live footer. The drift guard strips that year on both sides before comparing, so a January rollover does not fail CI.
+
+`docs/EMAILS.md` now describes the white field, the 4px navy bar, navy buttons with cream text and an 8px radius, Georgia headings, the system sans body, gold `#8c6e1f` on white, gold `#7a5f17` on the app canvas, and the logo at `https://www.taylslate.com/mark.png`. The preview inventory is the 36 ids. The retired paper and copper hexes are gone from that doc and from the preview folder.
+
+`lib/email/preview.test.ts` requires each committed file to equal a fresh render, and the folder to hold no extra `.html` file. A hand edit that appended a comment to `outreach-pitch.html` failed with: outreach-pitch.html does not match renderEmailPreviews(). Run `npx tsx scripts/preview-emails.ts`. The file was restored before commit. `scripts/preview-emails.ts` now deletes a committed `.html` file whose id is no longer produced.
+
+The auth safety checks in `lib/email/templates/auth.ts` (white field, reject `#f2ebe1`) and `auth.test.ts` were not edited. `scripts/apply-auth-email-templates.ts` was not run. Copy, subjects, links, from addresses, reply-to, and send logic were not edited. No new route. No auth change. No migration. No Vercel env change. `lib/brand/tokens.css` was not edited.
+
+### Checks
+
+`npx tsc --noEmit --incremental false` is clean.
+
+`npx vitest run --maxWorkers=4`: 584 files, 4814 passed, 41 skipped. The new check is the committed-preview drift guard in `lib/email/preview.test.ts`. `lib/email/layout.test.ts` still pins the same hexes and now also checks they equal `inkGoldHex`. No test pinned the old preview HTML, so none of those assertions were rewritten.
+
+`npx eslint --max-warnings 0` on `lib/email/layout.ts`, `lib/email/layout.test.ts`, `lib/email/preview.test.ts`, `scripts/preview-emails.ts`, and `lib/brand/tokens.ts`: 0 errors. `npm run lint` still reports the existing 8 errors and 39 warnings. None are in the files this job edited.
+
+`npx next build` compiled in 15.9s and generated 154 pages.
+
+### Screenshots
+
+Headless Chrome, local copies of the HTML. Nothing was sent. The comparison page was not committed.
+
+- `auth-magic-link`: hosted magic link. Left is the previously committed file (ink bar, ink button, white label). Right is the regenerated file (navy bar, navy button, cream label).
+- `io-ready`: insertion order ready to sign. Same pair.
+- `outreach-pitch`: sponsorship pitch. Same pair. Copy, terms, and the link are unchanged.
+
+### Left alone
+
+`lib/brand/tokens.css` still says email templates assert the paper hex. That comment is stale. The CSS values were not changed. Do not retint `:root` from this note.
+
+`stripeFieldHex.placeholder` is still the literal `#46526a`. It matches the new `inkGoldHex.muted`. The Stripe field was not this job.
+
+The monthly statement and the held-payout notice send. They are not in `renderEmailPreviews()`, so the drift guard does not cover them. `docs/EMAILS.md` says so.
+
+A search of `docs/EMAILS.md` and `docs/email-previews/` for `#1c1915`, `#5c564c`, `#c17a45`, and `#f2ebe1` is empty. In `lib/email/` those hexes appear only as checks that the rendered HTML must not contain them, including `assertShowOtpTemplate` rejecting `#f2ebe1`.
+
+### Where
+
+- `lib/email/layout.ts` (`emailColors` source only)
+- `lib/email/layout.test.ts` (same hex pins, plus `inkGoldHex`)
+- `lib/email/preview.test.ts` (drift guard)
+- `scripts/preview-emails.ts` (delete a stale preview file)
+- `lib/brand/tokens.ts` (`inkGoldHex.muted` only; existing values unchanged)
+- `docs/EMAILS.md`, `docs/email-previews/` (32 updated, 4 added)
+- `STATUS.md`, `README.md` (the current-truth email sentence)
+- `docs/SENIOR_DEV_HANDOFF.md` (this section)
+

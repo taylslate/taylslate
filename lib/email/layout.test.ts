@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { inkGoldHex } from "@/lib/brand/tokens";
 import {
   EMAIL_HEADING_FONT,
   EMAIL_MARK_URL,
@@ -25,6 +26,13 @@ describe("renderEmailLayout", () => {
 
   it("uses a white field, a thin navy header, the logo, and the footer", () => {
     expect(emailColors.canvas).toBe("#ffffff");
+    expect(emailColors.canvas).not.toBe(inkGoldHex.canvas);
+    expect(emailColors.ink).toBe(inkGoldHex.ink);
+    expect(emailColors.muted).toBe(inkGoldHex.muted);
+    expect(emailColors.hairline).toBe(inkGoldHex.hairline);
+    expect(emailColors.button).toBe(inkGoldHex.navy);
+    expect(emailColors.buttonText).toBe(inkGoldHex.cream);
+    expect(emailColors.accent).toBe(inkGoldHex.gold);
     expect(emailColors.ink).toBe("#141c2b");
     expect(emailColors.muted).toBe("#46526a");
     expect(emailColors.hairline).toBe("#ddd8ce");
