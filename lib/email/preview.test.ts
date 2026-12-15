@@ -1,6 +1,11 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { EMAIL_MARK_URL, EMAIL_SITE_URL, EMAIL_WORDMARK, emailColors } from "./layout";
 import { renderEmailPreviews } from "./preview";
+
+const PREVIEW_DIR = path.join(process.cwd(), "docs", "email-previews");
+const REGENERATE = "npx tsx scripts/preview-emails.ts";
 
 describe("email previews", () => {
   const previews = renderEmailPreviews();
@@ -70,5 +75,25 @@ describe("email previews", () => {
     }
     expect(byId.invoice).toContain("background:#141c2b");
     expect(byId.invoice).toContain("color:#fbf7ee");
+  });
+
+  it("matches the committed docs/email-previews files", () => {
+    const committed = readdirSync(PREVIEW_DIR)
+      .filter((name) => name.endsWith(".html"))
+      .sort();
+    const expected = previews.map((preview) => `${preview.id}.html`).sort();
+    expect(
+      committed,
+      `docs/email-previews has extra or missing files. Run \`${REGENERATE}\`.`,
+    ).toEqual(expected);
+
+    for (const preview of previews) {
+      const file = path.join(PREVIEW_DIR, `${preview.id}.html`);
+      const html = readFileSync(file, "utf8");
+      expect(
+        html,
+        `${preview.id}.html does not match renderEmailPreviews(). Run \`${REGENERATE}\`.`,
+      ).toBe(preview.html);
+    }
   });
 });

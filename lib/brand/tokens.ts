@@ -22,7 +22,8 @@
  * picker, /onboarding/brand/*, /shows, and /onboarding/show/*.
  * globals.css body defaults are Ink & Gold. Nothing reads --brand-*.
  *
- * :root stays the marketing paper/copper palette (email asserts #f2ebe1).
+ * :root stays the marketing paper/copper palette. Email reads Ink & Gold
+ * hexes from inkGoldHex and paints a white field.
  * Logged-in chrome and the public pitch page set .brand-app, which
  * overrides these variables to Ink & Gold.
  *
@@ -58,6 +59,8 @@ export const inkGoldHex = {
   cream: "#fbf7ee",
   canvas: "#f6f5f2",
   ink: "#141c2b",
+  /** Secondary text on white. .brand-app --ts-ink-muted-on-paper. */
+  muted: "#46526a",
   /** Marks, and the focus ring. 4.41:1 on canvas. 2.96:1 on navy, under 3:1. */
   gold: "#8c6e1f",
   /**

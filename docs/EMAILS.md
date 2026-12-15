@@ -1,14 +1,34 @@
 # Taylslate emails
 
-Every message Taylslate sends uses `lib/email/layout.ts`: a white field (`#ffffff`), a thin ink header bar (`#1c1915`), the mark at `https://www.taylslate.com/mark.png`, the wordmark, a footer, and a plain-text part. Gold `#8c6e1f` is for links on the white field. Gold on the canvas field is `#7a5f17`. Buttons are ink with white text.
+Every message Taylslate sends uses `lib/email/layout.ts`. Email clients ignore CSS variables and web fonts, so the layout reads hex from `inkGoldHex` in `lib/brand/tokens.ts` and uses a serif stack. The message also has a plain-text part.
 
-Regenerate HTML previews with:
+- Field `#ffffff`. `inkGoldHex.canvas` is the app canvas `#f6f5f2` and is not this field. There is no white constant on `inkGoldHex`, so the field stays a literal.
+- Ink `#141c2b`, muted `#46526a`, hairline `#ddd8ce`.
+- A 4px navy bar `#1b2a4a` sits above the logo.
+- Buttons are navy `#1b2a4a` with cream text `#fbf7ee` and an 8px radius.
+- Links are gold `#8c6e1f` on the white field. Gold on the app canvas is `#7a5f17`.
+- Headings and the wordmark use `Georgia, 'Times New Roman', serif` in place of Fraunces. Body copy uses `-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif`.
+- Logo: `https://www.taylslate.com/mark.png`. Wordmark: `taylslate`. Footer link: `https://www.taylslate.com`.
+
+Invoice and IO table headers use ink `#141c2b` with cream `#fbf7ee`. They are not buttons.
+
+Regenerate the committed HTML with:
 
 ```
 npx tsx scripts/preview-emails.ts
 ```
 
-Files land in `docs/email-previews/`.
+That writes one `docs/email-previews/<id>.html` per id from `renderEmailPreviews()` and deletes any `.html` file in that folder whose id is no longer produced. `lib/email/preview.test.ts` fails when a committed file differs from a fresh render, or when the folder has an extra `.html` file. The failure says to run the same command.
+
+## Committed previews
+
+36 files. The names are the ids from `renderEmailPreviews()` in `lib/email/preview.ts`.
+
+App mail (22): `login-magic`, `login-otp`, `show-setup-magic`, `outreach-pitch`, `legacy-campaign-outreach`, `brand-accepted`, `brand-counter`, `brand-declined`, `io-ready`, `brand-reminder`, `show-countersign`, `deal-cancelled-brand`, `deal-cancelled-timeout`, `invoice`, `io-pdf`, `conversion-alert`, `roster-admin-alert`, `roster-rep-decision`, `roster-owner-notice`, `roster-dispute-alert`, `roster-rep-owner-heads-up-import`, `roster-rep-owner-heads-up-verified`.
+
+Supabase Auth mail (14, not sent through Resend): `auth-confirm-signup`, `auth-magic-link`, `auth-otp`, `auth-recovery`, `auth-invite`, `auth-email-change`, `auth-reauthentication`, `auth-password-changed`, `auth-email-changed`, `auth-phone-changed`, `auth-mfa-enrolled`, `auth-mfa-unenrolled`, `auth-identity-linked`, `auth-identity-unlinked`.
+
+The monthly statement (`lib/email/templates/monthly-statement.ts`) and the held-payout notice (`lib/email/templates/payout-held.ts`) also send. They are not in `renderEmailPreviews()`.
 
 ## Sign-in code
 
@@ -73,7 +93,7 @@ The dispute alert goes to the same admin address after the first flag. It includ
 
 The rep heads-up is `renderRosterRepOwnerHeadsUp`. The import variant says the show already has a verified owner and the link stays pending. It says Taylslate told that owner only when that owner notice was sent. The verified-later variant says the owner verified, and that the link is pending review or approved. Neither message includes the owner's name, email, or id, a dispute, another rep, commission, or exclusivity. One notice row per link and proof. `send_failed` deletes the claim so the sweep can retry. `no_api_key` and `managed_inbox_unset` keep the row and are not retried.
 
-Payments and payouts do not send a Taylslate email. Stripe may send its own receipt if that is turned on in Stripe. DocuSign sends the countersign envelope from dse@docusign.net. The show-countersign message tells the host to expect that.
+A held payout for an unverified show owner sends `lib/email/templates/payout-held.ts`. The monthly statement cron sends `lib/email/templates/monthly-statement.ts`. Neither is in the preview set above. Stripe may send its own receipt if that is turned on in Stripe. DocuSign sends the countersign envelope from dse@docusign.net. The show-countersign message tells the host to expect that.
 
 Deal links in the app use `NEXT_PUBLIC_SITE_URL`, falling back to `https://www.taylslate.com`.
 
