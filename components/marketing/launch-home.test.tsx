@@ -103,6 +103,11 @@ describe("LaunchHome", () => {
       "href",
       "/for-shows",
     );
+    const memberships = screen.getAllByRole("link", { name: "Memberships" });
+    expect(memberships.length).toBeGreaterThan(0);
+    for (const link of memberships) {
+      expect(link).toHaveAttribute("href", "/memberships");
+    }
     const shows = document.getElementById("shows");
     expect(shows).not.toBeNull();
     expect(shows).toHaveTextContent("Shows are free.");

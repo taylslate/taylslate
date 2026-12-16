@@ -32,6 +32,7 @@ describe("proxy public-route allowlist (signed out)", () => {
     "/reset-password",
     "/",
     "/for-shows",
+    "/memberships",
     "/terms",
     "/privacy",
     "/sitemap.xml",
@@ -46,6 +47,15 @@ describe("proxy public-route allowlist (signed out)", () => {
       expect(redirectedToLogin(res)).toBe(false);
     });
   }
+
+  it("does not treat a longer /memberships path as public", async () => {
+    const nested = await run("/memberships/extra");
+    expect(redirectedToLogin(nested)).toBe(true);
+    expect(nested.headers.get("location")).toContain("next=%2Fmemberships%2Fextra");
+    const sibling = await run("/memberships-extra");
+    expect(redirectedToLogin(sibling)).toBe(true);
+    expect(sibling.headers.get("location")).toContain("next=%2Fmemberships-extra");
+  });
 
   it("does not treat a longer /terms path as public", async () => {
     const res = await run("/terms/extra");

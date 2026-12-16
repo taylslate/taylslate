@@ -46,6 +46,7 @@ export async function proxy(request: NextRequest) {
   // /outreach/[token]            — Wave 11 public pitch page (token-gated)
   // /auth/magic                  — magic link landing/error states
   // /for-shows                   — public shows marketing page
+  // /memberships                 — public membership services page (exact path)
   // /terms                       public terms of service draft (exact path)
   // /privacy                     public privacy policy draft (exact path)
   // /sitemap.xml, /robots.txt, /opengraph-image: public crawler files
@@ -56,6 +57,7 @@ export async function proxy(request: NextRequest) {
   const isPublicRoute =
     pathname === "/" ||
     pathname === "/for-shows" ||
+    pathname === "/memberships" ||
     pathname === "/terms" ||
     pathname === "/privacy" ||
     pathname === "/login" ||

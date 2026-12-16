@@ -573,7 +573,7 @@ Every AI decision (brief interpretation, ring hypothesis, conviction score, anal
 ## 10. Launch Plan
 
 ### Current State (Oct 21, 2026)
-- Launch target: January 2027. Ink & Gold design live; homepage and `/for-shows` live. Code sign-in (6-digit email code) for everyone. Migrations 001–051 applied.
+- Launch target: January 2027. Ink & Gold design live; homepage, `/for-shows`, and `/memberships` live. Code sign-in (6-digit email code) for everyone. Migrations 001–051 applied.
 
 ### Earlier state (April 30, 2026)
 - Full flow built through paid IO + delivery + payouts (Waves 1-13 shipped)

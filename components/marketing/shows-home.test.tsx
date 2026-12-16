@@ -88,6 +88,11 @@ describe("ShowsHome", () => {
     expect(screen.getByRole("link", { name: "Log in" })).toHaveAttribute("href", "/login");
     expect(document.querySelector('img[src="/mark.png"]')).not.toBeNull();
     expect(screen.getByRole("link", { name: "For brands" })).toHaveAttribute("href", "/");
+    const memberships = screen.getAllByRole("link", { name: "Memberships" });
+    expect(memberships.length).toBeGreaterThan(0);
+    for (const link of memberships) {
+      expect(link).toHaveAttribute("href", "/memberships");
+    }
     expect(screen.queryByText("Make 2027 the year you win with podcast ads.")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Pricing" })).toBeNull();
     expect(document.querySelector(".brand-app")).not.toBeNull();

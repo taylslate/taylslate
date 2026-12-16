@@ -5873,3 +5873,48 @@ The July 7 note in `STATUS.md` still calls the bar orange. That sentence records
 - `STATUS.md` (the design sentence)
 - `docs/SENIOR_DEV_HANDOFF.md` (this section)
 
+## Memberships page (2026-12-16)
+
+Public page at `/memberships` for Taylslate Membership Services. A signed-out visit is allowed. The shared marketing header and footer each gained one link, Memberships, pointing at `/memberships`. Homepage and `/for-shows` sections, copy, layout, and animations were not edited. The new link is the only change those pages pick up, because they render `MarketingChrome`.
+
+### Page
+
+Seven sections, in order: hero, what we run (five cards with static HTML and CSS previews), the unnamed promo result, how it works (Setup, then Watch, Run, or Grow, then grow), the comparison table, Straight answers (`details` and `summary`), and the closing line with the same booking button. Both "Book 15 minutes" controls open `https://calendar.app.google/AQ28krLwxqMM8hbQ9` in a new tab with `rel="noopener noreferrer"`. No form, no price, no plan name.
+
+Title is `Membership Services | Taylslate`. Canonical and Open Graph come from `publicMetadata("/memberships")`, the same helper the other marketing pages use. The root `app/opengraph-image.tsx` still supplies the image. `export const dynamic = "force-static"` prerenders the route. The build lists `○ /memberships`.
+
+`app/sitemap.ts` was not edited. It already emits every `marketing: true` entry in `lib/marketing/site.ts`. Adding `/memberships` there puts `https://www.taylslate.com/memberships` on the sitemap.
+
+### Security
+
+`proxy.ts` allows `pathname === "/memberships"` only. `/memberships/extra` and `/memberships-extra` still redirect to `/login`. `/dashboard` is unchanged. No new API route. No database change.
+
+### Copy rules
+
+`components/marketing/memberships/memberships-home.test.tsx` renders the page and rejects `$`, `/mo`, `%`, the word percent, Blurry Creatures, Luke Rodgers, em dashes, en dashes, hobby, and install. It requires the word Setup and the sentence about more than tripling usual member signups in a 10-day promo, once. Lists in the rendered text use an Oxford comma.
+
+### Checks
+
+`npx tsc --noEmit` was clean. `npx next build` compiled successfully and, after `force-static`, lists `○ /memberships`. It generated 155 pages. The build's TypeScript step passed.
+
+`npx vitest run --maxWorkers=4`: 585 files, 4820 passed, 41 skipped. New file: `components/marketing/memberships/memberships-home.test.tsx`. Updated because the new link or path is now in the assertion list: `proxy.test.ts` (allow `/memberships`, reject `/memberships/extra` and `/memberships-extra`), `lib/marketing/site.test.ts` (public page list, Open Graph, sitemap URL), `components/marketing/launch-home.test.tsx` and `components/marketing/shows-home.test.tsx` (Memberships href).
+
+`npm run lint`: 8 errors and 39 warnings. Same totals as the 2026-12-15 sidebar note. None are in the files this job added. The warnings in `launch-home.test.tsx` and `shows-home.test.tsx` are the existing image mock warning.
+
+Signed-out `GET /memberships` returned 200. `GET /memberships/extra` and `GET /memberships-extra` returned 307 to `/login`. `GET /dashboard` still redirects to `/login`.
+
+### Where
+
+- `app/memberships/page.tsx`
+- `components/marketing/memberships/memberships-home.tsx`
+- `components/marketing/memberships/memberships-home.test.tsx`
+- `components/marketing/marketing-chrome.tsx` (one Memberships link in the header and one in the footer)
+- `components/marketing/launch-home.test.tsx`, `components/marketing/shows-home.test.tsx`
+- `proxy.ts`, `proxy.test.ts` (exact `/memberships` only)
+- `lib/marketing/site.ts`, `lib/marketing/site.test.ts`
+- `README.md`, `STATUS.md`, `TAYLSLATE_CONTEXT.md` (the current public-pages line)
+- `docs/security/S-A_FINDINGS.md` (the proxy allowlist bullet)
+- `docs/SENIOR_DEV_HANDOFF.md` (this section)
+
+No migration. No env change. `PODSCAN_LIVE` was not touched. `scripts/apply-auth-email-templates.ts` was not run. `lib/billing/plans.ts` was not edited.
+
