@@ -5918,3 +5918,5 @@ Signed-out `GET /memberships` returned 200. `GET /memberships/extra` and `GET /m
 
 No migration. No env change. `PODSCAN_LIVE` was not touched. `scripts/apply-auth-email-templates.ts` was not run. `lib/billing/plans.ts` was not edited.
 
+2026-12-17: Header nav order is now For shows (or For brands), Pricing, Memberships, then Log in. The footer list is separate (Memberships, Terms, Privacy) and was left as it was.
+

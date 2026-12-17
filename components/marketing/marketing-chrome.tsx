@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Children, Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -20,6 +20,53 @@ export function MarketingWordmark() {
 
 const navLink =
   "text-sm text-[var(--ts-ink-muted-on-paper)] hover:text-[var(--ts-ink-on-paper)]";
+
+function isFragmentElement(
+  node: ReactNode,
+): node is ReactElement<{ children?: ReactNode }> {
+  return (
+    isValidElement<{ children?: ReactNode }>(node) &&
+    (node.type === Fragment || String(node.type) === "Symbol(react.fragment)")
+  );
+}
+
+function linkLabel(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(linkLabel).join("");
+  if (isFragmentElement(node)) return linkLabel(node.props.children);
+  if (isValidElement<{ children?: ReactNode }>(node)) return linkLabel(node.props.children);
+  return "";
+}
+
+function flattenNav(node: ReactNode | undefined): ReactNode[] {
+  const out: ReactNode[] = [];
+  for (const item of Children.toArray(node)) {
+    if (isFragmentElement(item)) out.push(...flattenNav(item.props.children));
+    else out.push(item);
+  }
+  return out;
+}
+
+/** Header only. Memberships sits immediately after Pricing when that link is present. */
+function headerNavLinks(actions: ReactNode | undefined, membershipsLink: ReactNode): ReactNode {
+  const items = flattenNav(actions);
+  const pricingAt = items.findIndex((item) => linkLabel(item).trim() === "Pricing");
+  if (pricingAt === -1) {
+    return (
+      <>
+        {membershipsLink}
+        {actions}
+      </>
+    );
+  }
+  return (
+    <>
+      {items.slice(0, pricingAt + 1)}
+      {membershipsLink}
+      {items.slice(pricingAt + 1)}
+    </>
+  );
+}
 
 export function MarketingChrome({
   children,
@@ -58,14 +105,16 @@ export function MarketingChrome({
         <nav className={`mx-auto flex ${width} flex-wrap items-center justify-between gap-x-4 gap-y-3 px-6 py-3`}>
           <MarketingWordmark />
           <div className="flex max-w-full flex-wrap items-center justify-start gap-x-4 gap-y-2 sm:justify-end sm:gap-x-6">
-            <Link
-              href="/memberships"
-              className={membershipsClass}
-              aria-current={membershipsCurrent ? "page" : undefined}
-            >
-              Memberships
-            </Link>
-            {actions}
+            {headerNavLinks(
+              actions,
+              <Link
+                href="/memberships"
+                className={membershipsClass}
+                aria-current={membershipsCurrent ? "page" : undefined}
+              >
+                Memberships
+              </Link>,
+            )}
           </div>
         </nav>
       </header>

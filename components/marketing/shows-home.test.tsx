@@ -93,6 +93,17 @@ describe("ShowsHome", () => {
     for (const link of memberships) {
       expect(link).toHaveAttribute("href", "/memberships");
     }
+    const headerLabels = [...document.querySelectorAll("header nav a")].map((link) =>
+      link.textContent?.trim(),
+    );
+    expect(headerLabels).toEqual([
+      "taylslate",
+      "For brands",
+      "Pricing",
+      "Memberships",
+      "Log in",
+      "Get started",
+    ]);
     expect(screen.queryByText("Make 2027 the year you win with podcast ads.")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Pricing" })).toBeNull();
     expect(document.querySelector(".brand-app")).not.toBeNull();
