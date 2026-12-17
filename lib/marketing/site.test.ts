@@ -24,6 +24,7 @@ describe("public page metadata", () => {
     expect(PUBLIC_PAGES.map((page) => page.path)).toEqual([
       "/",
       "/for-shows",
+      "/memberships",
       "/terms",
       "/privacy",
       "/login",
@@ -53,6 +54,7 @@ describe("public page metadata", () => {
     expect(pages.map((page) => page.path)).toEqual([
       "/",
       "/for-shows",
+      "/memberships",
       "/terms",
       "/privacy",
     ]);
@@ -84,12 +86,16 @@ describe("public page metadata", () => {
     expect(isClientModule(read("components/marketing/product-shot.tsx"))).toBe(
       false,
     );
+    expect(
+      isClientModule(read("components/marketing/memberships/memberships-home.tsx")),
+    ).toBe(false);
 
     const urls = sitemap().map((entry) => entry.url);
     expect(urls).toEqual(pages.map((page) => absoluteUrl(page.path)));
     expect(urls).toEqual([
       SITE_ORIGIN,
       `${SITE_ORIGIN}/for-shows`,
+      `${SITE_ORIGIN}/memberships`,
       `${SITE_ORIGIN}/terms`,
       `${SITE_ORIGIN}/privacy`,
     ]);

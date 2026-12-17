@@ -427,7 +427,7 @@ Admin:
 
 `proxy.ts:54` through `proxy.ts:69`:
 
-- `/`, `/for-shows`, `/login`, `/login/show`, `/signup`, `/callback`, `/forgot-password`, `/reset-password`
+- `/`, `/for-shows`, `/memberships` (exact path, added 2026-12-16), `/login`, `/login/show`, `/signup`, `/callback`, `/forgot-password`, `/reset-password`
 - `/api/v1` and every other `/api/` path
 - `/outreach/` (pitch page)
 - `/auth/magic`

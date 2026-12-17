@@ -103,6 +103,22 @@ describe("LaunchHome", () => {
       "href",
       "/for-shows",
     );
+    const memberships = screen.getAllByRole("link", { name: "Memberships" });
+    expect(memberships.length).toBeGreaterThan(0);
+    for (const link of memberships) {
+      expect(link).toHaveAttribute("href", "/memberships");
+    }
+    const headerLabels = [...document.querySelectorAll("header nav a")].map((link) =>
+      link.textContent?.trim(),
+    );
+    expect(headerLabels).toEqual([
+      "taylslate",
+      "For shows",
+      "Pricing",
+      "Memberships",
+      "Log in",
+      "Start free",
+    ]);
     const shows = document.getElementById("shows");
     expect(shows).not.toBeNull();
     expect(shows).toHaveTextContent("Shows are free.");

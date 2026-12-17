@@ -34,6 +34,15 @@ export const PUBLIC_PAGES: readonly PublicPage[] = [
     pageFile: "app/for-shows/page.tsx",
   },
   {
+    path: "/memberships",
+    title: "Membership Services | Taylslate",
+    description:
+      "We run your Patreon or Supercast membership: welcome flows, failed payments, tier upgrades, member promos, and a weekly numbers snapshot.",
+    marketing: true,
+    metadataFile: "app/memberships/page.tsx",
+    pageFile: "app/memberships/page.tsx",
+  },
+  {
     path: "/terms",
     title: "Terms of Service | Taylslate",
     description: "The terms for using Taylslate.",
