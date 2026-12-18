@@ -7,7 +7,6 @@ import { describe, it, expect, vi } from "vitest";
 // the convention in conviction-discovery.test.ts.
 vi.mock("@/lib/supabase/admin", () => ({ supabaseAdmin: { from: vi.fn() } }));
 
-import Anthropic from "@anthropic-ai/sdk";
 import {
   generateGroupReasoning,
   buildReasoningUserContent,
@@ -19,7 +18,7 @@ import {
   SPONSORS_MAX_ITEMS,
   type ReasoningDeps,
 } from "./conviction-reasoning";
-import type { CallLLMInput } from "@/lib/llm/client";
+import type { CallLLMInput, LLMResponse } from "@/lib/llm/client";
 import type { LogEventInput } from "@/lib/data/events";
 import type { ConvictionScore } from "@/lib/scoring/conviction";
 import type {
@@ -122,13 +121,16 @@ function makePattern(overrides: Record<string, unknown> = {}): CampaignPatternRo
 function llmMessage(
   text: string,
   stopReason = "end_turn",
-  usage?: { input_tokens: number; output_tokens: number }
-): Anthropic.Message {
+  usage?: { inputTokens: number; outputTokens: number }
+): LLMResponse {
   return {
-    stop_reason: stopReason,
-    content: [{ type: "text", text }],
-    ...(usage ? { usage } : {}),
-  } as unknown as Anthropic.Message;
+    text,
+    stopReason,
+    finishReason: stopReason === "max_tokens" ? "length" : stopReason === "refusal" ? "content_filter" : "stop",
+    usage: usage ?? null,
+    content: text ? [{ type: "text", text }] : [],
+    toolCalls: [],
+  };
 }
 
 // ---- DI harness ----
@@ -140,7 +142,7 @@ interface ReasoningHarness {
 }
 
 function makeDeps(opts: {
-  llm?: (input: CallLLMInput) => Promise<Anthropic.Message>;
+  llm?: (input: CallLLMInput) => Promise<LLMResponse>;
   topN?: number;
 } = {}): ReasoningHarness {
   const calls: CallLLMInput[] = [];
@@ -610,8 +612,8 @@ describe("generateGroupReasoning", () => {
     const { deps, events } = makeDeps({
       llm: async () =>
         llmMessage(sharpResponse(["a"]), "end_turn", {
-          input_tokens: 9418,
-          output_tokens: 2310,
+          inputTokens: 9418,
+          outputTokens: 2310,
         }),
     });
 
@@ -654,8 +656,8 @@ describe("generateGroupReasoning", () => {
     const { deps, events } = makeDeps({
       llm: async () =>
         llmMessage('{"a": "cut mid-sent', "max_tokens", {
-          input_tokens: 9418,
-          output_tokens: 3000,
+          inputTokens: 9418,
+          outputTokens: 3000,
         }),
     });
 

@@ -5920,3 +5920,47 @@ No migration. No env change. `PODSCAN_LIVE` was not touched. `scripts/apply-auth
 
 2026-12-17: Header nav order is now For shows (or For brands), Pricing, Memberships, then Log in. The footer list is separate (Memberships, Terms, Privacy) and was left as it was.
 
+## xAI provider cutover (2026-12-18)
+
+### What changed
+
+Every runtime model call now goes through `lib/llm/client.ts`. That module posts to `https://api.x.ai/v1/chat/completions` with `Authorization: Bearer ${XAI_API_KEY}`. There is no Anthropic SDK and no OpenAI SDK. `LLM_MODEL` selects the chat model. When it is unset or blank, the model is `grok-4.7` (`FALLBACK_MODEL`).
+
+`callLLMWithFallback` still retries once on a refusal when the configured model is not already `grok-4.7`. `timeoutMs` is `AbortSignal.timeout` on each attempt, including that refusal retry. `maxRetries` is the extra HTTP attempts on 408, 409, 429, and 5xx, plus network and timeout errors. `0` means one attempt. The interpret, refine, and add-ring routes still pass 60s and `maxRetries: 0`, so the worst case stays two sequential calls (120s) under the 180s interpretation lock.
+
+A missing or blank `XAI_API_KEY` throws `MissingXAIKeyError` (`XAI_API_KEY is not set`) before any request. Routes that previously returned 503 `NO_API_KEY` still do, and the message names `XAI_API_KEY`. Errors do not include the key or the Authorization header. Upstream bodies on a failed status are discarded.
+
+IO PDF import no longer sends a native document block. `lib/imports/pdf-text.ts` extracts text with `unpdf` (pdf.js, in process, no shell-out). The extracted text plus the existing IO prompts go through `callLLMWithFallback`. A PDF with no text, or a PDF pdf.js cannot read, returns 422 and tells the brand to enter the order manually. The 10MB limit, PDF MIME check, auth, and `enforceUpload` are unchanged.
+
+Airchecks use Deepgram when `DEEPGRAM_API_KEY` is set. Otherwise `selectTranscriptProvider` returns the unconfigured `none` provider and the cron skips. `lib/airchecks/openai-whisper.ts` is deleted. `OPENAI_API_KEY` is not read.
+
+`/privacy` now lists xAI for AI copy and scoring. The OpenAI Whisper subprocessor line is gone. Deepgram stays. Layout and the rest of the policy are unchanged. The interpretation screen's missing-key sentence now says `XAI_API_KEY`.
+
+### What Chris sets
+
+In Vercel Production, set `XAI_API_KEY`. `LLM_MODEL` is optional; leave it unset to use `grok-4.7`. `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` are no longer read and can be removed. Airchecks still need `DEEPGRAM_API_KEY`. This change does not set any Vercel value.
+
+### Checks
+
+`npm test`: 584 files, 4823 passed, 41 skipped.
+
+`npx tsc --noEmit`: clean.
+
+`npm run build`: compiled, 155 pages.
+
+`rg -n -i "(anthropic|ANTHROPIC_API_KEY|OPENAI_API_KEY|openai-whisper)" app lib components package.json .env.example` has one hit: `lib/api/approvals/decide.test.ts` keeps `@anthropic-ai` inside the source scan that proves approval routes do not import an LLM client, email, or xAI. That string is the guard, not a runtime call.
+
+No migration. `lib/billing/plans.ts`, Stripe, DocuSign, and Resend were not edited.
+
+### Follow-up after live xAI testing (same PR)
+
+`grok-4.7` stays the default. Do not switch briefs, pitches, or customer-facing strategy to `grok-4.3`.
+
+IO PDF import now refuses extracted text under 120 non-whitespace characters with a 422 before the model is called. The 33-character `past-campaign.pdf` stub was inventing a full order. A real extraction still needs enough text (`io-readable.pdf` in tests). Model JSON may arrive in a markdown fence; that fence is stripped before `JSON.parse`, the same way brief interpretation already does.
+
+The IO prompt now says every field must be copied from the PDF, and it maps `:60 Pre/Mid` to `mid-roll` and `:60 + :15 Cut` to `mid-roll` when the line names no other position.
+
+Brief interpretation and the outreach pitch ban em dashes and require the Oxford comma. Summaries and ring reasoning stay in plain English, not goal codes or notes like "No library analog". Pitches do not name a current sponsor. They ask for open dates and rates, and they do not force a cheaper-product comparison.
+
+Follow-up checks: `npm test` 585 files, 4828 passed, 41 skipped. `npx tsc --noEmit` clean. `npm run build` compiled.
+

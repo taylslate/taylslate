@@ -52,7 +52,7 @@ const ECOMMERCE_DERIVATION = {
 const RICH_PAGE = `<html><body><h1>SaunaBox</h1><p>${"Portable infrared sauna for home recovery, sold direct, with a listed price of $399. ".repeat(8)}</p></body></html>`;
 
 function llmMessage(text: string, stopReason = "end_turn") {
-  return { stop_reason: stopReason, content: [{ type: "text", text }] };
+  return { text, stopReason, finishReason: "stop", usage: null, content: [{ type: "text", text }], toolCalls: [] };
 }
 
 function jsonReq(body: unknown): Request {
@@ -77,6 +77,7 @@ function htmlResponse(html: string, ok = true, status = 200) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubEnv("XAI_API_KEY", "test-key");
   mockGetAuthenticatedUser.mockResolvedValue(USER);
   mockGetCampaignById.mockResolvedValue(CAMPAIGN);
   mockLogEvent.mockResolvedValue(null);
@@ -85,6 +86,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe("POST /api/campaigns/[id]/derive-product", () => {

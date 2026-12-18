@@ -174,7 +174,7 @@ export default function InterpretationClient({
         if (data?.error) {
           setLoadError(
             data.code === "NO_API_KEY"
-              ? "AI interpretation isn't configured yet. Add an ANTHROPIC_API_KEY and refresh."
+              ? "AI interpretation isn't configured yet. Add an XAI_API_KEY and refresh."
               : data.reason === "in_progress"
                 ? "Still reading your brief — refresh in a moment."
                 : "We hit an issue interpreting your brief. Refresh to try again."

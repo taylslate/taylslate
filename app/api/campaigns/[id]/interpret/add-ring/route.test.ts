@@ -63,7 +63,7 @@ const PATTERN = {
 };
 
 function llmMessage(text: string, stopReason = "end_turn") {
-  return { stop_reason: stopReason, content: [{ type: "text", text }] };
+  return { text, stopReason, finishReason: "stop", usage: null, content: [{ type: "text", text }], toolCalls: [] };
 }
 
 function call(body: Record<string, unknown>, id = "camp_1") {
@@ -76,7 +76,7 @@ function call(body: Record<string, unknown>, id = "camp_1") {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
+  vi.stubEnv("XAI_API_KEY", "test-key");
   mockGetAuthenticatedUser.mockResolvedValue(USER);
   mockGetCampaignById.mockResolvedValue({ id: "camp_1", user_id: "user_1" });
   mockLogEvent.mockResolvedValue(null);

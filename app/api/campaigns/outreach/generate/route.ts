@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
 import type { Platform, ShowRecommendation, YouTubeRecommendation } from "@/lib/data/types";
 import { getAuthenticatedUser, getCampaignById } from "@/lib/data/queries";
+import { callLLMWithFallback } from "@/lib/llm/client";
 import { enforceOutreachGenerate } from "@/lib/security/rate-limit";
 import {
   OUTREACH_EMAIL_SYSTEM_PROMPT,
@@ -46,13 +46,10 @@ export async function POST(request: NextRequest) {
   const limited = await enforceOutreachGenerate(user.id);
   if (limited) return limited;
 
-  let client: Anthropic;
-  try {
-    client = new Anthropic();
-  } catch {
+  if (!process.env.XAI_API_KEY?.trim()) {
     return NextResponse.json(
       {
-        error: "AI outreach generation is not configured. Please add an ANTHROPIC_API_KEY environment variable.",
+        error: "AI outreach generation is not configured. Please add an XAI_API_KEY environment variable.",
         code: "NO_API_KEY",
       },
       { status: 503 }
@@ -60,15 +57,14 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const message = await client.messages.create({
-      model: "claude-sonnet-4-20250514",
-      max_tokens: 4096,
+    const message = await callLLMWithFallback({
       system: OUTREACH_EMAIL_SYSTEM_PROMPT,
-      messages: [{ role: "user", content: userPrompt }],
+      userContent: userPrompt,
+      maxTokens: 4096,
     });
 
-    const textBlock = message.content.find((b) => b.type === "text");
-    if (!textBlock || textBlock.type !== "text") {
+    const text = message.text.trim();
+    if (!text) {
       return NextResponse.json({ error: "No response from AI" }, { status: 500 });
     }
 
@@ -79,7 +75,7 @@ export async function POST(request: NextRequest) {
     }>;
 
     try {
-      parsed = JSON.parse(textBlock.text);
+      parsed = JSON.parse(text);
     } catch {
       return NextResponse.json(
         { error: "Failed to parse AI response. Please try again." },

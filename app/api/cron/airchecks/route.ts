@@ -1,7 +1,7 @@
 // GET /api/cron/airchecks
 // Daily. For each booked IO spot whose air window is open, pull that
 // episode, transcribe it, and store a match ready for review.
-// A missing OPENAI_API_KEY skips the run. The run stops at
+// A missing DEEPGRAM_API_KEY skips the run. The run stops at
 // AIRCHECK_RUN_COST_CAP_USD. It does not mark a line delivered and
 // does not charge.
 //

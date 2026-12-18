@@ -120,10 +120,7 @@ export async function transcribeIoLine(ioLineItemId: string): Promise<AircheckRo
     let transcript: string;
     if (audioUrl) {
       const selection = selectTranscriptProvider(new Date());
-      if (
-        selection.reason === "deepgram" ||
-        selection.reason === "whisper_fallback"
-      ) {
+      if (selection.reason === "deepgram") {
         provider = selection.provider.id;
         transcript = await transcribeDownloadedAudio(audioUrl, selection.provider);
       } else {

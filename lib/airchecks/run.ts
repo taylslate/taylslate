@@ -216,7 +216,7 @@ async function transcribeFile(
     durationSeconds += billedSeconds;
   }
   const text = texts.join(" ").trim();
-  if (!text) return { ok: false, capped: false, stop: null, message: "Whisper returned an empty transcript" };
+  if (!text) return { ok: false, capped: false, stop: null, message: "The transcript was empty" };
   return { ok: true, text, segments, durationSeconds };
 }
 
@@ -240,12 +240,9 @@ export async function runAutomatedAirchecks(
   if (!deps.provider.isConfigured()) {
     report.skipped = "missing_transcription_api_key";
     deps.log(
-      "[aircheck] skipped no transcription provider configured (DEEPGRAM_API_KEY and OPENAI_API_KEY unset, or whisper-1 past shutdown)"
+      "[aircheck] skipped no transcription provider configured (DEEPGRAM_API_KEY unset)"
     );
     return report;
-  }
-  if (!("provider" in overrides) && selectTranscriptProvider(now).reason === "whisper_fallback") {
-    deps.log("[aircheck] provider=whisper-1 fallback (DEEPGRAM_API_KEY unset)");
   }
   if (deps.capUsd <= 0) {
     report.stopped = "cost_cap";

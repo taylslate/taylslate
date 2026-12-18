@@ -1,7 +1,7 @@
 // POST /api/outreach/draft
-// Returns a Claude-generated pitch body for a single show, prefilled into the
+// Returns a model-generated pitch body for a single show, prefilled into the
 // composer modal. Brand may edit before sending. Falls back to a deterministic
-// template if Anthropic is unavailable so the composer always opens.
+// template if the model is unavailable so the composer always opens.
 
 import { NextRequest, NextResponse } from "next/server";
 import {

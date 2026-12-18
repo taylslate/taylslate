@@ -1,14 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const create = vi.fn();
 const getAuthenticatedUser = vi.fn();
 const getCampaignById = vi.fn();
 const enforceOutreachGenerate = vi.fn();
 
-vi.mock("@anthropic-ai/sdk", () => ({
-  default: class Anthropic {
-    messages = { create };
-  },
+vi.mock("@/lib/llm/client", () => ({
+  callLLMWithFallback: (...args: unknown[]) => create(...args),
 }));
 
 vi.mock("@/lib/security/rate-limit", () => ({
@@ -64,16 +62,22 @@ describe("POST /api/campaigns/outreach/generate", () => {
     enforceOutreachGenerate.mockResolvedValue(null);
     getAuthenticatedUser.mockResolvedValue({ id: USER });
     getCampaignById.mockResolvedValue(SERVER_CAMPAIGN);
+    vi.stubEnv("XAI_API_KEY", "test-key");
+    const text = JSON.stringify([
+      { show_id: "show-1", subject: "Hello", body: "A note about the test." },
+    ]);
     create.mockResolvedValue({
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify([
-            { show_id: "show-1", subject: "Hello", body: "A note about the test." },
-          ]),
-        },
-      ],
+      text,
+      stopReason: "end_turn",
+      finishReason: "stop",
+      usage: null,
+      content: [{ type: "text", text }],
+      toolCalls: [],
     });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("returns drafts from the owned campaign, not the browser body", async () => {
@@ -107,7 +111,7 @@ describe("POST /api/campaigns/outreach/generate", () => {
     });
     expect(body.drafts[0]).not.toHaveProperty("contact_email");
     expect(JSON.stringify(body)).not.toContain("host@example.test");
-    const prompt = create.mock.calls[0][0].messages[0].content as string;
+    const prompt = create.mock.calls[0][0].userContent as string;
     expect(prompt).toContain("Daily");
     expect(prompt).not.toContain("Not Daily");
     expect(prompt).not.toContain("1000");

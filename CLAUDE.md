@@ -65,7 +65,7 @@ Load-bearing standing rules swept from every wave. Reintroducing any of these si
 - **"Applied" means confirmed by introspection**, never a file existing (see Supabase Conventions).
 
 **Platform / build:**
-- **`LLM_MAX_RETRIES` stays 0** — do not wrap Claude API calls in retry loops; the setting is deliberate.
+- **`LLM_MAX_RETRIES` stays 0** — do not wrap xAI API calls in retry loops; the setting is deliberate. Callers under a lock pass `maxRetries: 0` and `timeoutMs` into `lib/llm/client.ts`.
 - **Turbopack + Stripe/DocuSign SDKs (UMD) need THREE things together** (`lib/stripe/server.ts`, `lib/docusign/client.ts`, `next.config.ts`); removing any one breaks prod. (1) Load via `createRequire(import.meta.url)` inside a `new Function("require", …)` body — NOT `(0,eval)("require")`, which threw `require is not defined` at runtime because Turbopack emits these as ESM server modules with no global `require`. (2) The `new Function` keeps the specifier opaque so the bundler can't trace the AMD/UMD wrapper (`TP1200` build failure). (3) BUT that opacity also hides the packages from Next's file tracer, so `serverExternalPackages` alone does NOT pack them → runtime `Cannot find module 'docusign-esign'`. `next.config.ts` force-includes each SDK's **full transitive closure** (computed from `node_modules` at build time) via `outputFileTracingIncludes["/api/**"]`. Verify after changes by grepping the route's `.next/server/**/route.js.nft.json` for `node_modules/docusign-esign/`. Do NOT revert to eval-require or drop the tracing includes.
 - **Brand safety is metadata — shown but never used to exclude shows** from discovery.
 - **The catalog is `open_catalog` (Podcast Index).** YouTube stays. Audience and catalog data come from Apple (`apple_rss`) plus owner-entered data and seeds. Podscan was cancelled and purged in #163 and migration 109 (applied). Do not wire that client back into discovery, enrich, or the scorer.
@@ -91,7 +91,7 @@ Grants go before the RLS/policy block. Migrations 001–019 are grandfathered; c
 - **Styling:** Tailwind CSS 4 + custom CSS variables (`app/globals.css`)
 - **Database / Auth:** Supabase (Postgres + Auth)
 - **Deployment:** Vercel, `taylslate.com` (served from `www`)
-- **AI:** Claude API (campaign planning, outreach/pitch drafting, brief analysis, discovery reasoning)
+- **AI:** xAI Grok (`XAI_API_KEY`, `LLM_MODEL`, default `grok-4.7`) via `lib/llm/client.ts` (campaign planning, outreach/pitch drafting, brief analysis, discovery reasoning, IO extraction)
 - **Payments:** Stripe Connect (Express, SetupIntent card-on-file, pay-as-delivers per episode)
 - **E-signature:** DocuSign (sandbox configured; production gated on Starter plan)
 - **Email:** Resend (taylslate.com verified)

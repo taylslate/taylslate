@@ -2,10 +2,16 @@
 // approve, send, or run discovery. Caps stop the loop with a plain
 // assistant message.
 
-import type Anthropic from "@anthropic-ai/sdk";
 import { compactToolSummary } from "@/lib/command-agent/tool-summary";
 import { wrapUntrusted } from "@/lib/llm/untrusted";
-import { createLLMClient, FALLBACK_MODEL, getLLMModel, loadPrompt } from "@/lib/llm/client";
+import {
+  completeChat,
+  FALLBACK_MODEL,
+  getLLMModel,
+  loadPrompt,
+  type LLMChatMessage,
+  type LLMResponse,
+} from "@/lib/llm/client";
 import { logEvent } from "@/lib/data/events";
 import {
   CALL_MAX_RETRIES,
@@ -41,19 +47,10 @@ const STOP_DEADLINE = "Tay stopped this turn because it ran too long. Send anoth
 const STOP_EMPTY = "Tay could not answer that. Try rephrasing.";
 const STOP_ERROR = "Tay could not finish this turn. Try again.";
 
-type ModelMessage = Anthropic.MessageParam;
-type ToolResultBlock = {
-  type: "tool_result";
-  tool_use_id: string;
-  content: string;
-  is_error: boolean;
-};
-
 export async function runAgentTurn(input: {
   brandId: string;
   conversationId: string;
   userMessageId: string;
-  client?: Anthropic;
   now?: () => number;
 }): Promise<{ ok: true; messages: MessageRow[] } | { ok: false }> {
   const now = input.now ?? Date.now;
@@ -61,9 +58,8 @@ export async function runAgentTurn(input: {
   const history = await listMessages(input.brandId, input.conversationId, HISTORY_LIMIT);
   if (!history) return { ok: false };
   const system = loadPrompt("command-agent.md");
-  const messages: ModelMessage[] = toModelMessages(history);
+  const messages: LLMChatMessage[] = toModelMessages(history);
   const tools = agentToolDefinitions();
-  const client = input.client ?? createLLMClient();
   const stored: MessageRow[] = [];
   const toolNames: string[] = [];
   const actionIds: string[] = [];
@@ -114,7 +110,6 @@ export async function runAgentTurn(input: {
       }
       modelCalls += 1;
       const created = await createMessage(
-        client,
         system,
         messages,
         tools,
@@ -129,15 +124,17 @@ export async function runAgentTurn(input: {
       }
       const response = created.message;
       if (now() > deadline) return finish(STOP_DEADLINE);
-      const toolUses = response.content.filter(
-        (block): block is Anthropic.ToolUseBlock => block.type === "tool_use"
-      );
+      const toolUses = response.toolCalls;
       if (toolUses.length === 0) {
-        const text = textOf(response.content);
+        const text = response.text.trim();
         return finish(text.length > 0 ? text : STOP_EMPTY);
       }
-      messages.push({ role: "assistant", content: response.content });
-      const results: ToolResultBlock[] = [];
+      messages.push({
+        role: "assistant",
+        content: response.text,
+        toolCalls: toolUses,
+      });
+      const results: LLMChatMessage[] = [];
       for (const toolUse of toolUses) {
         if (toolCalls >= MAX_TOOL_CALLS) return finish(STOP_TOOLS);
         if (now() > deadline) return finish(STOP_DEADLINE);
@@ -157,13 +154,12 @@ export async function runAgentTurn(input: {
         if (!toolRow) return finish(STOP_ERROR);
         stored.push(toolRow);
         results.push({
-          type: "tool_result",
-          tool_use_id: toolUse.id,
+          role: "tool",
+          toolCallId: toolUse.id,
           content: dispatched.toolResultText,
-          is_error: dispatched.isError,
         });
       }
-      messages.push({ role: "user", content: results });
+      messages.push(...results);
     }
     return finish(STOP_MODEL);
   } catch {
@@ -173,49 +169,45 @@ export async function runAgentTurn(input: {
 }
 
 async function createMessage(
-  client: Anthropic,
   system: string,
-  messages: ModelMessage[],
-  tools: Anthropic.Tool[],
+  messages: LLMChatMessage[],
+  tools: ReturnType<typeof agentToolDefinitions>,
   allowFallback: boolean,
   brandId: string
 ): Promise<
   | {
       failed: false;
-      message: Anthropic.Message;
+      message: LLMResponse;
       usedFallback: boolean;
       calls: { inputTokens: number; outputTokens: number }[];
     }
   | { failed: true }
 > {
-  const options = { timeout: CALL_TIMEOUT_MS, maxRetries: CALL_MAX_RETRIES };
   const model = getLLMModel();
-  const primary = await client.messages.create(
-    {
-      model,
-      max_tokens: MAX_OUTPUT_TOKENS,
-      system,
-      messages,
-      tools,
-    },
-    options
-  );
+  const primary = await completeChat({
+    model,
+    system,
+    messages,
+    tools,
+    maxTokens: MAX_OUTPUT_TOKENS,
+    timeoutMs: CALL_TIMEOUT_MS,
+    maxRetries: CALL_MAX_RETRIES,
+  });
   const primaryUsage = usageOf(primary);
   if (!(await recordUsage(brandId, primaryUsage))) return { failed: true };
-  if (primary.stop_reason !== "refusal" || model === FALLBACK_MODEL || !allowFallback) {
+  if (primary.stopReason !== "refusal" || model === FALLBACK_MODEL || !allowFallback) {
     return { failed: false, message: primary, usedFallback: false, calls: [primaryUsage] };
   }
   console.info("[command-agent] outcome=refusal");
-  const fallback = await client.messages.create(
-    {
-      model: FALLBACK_MODEL,
-      max_tokens: MAX_OUTPUT_TOKENS,
-      system,
-      messages,
-      tools,
-    },
-    options
-  );
+  const fallback = await completeChat({
+    model: FALLBACK_MODEL,
+    system,
+    messages,
+    tools,
+    maxTokens: MAX_OUTPUT_TOKENS,
+    timeoutMs: CALL_TIMEOUT_MS,
+    maxRetries: CALL_MAX_RETRIES,
+  });
   const fallbackUsage = usageOf(fallback);
   if (!(await recordUsage(brandId, fallbackUsage))) return { failed: true };
   return { failed: false, message: fallback, usedFallback: true, calls: [primaryUsage, fallbackUsage] };
@@ -252,8 +244,8 @@ async function storeTool(
   });
 }
 
-function toModelMessages(history: MessageRow[]): ModelMessage[] {
-  const out: ModelMessage[] = [];
+function toModelMessages(history: MessageRow[]): LLMChatMessage[] {
+  const out: LLMChatMessage[] = [];
   for (const message of history) {
     if (message.role === "tool") {
       pushTurn(out, "user", toolStatus(message));
@@ -268,7 +260,7 @@ function toModelMessages(history: MessageRow[]): ModelMessage[] {
   return out;
 }
 
-function pushTurn(out: ModelMessage[], role: "user" | "assistant", content: string): void {
+function pushTurn(out: LLMChatMessage[], role: "user" | "assistant", content: string): void {
   const last = out[out.length - 1];
   if (last && last.role === role) {
     out.push({ role: role === "user" ? "assistant" : "user", content: "Continue." });
@@ -308,19 +300,11 @@ async function logCap(brandId: string, conversationId: string): Promise<void> {
   });
 }
 
-function usageOf(message: Anthropic.Message): { inputTokens: number; outputTokens: number } {
+function usageOf(message: LLMResponse): { inputTokens: number; outputTokens: number } {
   return {
-    inputTokens: message.usage?.input_tokens ?? 0,
-    outputTokens: message.usage?.output_tokens ?? 0,
+    inputTokens: message.usage?.inputTokens ?? 0,
+    outputTokens: message.usage?.outputTokens ?? 0,
   };
-}
-
-function textOf(content: Anthropic.Message["content"]): string {
-  return content
-    .filter((block): block is Anthropic.TextBlock => block.type === "text")
-    .map((block) => block.text.trim())
-    .filter((text) => text.length > 0)
-    .join("\n");
 }
 
 function textField(value: unknown): string {

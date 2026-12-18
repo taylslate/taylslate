@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import Anthropic from "@anthropic-ai/sdk";
 import { IO_EXTRACTION_SYSTEM_PROMPT, IO_EXTRACTION_USER_PROMPT } from "@/lib/prompts/io-extraction";
 import { validateIOData, assessImportedIO } from "@/lib/validation/io-validation";
-import { createLLMClient } from "@/lib/llm/client";
+import { callLLMWithFallback } from "@/lib/llm/client";
+import { extractPdfText, hasEnoughIoPdfText } from "@/lib/imports/pdf-text";
 import { getAuthenticatedUser, getUserProfile } from "@/lib/data/queries";
 import {
   detectPastCampaignKind,
@@ -51,18 +51,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "File must be under 10MB" }, { status: 400 });
     }
 
-    // Read file and base64 encode
-    const arrayBuffer = await file.arrayBuffer();
-    const base64Data = Buffer.from(arrayBuffer).toString("base64");
-
-    // Instantiate Anthropic client — SDK reads ANTHROPIC_API_KEY from env automatically
-    let client: Anthropic;
-    try {
-      client = new Anthropic();
-    } catch {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!process.env.XAI_API_KEY?.trim()) {
       return NextResponse.json(
         {
-          error: "PDF extraction is not configured. Please add an ANTHROPIC_API_KEY environment variable, or use manual entry instead.",
+          error: "PDF extraction is not configured. Please add an XAI_API_KEY environment variable, or use manual entry instead.",
           code: "NO_API_KEY",
         },
         { status: 503 }
@@ -70,50 +63,7 @@ export async function POST(request: NextRequest) {
     }
 
     try {
-      const message = await client.messages.create({
-        model: "claude-sonnet-4-20250514",
-        max_tokens: 4096,
-        system: IO_EXTRACTION_SYSTEM_PROMPT,
-        messages: [
-          {
-            role: "user",
-            content: [
-              {
-                type: "document",
-                source: {
-                  type: "base64",
-                  media_type: "application/pdf",
-                  data: base64Data,
-                },
-              },
-              {
-                type: "text",
-                text: IO_EXTRACTION_USER_PROMPT,
-              },
-            ],
-          },
-        ],
-      });
-
-      // Extract text response
-      const textBlock = message.content.find((b) => b.type === "text");
-      if (!textBlock || textBlock.type !== "text") {
-        return NextResponse.json(
-          { error: "No text response from extraction" },
-          { status: 500 }
-        );
-      }
-
-      // Parse JSON response
-      let extractedData: Record<string, unknown>;
-      try {
-        extractedData = JSON.parse(textBlock.text);
-      } catch {
-        return NextResponse.json(
-          { error: "Failed to parse extraction results. The PDF may not contain a recognizable IO." },
-          { status: 422 }
-        );
-      }
+      const extractedData = await extractIoRecord(bytes);
 
       // Validate and normalize. Defaults are filled so the preview can
       // render, and provenance says which of those values were not in the PDF.
@@ -127,6 +77,12 @@ export async function POST(request: NextRequest) {
         source: "pdf",
       });
     } catch (err) {
+      if (err instanceof PastCampaignImportError) {
+        return NextResponse.json(
+          err.code ? { error: err.message, code: err.code } : { error: err.message },
+          { status: err.status }
+        );
+      }
       return extractionFailed(err);
     }
   }
@@ -214,56 +170,62 @@ function uploadedFile(value: FormDataEntryValue | null): File | null {
   return value;
 }
 
-// createLLMClient() owns the SDK constructor. The model stays the IO PDF
-// model above, passed explicitly so this path does not follow LLM_MODEL.
+const PDF_EMPTY =
+  "This PDF has no extractable text. It may be a scanned image. Enter the insertion order manually.";
+const PDF_THIN =
+  "This PDF doesn't contain enough readable text to extract an insertion order. It may be a scanned or incomplete file. Enter the insertion order manually.";
+const PDF_UNREADABLE =
+  "This PDF could not be read. Enter the insertion order manually.";
+
 async function extractIoPdf(bytes: Uint8Array): Promise<Record<string, unknown>> {
-  let client: ReturnType<typeof createLLMClient>;
-  try {
-    client = createLLMClient();
-  } catch {
+  if (!process.env.XAI_API_KEY?.trim()) {
     throw new PastCampaignImportError(
-      "PDF extraction is not configured. Add an ANTHROPIC_API_KEY environment variable, or use manual entry instead.",
+      "PDF extraction is not configured. Add an XAI_API_KEY environment variable, or use manual entry instead.",
       503,
       "NO_API_KEY"
     );
   }
+  return extractIoRecord(bytes);
+}
 
-  const message = await client.messages.create({
-    model: "claude-sonnet-4-20250514",
-    max_tokens: 4096,
+async function extractIoRecord(bytes: Uint8Array): Promise<Record<string, unknown>> {
+  let pdfText = "";
+  try {
+    pdfText = (await extractPdfText(bytes)).trim();
+  } catch {
+    throw new PastCampaignImportError(PDF_UNREADABLE, 422);
+  }
+  if (!pdfText) {
+    throw new PastCampaignImportError(PDF_EMPTY, 422);
+  }
+  if (!hasEnoughIoPdfText(pdfText)) {
+    throw new PastCampaignImportError(PDF_THIN, 422);
+  }
+
+  const message = await callLLMWithFallback({
     system: IO_EXTRACTION_SYSTEM_PROMPT,
-    messages: [
-      {
-        role: "user",
-        content: [
-          {
-            type: "document",
-            source: {
-              type: "base64",
-              media_type: "application/pdf",
-              data: Buffer.from(bytes).toString("base64"),
-            },
-          },
-          {
-            type: "text",
-            text: IO_EXTRACTION_USER_PROMPT,
-          },
-        ],
-      },
-    ],
+    userContent: `${pdfText}\n\n${IO_EXTRACTION_USER_PROMPT}`,
+    maxTokens: 4096,
   });
-
-  const textBlock = message.content.find((block) => block.type === "text");
-  if (!textBlock || textBlock.type !== "text") {
+  const text = message.text.trim();
+  if (!text || message.stopReason === "refusal") {
     throw new PastCampaignImportError("No text response from extraction", 500);
   }
 
   try {
-    return JSON.parse(textBlock.text) as Record<string, unknown>;
+    return parseExtractionJson(text);
   } catch {
     throw new PastCampaignImportError(
       "Failed to parse extraction results. The PDF may not contain a recognizable IO.",
       422
     );
   }
+}
+
+function parseExtractionJson(raw: string): Record<string, unknown> {
+  const unfenced = raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/, "");
+  return JSON.parse(unfenced) as Record<string, unknown>;
 }

@@ -49,7 +49,7 @@ export interface AircheckRow {
   confirm_claimed_by?: string | null;
   created_at: string;
   updated_at: string;
-  /** Timestamped transcript pieces. Null until an automated Whisper run stores them. */
+  /** Timestamped transcript pieces. Null until an automated transcription run stores them. */
   transcript_segments?: AircheckSegment[] | null;
   duration_seconds?: number | null;
   audio_minutes?: number | null;

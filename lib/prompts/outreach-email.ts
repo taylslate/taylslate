@@ -1,5 +1,5 @@
 // System prompt and helpers for AI outreach email generation.
-// Claude writes personalized sponsorship outreach emails for each recommended show.
+// The model writes personalized sponsorship outreach emails for each recommended show.
 
 import type { Campaign, ShowRecommendation, YouTubeRecommendation } from "@/lib/data/types";
 import { isBriefV2 } from "@/lib/data/types";

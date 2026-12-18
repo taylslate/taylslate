@@ -253,8 +253,7 @@ export async function defaultTagComplete(channels: TagChannelInput[]): Promise<s
     maxTokens: 4096,
     maxRetries: 0,
   });
-  const block = message.content.find((item) => item.type === "text");
-  return block && block.type === "text" ? block.text : "";
+  return message.text ?? "";
 }
 
 export interface TagBatchResult {
