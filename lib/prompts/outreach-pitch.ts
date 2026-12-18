@@ -3,8 +3,8 @@
 // Older bulk outreach (lib/prompts/outreach-email.ts) is still wired into the
 // legacy campaign-detail flow — keeping both until that view is retired.
 
-import Anthropic from "@anthropic-ai/sdk";
 import type { BrandProfile } from "@/lib/data/types";
+import { callLLMWithFallback } from "@/lib/llm/client";
 import { wrapUntrusted } from "@/lib/llm/untrusted";
 
 export interface PitchDraftInput {
@@ -86,24 +86,19 @@ export function buildPitchUserPrompt(input: PitchDraftInput): string {
 export async function generatePitchBody(
   input: PitchDraftInput
 ): Promise<{ text: string; source: "model" | "template" }> {
-  let client: Anthropic;
-  try {
-    client = new Anthropic();
-  } catch {
+  if (!process.env.XAI_API_KEY?.trim()) {
     return { text: fallbackPitch(input), source: "template" };
   }
   try {
-    const message = await client.messages.create({
-      model: "claude-sonnet-4-6",
-      max_tokens: 600,
+    const message = await callLLMWithFallback({
       system: PITCH_SYSTEM_PROMPT,
-      messages: [{ role: "user", content: buildPitchUserPrompt(input) }],
+      userContent: buildPitchUserPrompt(input),
+      maxTokens: 600,
     });
-    const text = message.content
-      .map((b) => (b.type === "text" ? b.text : ""))
-      .join("\n")
-      .trim();
-    if (!text) return { text: fallbackPitch(input), source: "template" };
+    const text = message.text.trim();
+    if (!text || message.stopReason === "refusal") {
+      return { text: fallbackPitch(input), source: "template" };
+    }
     return { text, source: "model" };
   } catch (err) {
     console.error("[generatePitchBody] failed:", err instanceof Error ? err.message : err);
@@ -111,7 +106,7 @@ export async function generatePitchBody(
   }
 }
 
-/** Generic, safe fallback when Claude is unavailable — brand can edit before sending. */
+/** Generic, safe fallback when the model is unavailable — brand can edit before sending. */
 export function fallbackPitch(input: PitchDraftInput): string {
   const topicLine = input.show_categories?.length
     ? `The show's focus on ${input.show_categories.slice(0, 2).join(" and ")} lines up with what we're building.`

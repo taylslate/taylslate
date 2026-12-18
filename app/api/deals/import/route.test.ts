@@ -1,26 +1,12 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { IO_EXTRACTION_SYSTEM_PROMPT } from "@/lib/prompts/io-extraction";
-import { getLLMModel } from "@/lib/llm/client";
+import { IO_EXTRACTION_SYSTEM_PROMPT, IO_EXTRACTION_USER_PROMPT } from "@/lib/prompts/io-extraction";
 
-const { mockCreate, ctorState, getAuthenticatedUser, getUserProfile, createLLMClient } = vi.hoisted(() => ({
+const { mockCreate, getAuthenticatedUser, getUserProfile } = vi.hoisted(() => ({
   mockCreate: vi.fn(),
-  ctorState: { throwOnConstruct: false },
   getAuthenticatedUser: vi.fn(),
   getUserProfile: vi.fn(),
-  createLLMClient: vi.fn(),
-}));
-
-vi.mock("@anthropic-ai/sdk", () => ({
-  default: class MockAnthropic {
-    constructor() {
-      if (ctorState.throwOnConstruct) {
-        throw new Error("Could not resolve authentication method");
-      }
-    }
-    messages = { create: mockCreate };
-  },
 }));
 
 vi.mock("@/lib/data/queries", () => ({
@@ -36,7 +22,7 @@ vi.mock("@/lib/llm/client", async () => {
   const actual = await vi.importActual<typeof import("@/lib/llm/client")>("@/lib/llm/client");
   return {
     ...actual,
-    createLLMClient: (...args: unknown[]) => createLLMClient(...args),
+    callLLMWithFallback: (...args: unknown[]) => mockCreate(...args),
   };
 });
 
@@ -78,7 +64,14 @@ const IO = {
 };
 
 function textMessage(text: string) {
-  return { stop_reason: "end_turn", content: [{ type: "text", text }] };
+  return {
+    text,
+    stopReason: "end_turn",
+    finishReason: "stop",
+    usage: null,
+    content: [{ type: "text", text }],
+    toolCalls: [],
+  };
 }
 
 function upload(name: string, type: string, bytes: Uint8Array, mode?: string, url?: string) {
@@ -99,23 +92,16 @@ afterEach(() => {
 
 beforeEach(() => {
   mockCreate.mockReset();
-  ctorState.throwOnConstruct = false;
   getAuthenticatedUser.mockReset();
   getUserProfile.mockReset();
-  createLLMClient.mockReset();
   getAuthenticatedUser.mockResolvedValue({ id: USER_ID, email: "brand@taylslate.com" });
   getUserProfile.mockResolvedValue({ id: USER_ID, role: "brand", email: "brand@taylslate.com" });
-  createLLMClient.mockImplementation(() => {
-    if (ctorState.throwOnConstruct) {
-      throw new Error("Could not resolve authentication method");
-    }
-    return { messages: { create: mockCreate } };
-  });
-  vi.stubEnv("LLM_MODEL", "claude-test-model");
-  mockCreate.mockImplementation(async (params: { messages: { content: unknown }[] }) => {
-    const content = params.messages[0]?.content;
-    if (typeof content === "string") return textMessage(JSON.stringify(COLUMN_MAP));
-    return textMessage(JSON.stringify(IO));
+  vi.stubEnv("XAI_API_KEY", "test-key");
+  vi.stubEnv("LLM_MODEL", "grok-test-model");
+  mockCreate.mockImplementation(async (input: { system?: string; userContent?: string }) => {
+    const system = input.system ?? "";
+    if (system === IO_EXTRACTION_SYSTEM_PROMPT) return textMessage(JSON.stringify(IO));
+    return textMessage(JSON.stringify(COLUMN_MAP));
   });
 });
 
@@ -132,13 +118,19 @@ describe("POST /api/deals/import existing paths", () => {
     expect(body.drafts).toBeUndefined();
 
     expect(mockCreate).toHaveBeenCalledTimes(1);
-    const [payload, options] = mockCreate.mock.calls[0];
-    expect(payload.model).toBe("claude-sonnet-4-20250514");
+    const payload = mockCreate.mock.calls[0][0] as {
+      system: string;
+      userContent: string;
+      maxTokens: number;
+      model?: string;
+    };
+    expect(payload.model).toBeUndefined();
+    expect(payload.maxTokens).toBe(4096);
     expect(payload.system).toBe(IO_EXTRACTION_SYSTEM_PROMPT);
-    expect(payload.messages[0].content[0].type).toBe("document");
-    expect(options).toBeUndefined();
+    expect(payload.userContent).toContain(IO_EXTRACTION_USER_PROMPT);
+    expect(payload.userContent).toContain("SaunaBox Acquired insertion order");
+    expect(JSON.stringify(payload)).not.toContain("base64");
     expect(getAuthenticatedUser).toHaveBeenCalled();
-    expect(createLLMClient).not.toHaveBeenCalled();
     expect(body.provenance.defaulted).toEqual(expect.arrayContaining(["payment_terms"]));
   });
 
@@ -237,12 +229,14 @@ describe("POST /api/deals/import mode=past_campaign", () => {
     expect(body.drafts[0].raw["Total Spend"]).toBe("$2,250");
     expect(body.drafts[1].show_name).toBe("Odd Lots, Bloomberg");
 
-    const [payload, options] = mockCreate.mock.calls[0];
-    expect(payload.model).toBe(getLLMModel());
-    expect(payload.model).toBe("claude-test-model");
-    expect(payload.model).not.toBe("claude-sonnet-4-20250514");
-    expect(typeof payload.messages[0].content).toBe("string");
-    expect(options).toEqual({ maxRetries: 0 });
+    const payload = mockCreate.mock.calls[0][0] as {
+      model?: string;
+      userContent: string;
+      maxRetries?: number;
+    };
+    expect(payload.model).toBeUndefined();
+    expect(typeof payload.userContent).toBe("string");
+    expect(payload.maxRetries).toBe(0);
   });
 
   it("accepts mode from the query string", async () => {
@@ -276,10 +270,11 @@ describe("POST /api/deals/import mode=past_campaign", () => {
       spend: 250,
       matched_show_id: null,
     });
-    expect(createLLMClient).toHaveBeenCalledTimes(1);
-    expect(mockCreate.mock.calls[0][0].model).toBe("claude-sonnet-4-20250514");
-    expect(mockCreate.mock.calls[0][0].messages[0].content[0].type).toBe("document");
-    expect(mockCreate.mock.calls[0][1]).toBeUndefined();
+    const payload = mockCreate.mock.calls[0][0] as { system: string; userContent: string; model?: string };
+    expect(payload.model).toBeUndefined();
+    expect(payload.system).toBe(IO_EXTRACTION_SYSTEM_PROMPT);
+    expect(payload.userContent).toContain("SaunaBox Acquired insertion order");
+    expect(payload.userContent).toContain(IO_EXTRACTION_USER_PROMPT);
   });
 
   it("requires a signed-in brand or agency", async () => {
@@ -336,11 +331,38 @@ describe("POST /api/deals/import mode=past_campaign", () => {
   });
 
   it("reports a missing API key for pdf extraction", async () => {
-    ctorState.throwOnConstruct = true;
+    vi.stubEnv("XAI_API_KEY", "");
     const bytes = new Uint8Array(readFileSync(path.join(FIXTURE, "past-campaign.pdf")));
     const res = await POST(upload("past-campaign.pdf", "application/pdf", bytes, "past_campaign") as never);
     expect(res.status).toBe(503);
-    expect((await res.json()).code).toBe("NO_API_KEY");
+    const body = await res.json();
+    expect(body.code).toBe("NO_API_KEY");
+    expect(body.error).toContain("XAI_API_KEY");
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it("returns 422 when the PDF has no extractable text", async () => {
+    const bytes = new Uint8Array(readFileSync(path.join(FIXTURE, "empty-scan.pdf")));
+    const direct = await POST(upload("scan.pdf", "application/pdf", bytes) as never);
+    expect(direct.status).toBe(422);
+    const directBody = await direct.json();
+    expect(directBody.error).toMatch(/manual/i);
+    expect(mockCreate).not.toHaveBeenCalled();
+
+    const past = await POST(upload("scan.pdf", "application/pdf", bytes, "past_campaign") as never);
+    expect(past.status).toBe(422);
+    expect((await past.json()).error).toMatch(/manual/i);
+  });
+
+  it("returns 503 NO_API_KEY for a direct IO upload when XAI_API_KEY is blank", async () => {
+    vi.stubEnv("XAI_API_KEY", "   ");
+    const bytes = new Uint8Array(readFileSync(path.join(FIXTURE, "past-campaign.pdf")));
+    const res = await POST(upload("io.pdf", "application/pdf", bytes) as never);
+    expect(res.status).toBe(503);
+    const body = await res.json();
+    expect(body.code).toBe("NO_API_KEY");
+    expect(body.error).toContain("XAI_API_KEY");
+    expect(mockCreate).not.toHaveBeenCalled();
   });
 
   it("returns a generic error when past-campaign extraction throws", async () => {

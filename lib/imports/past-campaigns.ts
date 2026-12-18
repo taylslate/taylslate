@@ -4,7 +4,7 @@
 // (migration 068). A draft never carries a caller-chosen show id.
 
 import ExcelJS from "exceljs";
-import { callLLMWithFallback, loadPrompt } from "@/lib/llm/client";
+import { callLLMWithFallback, loadPrompt, MissingXAIKeyError } from "@/lib/llm/client";
 import { wrapUntrusted } from "@/lib/llm/untrusted";
 import { buildPartialIO, validateIOData } from "@/lib/validation/io-validation";
 import { dealsFromImportedIO } from "@/lib/deals/import-deals";
@@ -125,7 +125,7 @@ export async function parsePastCampaignFile(
   if (kind === "xlsx") return parseXlsx(bytes);
   if (!deps?.extractIo) {
     throw new PastCampaignImportError(
-      "PDF extraction is not configured. Add an ANTHROPIC_API_KEY environment variable, or use manual entry instead.",
+      "PDF extraction is not configured. Add an XAI_API_KEY environment variable, or use manual entry instead.",
       503,
       "NO_API_KEY"
     );
@@ -513,7 +513,7 @@ async function mapColumnsWithLLM(
   } catch (err) {
     if (isMissingApiKey(err)) {
       throw new PastCampaignImportError(
-        "Past campaign mapping is not configured. Add an ANTHROPIC_API_KEY environment variable.",
+        "Past campaign mapping is not configured. Add an XAI_API_KEY environment variable.",
         503,
         "NO_API_KEY"
       );
@@ -521,14 +521,10 @@ async function mapColumnsWithLLM(
     throw new PastCampaignImportError("Could not map columns in this file", 502);
   }
 
-  if (message.stop_reason === "refusal") {
+  if (message.stopReason === "refusal" || !message.text.trim()) {
     throw new PastCampaignImportError("Could not map columns in this file", 422);
   }
-  const textBlock = message.content.find((block) => block.type === "text");
-  if (!textBlock || textBlock.type !== "text") {
-    throw new PastCampaignImportError("Could not map columns in this file", 422);
-  }
-  return parseColumnMapping(textBlock.text);
+  return parseColumnMapping(message.text);
 }
 
 function parseColumnMapping(text: string): Partial<Record<CanonicalField, string | null>> {
@@ -840,6 +836,7 @@ function formatLocalDate(date: Date): string {
 }
 
 function isMissingApiKey(err: unknown): boolean {
+  if (err instanceof MissingXAIKeyError) return true;
   const text = err instanceof Error ? err.message : String(err);
-  return /api[_ ]?key|authentication method|ANTHROPIC/i.test(text);
+  return /XAI_API_KEY|api[_ ]?key|authentication method/i.test(text);
 }

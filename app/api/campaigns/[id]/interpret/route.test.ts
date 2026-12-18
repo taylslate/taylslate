@@ -165,7 +165,7 @@ function lateral(label: string, confidence = "medium") {
 }
 
 function llmMessage(text: string, stopReason = "end_turn") {
-  return { stop_reason: stopReason, content: [{ type: "text", text }] };
+  return { text, stopReason, finishReason: "stop", usage: null, content: [{ type: "text", text }], toolCalls: [] };
 }
 
 function call(id = "camp_1") {
@@ -200,7 +200,7 @@ function defaultPersist() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.stubEnv("ANTHROPIC_API_KEY", "test-key");
+  vi.stubEnv("XAI_API_KEY", "test-key");
   mockGetAuthenticatedUser.mockResolvedValue(USER);
   mockGetCampaignById.mockResolvedValue(CAMPAIGN);
   // No brand profile by default — target_audience omitted, the pre-wiring
@@ -1009,8 +1009,8 @@ describe("POST /api/campaigns/[id]/interpret — Layer 4 amendment", () => {
     );
   });
 
-  it("returns 503 NO_API_KEY when ANTHROPIC_API_KEY is missing", async () => {
-    vi.stubEnv("ANTHROPIC_API_KEY", "");
+  it("returns 503 NO_API_KEY when XAI_API_KEY is missing", async () => {
+    vi.stubEnv("XAI_API_KEY", "");
 
     const res = await call();
     const body = await res.json();

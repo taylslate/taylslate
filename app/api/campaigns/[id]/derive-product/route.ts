@@ -16,9 +16,8 @@ import { logEvent } from "@/lib/data/events";
 import { stripHtml } from "@/lib/utils/strip-html";
 import { safeFetch } from "@/lib/security/safe-fetch";
 import { assessPageText, PAGE_UNREADABLE_MESSAGE } from "@/lib/brief/page-text";
-import { callLLMWithFallback, createLLMClient, loadPrompt } from "@/lib/llm/client";
+import { callLLMWithFallback, loadPrompt } from "@/lib/llm/client";
 import { UNTRUSTED_DATA_RULE, wrapUntrusted } from "@/lib/llm/untrusted";
-import type Anthropic from "@anthropic-ai/sdk";
 import type { AovBucket, ProductDerivation } from "@/lib/data/types";
 
 const FETCH_TIMEOUT_MS = 10_000;
@@ -88,23 +87,19 @@ export async function POST(request: NextRequest, context: RouteContext) {
     pageContent = paragraph as string;
   }
 
-  let client: Anthropic;
-  try {
-    client = createLLMClient();
-  } catch {
+  if (!process.env.XAI_API_KEY?.trim()) {
     return NextResponse.json(
       {
-        error: "AI derivation is not configured. Please add an ANTHROPIC_API_KEY environment variable.",
+        error: "AI derivation is not configured. Please add an XAI_API_KEY environment variable.",
         code: "NO_API_KEY",
       },
       { status: 503 }
     );
   }
 
-  let message: Anthropic.Message;
+  let message: Awaited<ReturnType<typeof callLLMWithFallback>>;
   try {
     message = await callLLMWithFallback({
-      client,
       system: loadPrompt("derive-product.md"),
       userContent: `${UNTRUSTED_DATA_RULE}\n\n${wrapUntrusted("page", pageContent.slice(0, MAX_CONTENT_CHARS))}`,
       maxTokens: MAX_LLM_TOKENS,
@@ -117,16 +112,16 @@ export async function POST(request: NextRequest, context: RouteContext) {
     return derivationFailed(id, user.id, "llm_error");
   }
 
-  if (message.stop_reason === "refusal") {
+  if (message.stopReason === "refusal") {
     return derivationFailed(id, user.id, "refusal");
   }
 
-  const textBlock = message.content.find((b) => b.type === "text");
-  if (!textBlock || textBlock.type !== "text") {
+  const text = message.text.trim();
+  if (!text) {
     return derivationFailed(id, user.id, "no_text_block");
   }
 
-  const parsed = parseDerivation(textBlock.text);
+  const parsed = parseDerivation(text);
   if ("failure" in parsed) {
     return derivationFailed(id, user.id, parsed.failure);
   }

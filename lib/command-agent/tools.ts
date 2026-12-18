@@ -1,8 +1,8 @@
-// Allowlist adapter from the M1 registry to Anthropic tool definitions.
+// Allowlist adapter from the M1 registry to model tool definitions.
 // The model never supplies a brand, user, key, scope, or conversation id.
 // Propose calls get a server idempotency key.
 
-import type Anthropic from "@anthropic-ai/sdk";
+import type { LLMToolDefinition } from "@/lib/llm/client";
 import type { ApiScope } from "@/lib/api/keys";
 import { callTool, listTools, type ToolContext, type ToolResult } from "@/lib/mcp/tools";
 import { MCP_TOOL_NAMES } from "@/lib/mcp/args";
@@ -16,11 +16,11 @@ const PROPOSE = new Set(["propose_campaign", "propose_outreach"]);
 const SECRET_KEY = /secret|token|password|authorization|api_key|key_hash/i;
 const TOOL_NOTE = `${UNTRUSTED_DATA_RULE} Count only the data object.`;
 
-export function agentToolDefinitions(): Anthropic.Tool[] {
+export function agentToolDefinitions(): LLMToolDefinition[] {
   return listTools(AGENT_SCOPES).map((tool) => ({
     name: tool.name,
     description: tool.description,
-    input_schema: tool.inputSchema as Anthropic.Tool.InputSchema,
+    parameters: tool.inputSchema as Record<string, unknown>,
   }));
 }
 

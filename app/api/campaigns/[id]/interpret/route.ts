@@ -51,16 +51,11 @@ import {
 } from "@/lib/data/interpretation-lock";
 import { parseExclusions } from "@/lib/utils/parse-exclusions";
 import { retrieveAnalogCampaigns } from "@/lib/discovery/pattern-library-retrieval";
-import {
-  callLLMWithFallback,
-  createLLMClient,
-  loadPrompt,
-} from "@/lib/llm/client";
+import { callLLMWithFallback, loadPrompt } from "@/lib/llm/client";
 import { UNTRUSTED_DATA_RULE, wrapUntrusted } from "@/lib/llm/untrusted";
 import { partitionAnalogs, scrubDroppedBrands } from "@/lib/discovery/cited-analogs";
 import { getEffectiveWeights } from "@/lib/scoring/weights";
 import { isBriefV2 } from "@/lib/data/types";
-import type Anthropic from "@anthropic-ai/sdk";
 import type {
   AovBucket,
   BriefInterpretation,
@@ -75,7 +70,7 @@ const MAX_LLM_TOKENS = 4096;
 // Per-call LLM bound. The endpoint runs under the interpretation lock, so the
 // worst case (primary + refusal-fallback = two sequential calls) must stay
 // under LOCK_TTL_MS (180s): 2 × 60s = 120s, leaving 60s headroom. Without
-// this bound the SDK default (10-min timeout × retries) is unbounded.
+// this bound the client default (10-min timeout × retries) is unbounded.
 const LLM_TIMEOUT_MS = 60_000;
 // LLM_MAX_RETRIES must stay 0 — non-zero retries multiply against
 // LLM_TIMEOUT_MS and can exceed LOCK_TTL_MS (180s), causing valid
@@ -198,23 +193,14 @@ export async function POST(_request: NextRequest, context: RouteContext) {
         })
       : [];
 
-  if (!process.env.ANTHROPIC_API_KEY) {
+  if (!process.env.XAI_API_KEY?.trim()) {
     await releaseInterpretation(id, submittedAt);
     return noApiKeyResponse();
   }
 
-  let client: Anthropic;
-  try {
-    client = createLLMClient();
-  } catch {
-    await releaseInterpretation(id, submittedAt);
-    return noApiKeyResponse();
-  }
-
-  let message: Anthropic.Message;
+  let message: Awaited<ReturnType<typeof callLLMWithFallback>>;
   try {
     message = await callLLMWithFallback({
-      client,
       system: loadPrompt("interpret-brief.md"),
       userContent: buildUserContent(resolved, analogs),
       maxTokens: MAX_LLM_TOKENS,
@@ -229,18 +215,18 @@ export async function POST(_request: NextRequest, context: RouteContext) {
     return failAndRelease("llm_error");
   }
 
-  if (message.stop_reason === "refusal") {
+  if (message.stopReason === "refusal") {
     return failAndRelease("refusal");
   }
 
-  const textBlock = message.content.find((b) => b.type === "text");
-  if (!textBlock || textBlock.type !== "text") {
+  const text = message.text.trim();
+  if (!text) {
     return failAndRelease("no_text_block");
   }
 
   // Parse fully before persisting anything — malformed output must leave
   // zero partial rows.
-  const parsed = parseInterpretation(textBlock.text);
+  const parsed = parseInterpretation(text);
   if ("failure" in parsed) {
     return failAndRelease(parsed.failure);
   }
@@ -298,7 +284,7 @@ function noApiKeyResponse() {
   return NextResponse.json(
     {
       error:
-        "AI interpretation is not configured. Please add an ANTHROPIC_API_KEY environment variable.",
+        "AI interpretation is not configured. Please add an XAI_API_KEY environment variable.",
       code: "NO_API_KEY",
     },
     { status: 503 }

@@ -26,7 +26,7 @@ describe("episode audio", () => {
   it("does not write the audio to a temp file", () => {
     const src = readFileSync(join(process.cwd(), "lib/airchecks/audio.ts"), "utf8");
     expect(src).not.toMatch(/mkdtemp|writeFile|tmpdir/);
-    const whisper = readFileSync(join(process.cwd(), "lib/airchecks/openai-whisper.ts"), "utf8");
-    expect(whisper).not.toMatch(/new Uint8Array\(audio\.bytes\)/);
+    const deepgram = readFileSync(join(process.cwd(), "lib/airchecks/deepgram.ts"), "utf8");
+    expect(deepgram).not.toMatch(/new Uint8Array\(audio\.bytes\)/);
   });
 });

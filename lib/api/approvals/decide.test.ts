@@ -41,7 +41,8 @@ vi.mock("@/lib/email/send", () => ({
   sendEmail: (...args: unknown[]) => sendEmail(...args),
 }));
 vi.mock("@/lib/llm/client", () => ({
-  getAnthropic: () => { throw new Error("anthropic should not load"); },
+  callLLMWithFallback: () => { throw new Error("llm should not load"); },
+  completeChat: () => { throw new Error("llm should not load"); },
 }));
 vi.mock("@/lib/prompts/outreach-pitch", () => ({
   draftOutreachPitch: (...args: unknown[]) => draftPitch(...args),
@@ -358,7 +359,7 @@ describe("decideAction", () => {
 });
 
 describe("approval modules do not send", () => {
-  it("does not import email, Resend, or Anthropic", () => {
+  it("does not import email, Resend, or an LLM client", () => {
     const files = [
       "decide.ts",
       "execute.ts",
@@ -370,7 +371,8 @@ describe("approval modules do not send", () => {
     for (const file of files) {
       const path = file.startsWith("/") || file.includes("app/") ? file : join(__dirname, file);
       const text = readFileSync(path, "utf8");
-      expect(text).not.toMatch(/sendEmail|from "resend"|@anthropic-ai|lib\/email|lib\/llm|outreach-pitch|dangerouslySetInnerHTML/);
+      // The provider token below is the isolation check itself, not a runtime call.
+      expect(text).not.toMatch(/sendEmail|from "resend"|@anthropic-ai|api\.x\.ai|XAI_API_KEY|lib\/email|lib\/llm|outreach-pitch|dangerouslySetInnerHTML/);
     }
   });
 });

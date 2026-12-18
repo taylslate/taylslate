@@ -88,10 +88,14 @@ const IO = {
   ],
 };
 
-function mappedMessage() {
+function mappedMessage(text = JSON.stringify(COLUMN_MAP)) {
   return {
-    stop_reason: "end_turn",
-    content: [{ type: "text", text: JSON.stringify(COLUMN_MAP) }],
+    text,
+    stopReason: "end_turn",
+    finishReason: "stop",
+    usage: null,
+    content: [{ type: "text" as const, text }],
+    toolCalls: [],
   };
 }
 
@@ -168,10 +172,9 @@ describe("parseCsv", () => {
   });
 
   it("uses a canonical header when the model leaves the field empty", async () => {
-    callLLMWithFallback.mockResolvedValue({
-      stop_reason: "end_turn",
-      content: [{ type: "text", text: JSON.stringify({ show_name: null, rate: null }) }],
-    });
+    callLLMWithFallback.mockResolvedValue(
+      mappedMessage(JSON.stringify({ show_name: null, rate: null }))
+    );
     const drafts = await parseCsv("show_name,rate\nAcquired,25\n");
     expect(drafts[0]).toMatchObject({ show_name: "Acquired", rate: 25, matched_show_id: null });
   });

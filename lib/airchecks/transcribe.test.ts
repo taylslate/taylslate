@@ -178,7 +178,6 @@ function mockNetwork(
 beforeEach(() => {
   resetTables();
   delete process.env.DEEPGRAM_API_KEY;
-  delete process.env.OPENAI_API_KEY;
   delete process.env.AIRCHECK_TRANSCRIPTION_PROVIDER;
   delete process.env.AIRCHECK_TRANSCRIPTION_URL;
   delete process.env.AIRCHECK_TRANSCRIPTION_API_KEY;
@@ -372,35 +371,15 @@ describe("transcribeIoLine", () => {
     ).toBe(true);
   });
 
-  it("stores a Whisper transcript when Deepgram is unset and the live flag is off", async () => {
+  it("fails the line when Deepgram is unset and no generic provider is configured", async () => {
     seedLine();
-    process.env.OPENAI_API_KEY = "sk-test";
-    const text = "Whisper transcript of the read.";
-    const fetchMock = mockNetwork({ episodes: [] }, (url) => {
-      if (url.includes("cdn.example.com/ep42.mp3")) {
-        return new Response(new Uint8Array([1, 2, 3, 4]), {
-          status: 200,
-          headers: { "content-type": "audio/mpeg" },
-        });
-      }
-      if (url.includes("api.openai.com/v1/audio/transcriptions")) {
-        return new Response(
-          JSON.stringify({
-            text,
-            duration: 3,
-            segments: [{ start: 0, end: 3, text }],
-          }),
-          { status: 200, headers: { "content-type": "application/json" } }
-        );
-      }
-      return null;
-    });
+    const fetchMock = mockNetwork({ episodes: [] });
 
     const row = await transcribeIoLine("li_1");
 
-    expect(row.status).toBe("transcribed");
-    expect(row.provider).toBe("openai-whisper");
-    expect(row.transcript_text).toBe(text);
+    expect(row.status).toBe("failed");
+    expect(row.provider).toBeNull();
+    expect(row.error).toBe(NO_TRANSCRIPTION);
     expect(podscanUrls(fetchMock)).toEqual([]);
   });
 

@@ -26,7 +26,6 @@
 // dimensions that carried real signal — it never names audience.
 // ============================================================
 
-import Anthropic from "@anthropic-ai/sdk";
 import type {
   CampaignPatternRow,
   ConvictionBand,
@@ -36,6 +35,7 @@ import {
   callLLMWithFallback,
   loadPrompt,
   type CallLLMInput,
+  type LLMResponse,
 } from "@/lib/llm/client";
 import { logEvent, type LogEventInput } from "@/lib/data/events";
 // Type-only import — erased at compile time, so there is no runtime circular
@@ -93,7 +93,7 @@ const REASONING_MAX_RETRIES = 0;
 // ---- Injected dependencies (default to the real implementations) ----
 
 export interface ReasoningDeps {
-  callLLM: (input: CallLLMInput) => Promise<Anthropic.Message>;
+  callLLM: (input: CallLLMInput) => Promise<LLMResponse>;
   loadSystemPrompt: () => string;
   emit: (input: LogEventInput) => Promise<unknown>;
   topN: number;
@@ -284,36 +284,35 @@ async function generateRingReasoning(
  * retried with the explicit fallback model and STILL refused (or was already
  * on it) — null → template. No throw on any path.
  */
-function extractReasoningMap(message: Anthropic.Message): ExtractionResult {
-  const stopReason = message.stop_reason ?? null;
-  // Defensive `?.`: injected test doubles build partial Message objects.
-  const inputTokens = message.usage?.input_tokens ?? null;
-  const outputTokens = message.usage?.output_tokens ?? null;
+function extractReasoningMap(message: LLMResponse): ExtractionResult {
+  const stopReason = message.stopReason ?? null;
+  const inputTokens = message.usage?.inputTokens ?? null;
+  const outputTokens = message.usage?.outputTokens ?? null;
   const base = { stopReason, inputTokens, outputTokens };
 
-  if (message.stop_reason === "refusal") {
-    console.warn("[conviction-reasoning] refusal stop_reason — falling back to template");
+  if (message.stopReason === "refusal") {
+    console.warn("[conviction-reasoning] refusal stopReason — falling back to template");
     return {
       prose: null,
       failure: { stage: "refusal", error_type: null, error_message: null },
       ...base,
     };
   }
-  const textBlock = message.content.find((b) => b.type === "text");
-  if (!textBlock || textBlock.type !== "text") {
-    console.warn("[conviction-reasoning] no text block in response — falling back to template");
+  const text = message.text?.trim() ?? "";
+  if (!text) {
+    console.warn("[conviction-reasoning] no text in response — falling back to template");
     return {
       prose: null,
       failure: { stage: "no_text_block", error_type: null, error_message: null },
       ...base,
     };
   }
-  const prose = parseReasoningJson(textBlock.text);
+  const prose = parseReasoningJson(text);
   if (prose === null) {
-    // stop_reason "max_tokens" + unparseable JSON = the output was cut
+    // stopReason "max_tokens" + unparseable JSON = the output was cut
     // mid-string by the cap. Previously indistinguishable from any other
     // parse failure (and logged nowhere).
-    const truncated = message.stop_reason === "max_tokens";
+    const truncated = message.stopReason === "max_tokens";
     console.warn(
       truncated
         ? "[conviction-reasoning] output hit max_tokens mid-JSON — falling back to template"

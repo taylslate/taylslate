@@ -35,12 +35,12 @@ function spot(overrides: Partial<DueSpot> = {}): DueSpot {
 
 function provider(durationSeconds: number): TranscriptProvider {
   return {
-    id: "openai-whisper",
+    id: "test-provider",
     usdPerMinute: 0.006,
     isConfigured: () => true,
     transcribe: vi.fn(async () => ({
       ok: true as const,
-      provider: "openai-whisper",
+      provider: "test-provider",
       text: "This episode is brought to you by Sauna Box. Use code HUBERMAN at saunabox.com.",
       segments: [
         {
@@ -104,7 +104,7 @@ describe("runAutomatedAirchecks", () => {
     );
     expect(report.skipped).toBe("missing_transcription_api_key");
     expect(lines).toContain(
-      "[aircheck] skipped no transcription provider configured (DEEPGRAM_API_KEY and OPENAI_API_KEY unset, or whisper-1 past shutdown)"
+      "[aircheck] skipped no transcription provider configured (DEEPGRAM_API_KEY unset)"
     );
     expect(loadSpots).not.toHaveBeenCalled();
     expect(report.transcribed).toBe(0);
@@ -112,7 +112,6 @@ describe("runAutomatedAirchecks", () => {
 
   it("skips with a logged reason and fetches nothing when no transcription key is set", async () => {
     vi.stubEnv("DEEPGRAM_API_KEY", "");
-    vi.stubEnv("OPENAI_API_KEY", "");
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const loadSpots = vi.fn();
@@ -123,45 +122,26 @@ describe("runAutomatedAirchecks", () => {
     });
     expect(report.skipped).toBe("missing_transcription_api_key");
     expect(lines).toEqual([
-      "[aircheck] skipped no transcription provider configured (DEEPGRAM_API_KEY and OPENAI_API_KEY unset, or whisper-1 past shutdown)",
+      "[aircheck] skipped no transcription provider configured (DEEPGRAM_API_KEY unset)",
     ]);
     expect(loadSpots).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(report.transcribed).toBe(0);
   });
 
-  it("uses whisper-1 and logs the fallback when only OPENAI_API_KEY is set", async () => {
-    vi.stubEnv("DEEPGRAM_API_KEY", "");
-    vi.stubEnv("OPENAI_API_KEY", "sk-test-fallback");
-    const fetchMock = vi.fn(async () => {
-      return new Response(
-        JSON.stringify({
-          text: "This episode is brought to you by Sauna Box. Use code HUBERMAN at saunabox.com.",
-          duration: 600,
-          segments: [
-            {
-              start: 600,
-              end: 650,
-              text: "This episode is brought to you by Sauna Box. Use code HUBERMAN at saunabox.com.",
-            },
-          ],
-        }),
-        { status: 200, headers: { "content-type": "application/json" } }
-      );
-    });
+  it("skips and fetches nothing when DEEPGRAM_API_KEY is blank", async () => {
+    vi.stubEnv("DEEPGRAM_API_KEY", "   ");
+    const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const lines: string[] = [];
     const { provider: _provider, ...rest } = deps({ log: (line) => lines.push(line) });
     const report = await runAutomatedAirchecks(rest);
-    expect(lines[0]).toBe("[aircheck] provider=whisper-1 fallback (DEEPGRAM_API_KEY unset)");
-    expect(report.skipped).toBeNull();
-    expect(report.transcribed).toBe(1);
-    expect(report.spentUsd).toBe(0.06);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("https://api.openai.com/v1/audio/transcriptions");
-    expect((init.headers as { Authorization: string }).Authorization).toBe("Bearer sk-test-fallback");
-    expect(lines.join(" ")).not.toContain("sk-test-fallback");
+    expect(report.skipped).toBe("missing_transcription_api_key");
+    expect(lines[0]).toBe(
+      "[aircheck] skipped no transcription provider configured (DEEPGRAM_API_KEY unset)"
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(report.transcribed).toBe(0);
   });
 
   it("stops before a download that would pass the cost cap", async () => {
@@ -207,7 +187,7 @@ describe("runAutomatedAirchecks", () => {
     expect(saved[0]).toMatchObject({
       io_line_item_id: "line-1",
       status: "transcribed",
-      provider: "openai-whisper",
+      provider: "test-provider",
       ready_for_review: true,
       audio_minutes: 10,
       estimated_cost_usd: 0.06,
@@ -280,7 +260,7 @@ describe("runAutomatedAirchecks", () => {
   it("stops between Whisper chunks when the cap is already spent", async () => {
     const transcribe = vi.fn(async () => ({
       ok: true as const,
-      provider: "openai-whisper",
+      provider: "test-provider",
       text: "This episode is brought to you by Sauna Box. Use code HUBERMAN.",
       segments: [
         {
@@ -350,7 +330,7 @@ describe("runAutomatedAirchecks", () => {
       now = 200_000;
       return {
         ok: true as const,
-        provider: "openai-whisper",
+        provider: "test-provider",
         text: "This episode is brought to you by Sauna Box. Use code HUBERMAN.",
         segments: [{ start_seconds: 0, end_seconds: 10, text: "Sauna Box HUBERMAN" }],
         durationSeconds: 10,
@@ -395,7 +375,7 @@ describe("runAutomatedAirchecks", () => {
           ...provider(0),
           transcribe: vi.fn(async () => ({
             ok: true as const,
-            provider: "openai-whisper",
+            provider: "test-provider",
             text: "This episode is brought to you by Sauna Box. Use code HUBERMAN at saunabox.com.",
             segments: [],
             durationSeconds: 0,
@@ -461,7 +441,7 @@ describe("runAutomatedAirchecks", () => {
       .mockRejectedValueOnce(new Error("boom sk-supersecretkey"))
       .mockResolvedValueOnce({
         ok: true as const,
-        provider: "openai-whisper",
+        provider: "test-provider",
         text: "This episode is brought to you by Sauna Box. Use code HUBERMAN at saunabox.com.",
         segments: [
           {

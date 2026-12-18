@@ -39,7 +39,7 @@ vi.mock("@/lib/llm/client", async () => {
   return {
     ...actual,
     getLLMModel: () => mocks.model(),
-    createLLMClient: () => ({ messages: { create: (...args: unknown[]) => mocks.create(...args) } }),
+    completeChat: (...args: unknown[]) => mocks.create(...args),
   };
 });
 
@@ -260,19 +260,26 @@ function actionQuery(table: string) {
   return builder;
 }
 
-function textReply(text: string, usage = { input_tokens: 4, output_tokens: 3 }) {
+function textReply(text: string, usage = { inputTokens: 4, outputTokens: 3 }) {
   return {
-    stop_reason: "end_turn",
+    text,
+    stopReason: "end_turn",
+    finishReason: "stop",
     usage,
     content: [{ type: "text", text }],
+    toolCalls: [],
   };
 }
 
 function toolReply(name: string, input: unknown, id = `toolu_${name}`) {
+  const toolCalls = [{ id, name, input }];
   return {
-    stop_reason: "tool_use",
-    usage: { input_tokens: 2, output_tokens: 1 },
+    text: "",
+    stopReason: "tool_use",
+    finishReason: "tool_calls",
+    usage: { inputTokens: 2, outputTokens: 1 },
     content: [{ type: "tool_use", id, name, input }],
+    toolCalls,
   };
 }
 
@@ -381,18 +388,23 @@ describe("command agent turn", () => {
     expect(prompt.startsWith("You are Tay")).toBe(true);
     expect(prompt).not.toContain("\u2014");
     for (const call of mocks.create.mock.calls) {
-      const body = call[0] as { system: string; tools: { name: string }[]; messages: unknown[] };
+      const body = call[0] as {
+        system: string;
+        tools: { name: string }[];
+        messages: unknown[];
+        timeoutMs: number;
+        maxRetries: number;
+      };
       expect(body.system).toBe(prompt);
       expect(body.system).not.toContain(INJECTION);
       expect(body.tools.map((tool) => tool.name)).toEqual([...MCP_TOOL_NAMES]);
-      expect(call[1]).toMatchObject({ timeout: 25_000, maxRetries: 1 });
+      expect(body.timeoutMs).toBe(25_000);
+      expect(body.maxRetries).toBe(1);
     }
     const second = mocks.create.mock.calls[1][0] as {
       messages: { role: string; content: unknown }[];
     };
-    const toolResult = second.messages
-      .flatMap((message) => (Array.isArray(message.content) ? message.content : []))
-      .find((block) => (block as { type?: string }).type === "tool_result") as { content: string };
+    const toolResult = second.messages.find((message) => message.role === "tool") as { content: string };
     expect(JSON.parse(toolResult.content).data.name).toBe(INJECTION);
     expect(mocks.callTool.mock.calls.map((call) => call[1])).toEqual(["get_show"]);
     const logged = [...info.mock.calls, ...error.mock.calls].flat().join(" ");
@@ -469,10 +481,12 @@ describe("command agent turn", () => {
     mocks.callTool.mockClear();
     seedUser("many tools");
     mocks.create.mockResolvedValueOnce({
-      stop_reason: "tool_use",
-      usage: { input_tokens: 1, output_tokens: 1 },
-      content: Array.from({ length: 9 }, (_, index) => ({
-        type: "tool_use",
+      text: "",
+      stopReason: "tool_use",
+      finishReason: "tool_calls",
+      usage: { inputTokens: 1, outputTokens: 1 },
+      content: [],
+      toolCalls: Array.from({ length: 9 }, (_, index) => ({
         id: `batch_${index}`,
         name: "list_shows",
         input: {},
@@ -638,9 +652,8 @@ describe("command agent turn", () => {
     seedUser("keep going");
     mocks.priorUsage = 299_000;
     mocks.create.mockResolvedValueOnce({
-      stop_reason: "tool_use",
-      usage: { input_tokens: 2_000, output_tokens: 1 },
-      content: [{ type: "tool_use", id: "cap_1", name: "list_shows", input: {} }],
+      ...toolReply("list_shows", {}, "cap_1"),
+      usage: { inputTokens: 2_000, outputTokens: 1 },
     });
     const result = await runAgentTurn({
       brandId: BRAND,
@@ -659,11 +672,14 @@ describe("command agent turn", () => {
     mocks.model.mockReturnValue("claude-primary");
     mocks.create
       .mockResolvedValueOnce({
-        stop_reason: "refusal",
-        usage: { input_tokens: 11, output_tokens: 7 },
+        text: "",
+        stopReason: "refusal",
+        finishReason: "content_filter",
+        usage: { inputTokens: 11, outputTokens: 7 },
         content: [],
+        toolCalls: [],
       })
-      .mockResolvedValueOnce(textReply("Here is a safer answer.", { input_tokens: 13, output_tokens: 5 }));
+      .mockResolvedValueOnce(textReply("Here is a safer answer.", { inputTokens: 13, outputTokens: 5 }));
     const result = await runAgentTurn({
       brandId: BRAND,
       conversationId: CONV,

@@ -1,8 +1,5 @@
-// OpenAI whisper-1 published rate. The logged estimate uses this number.
-// A later provider can expose its own rate through TranscriptProvider.
-
-/** USD per audio minute for whisper-1. */
-export const WHISPER_USD_PER_MINUTE = 0.006;
+// Deepgram is the transcription provider. The logged estimate uses the
+// active provider's own rate.
 
 /**
  * USD per audio minute for Deepgram Nova-3 pre-recorded with Keyterm Prompting.
@@ -14,7 +11,7 @@ export const DEEPGRAM_USD_PER_MINUTE = 0.0056;
 
 /**
  * Default cap for one cron run when AIRCHECK_RUN_COST_CAP_USD is unset.
- * $1 is about 166 minutes, about three 45-minute episodes.
+ * $1 is about 178 Deepgram minutes, about three 45-minute episodes.
  */
 export const DEFAULT_AIRCHECK_RUN_COST_CAP_USD = 1;
 
@@ -32,13 +29,9 @@ export function estimateTranscriptCostUsd(durationSeconds: number, usdPerMinute:
   return roundUsd(roundMinutes(durationSeconds) * usdPerMinute);
 }
 
-export function estimateWhisperCostUsd(durationSeconds: number): number {
-  return estimateTranscriptCostUsd(durationSeconds, WHISPER_USD_PER_MINUTE);
-}
-
 /**
  * Minutes implied by a file size at 128 kbps. A higher bitrate estimates
- * long, so the cap stops early. The stored cost uses the Whisper duration.
+ * long, so the cap stops early. The stored cost uses the transcribed duration.
  */
 export function estimateSecondsFromBytes(bytes: number): number {
   if (!Number.isFinite(bytes) || bytes <= 0) return 0;

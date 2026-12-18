@@ -151,7 +151,7 @@ export default function PrivacyPage() {
           <li>Stripe: payments and payouts.</li>
           <li>DocuSign: e-signature.</li>
           <li>Resend: email.</li>
-          <li>Anthropic: AI copy and scoring.</li>
+          <li>xAI: AI copy and scoring.</li>
           <li>
             {PODCAST_INDEX_CREDIT}. We store it and use it to help brands find
             shows. We do not call the Podcast Index API.
@@ -159,10 +159,6 @@ export default function PrivacyPage() {
           <li>
             Deepgram: aircheck transcription. Episode audio is sent to
             Deepgram for transcription.
-          </li>
-          <li>
-            OpenAI Whisper: fallback aircheck transcription. Episode audio
-            is sent to OpenAI for transcription when Deepgram is not used.
           </li>
           <li>
             Google (YouTube Data API and YouTube Analytics API): public channel

@@ -22,12 +22,7 @@ import {
 } from "@/lib/discovery/ring-proposal";
 import { analogLibraryNames } from "@/lib/discovery/analog-library";
 import { presentCitedRing } from "@/lib/discovery/cited-analogs";
-import {
-  callLLMWithFallback,
-  createLLMClient,
-  loadPrompt,
-} from "@/lib/llm/client";
-import type Anthropic from "@anthropic-ai/sdk";
+import { callLLMWithFallback, loadPrompt } from "@/lib/llm/client";
 import type { InterpretedRing } from "@/lib/data/types";
 
 const MAX_LLM_TOKENS = 1024;
@@ -72,13 +67,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     );
   }
 
-  if (!process.env.ANTHROPIC_API_KEY) return noApiKeyResponse();
-  let client: Anthropic;
-  try {
-    client = createLLMClient();
-  } catch {
-    return noApiKeyResponse();
-  }
+  if (!process.env.XAI_API_KEY?.trim()) return noApiKeyResponse();
 
   const userContent = [
     buildPatternContext(pattern),
@@ -91,10 +80,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
     "Turn this into a single structured ring.",
   ].join("\n");
 
-  let message: Anthropic.Message;
+  let message: Awaited<ReturnType<typeof callLLMWithFallback>>;
   try {
     message = await callLLMWithFallback({
-      client,
       system: loadPrompt("add-ring.md"),
       userContent,
       maxTokens: MAX_LLM_TOKENS,
@@ -109,15 +97,15 @@ export async function POST(request: NextRequest, context: RouteContext) {
     return addRingFailed(id, user.id, "llm_error");
   }
 
-  if (message.stop_reason === "refusal") {
+  if (message.stopReason === "refusal") {
     return addRingFailed(id, user.id, "refusal");
   }
-  const textBlock = message.content.find((b) => b.type === "text");
-  if (!textBlock || textBlock.type !== "text") {
+  const text = message.text.trim();
+  if (!text) {
     return addRingFailed(id, user.id, "no_text_block");
   }
 
-  const parsed = parseProposedRing(textBlock.text);
+  const parsed = parseProposedRing(text);
   if ("error" in parsed) {
     return addRingFailed(id, user.id, "malformed_json");
   }
@@ -171,7 +159,7 @@ function noApiKeyResponse() {
   return NextResponse.json(
     {
       error:
-        "AI ring generation is not configured. Please add an ANTHROPIC_API_KEY environment variable.",
+        "AI ring generation is not configured. Please add an XAI_API_KEY environment variable.",
       code: "NO_API_KEY",
     },
     { status: 503 }
