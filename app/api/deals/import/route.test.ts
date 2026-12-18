@@ -107,7 +107,7 @@ beforeEach(() => {
 
 describe("POST /api/deals/import existing paths", () => {
   it("keeps the IO PDF model and response shape", async () => {
-    const bytes = new Uint8Array(readFileSync(path.join(FIXTURE, "past-campaign.pdf")));
+    const bytes = new Uint8Array(readFileSync(path.join(FIXTURE, "io-readable.pdf")));
     const res = await POST(upload("io.pdf", "application/pdf", bytes) as never);
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -128,7 +128,7 @@ describe("POST /api/deals/import existing paths", () => {
     expect(payload.maxTokens).toBe(4096);
     expect(payload.system).toBe(IO_EXTRACTION_SYSTEM_PROMPT);
     expect(payload.userContent).toContain(IO_EXTRACTION_USER_PROMPT);
-    expect(payload.userContent).toContain("SaunaBox Acquired insertion order");
+    expect(payload.userContent).toContain("Advertiser: SaunaBox");
     expect(JSON.stringify(payload)).not.toContain("base64");
     expect(getAuthenticatedUser).toHaveBeenCalled();
     expect(body.provenance.defaulted).toEqual(expect.arrayContaining(["payment_terms"]));
@@ -163,7 +163,7 @@ describe("POST /api/deals/import existing paths", () => {
     const leak = 'duplicate key value violates unique constraint "insertion_orders_pkey"';
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     mockCreate.mockRejectedValueOnce(new Error(leak));
-    const bytes = new Uint8Array(readFileSync(path.join(FIXTURE, "past-campaign.pdf")));
+    const bytes = new Uint8Array(readFileSync(path.join(FIXTURE, "io-readable.pdf")));
 
     try {
       const res = await POST(upload("io.pdf", "application/pdf", bytes) as never);
@@ -182,7 +182,7 @@ describe("POST /api/deals/import existing paths", () => {
     const leak = 'relation "insertion_orders" does not exist';
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     mockCreate.mockRejectedValueOnce({ message: leak, code: "42P01" });
-    const bytes = new Uint8Array(readFileSync(path.join(FIXTURE, "past-campaign.pdf")));
+    const bytes = new Uint8Array(readFileSync(path.join(FIXTURE, "io-readable.pdf")));
 
     try {
       const res = await POST(upload("io.pdf", "application/pdf", bytes) as never);
@@ -255,8 +255,8 @@ describe("POST /api/deals/import mode=past_campaign", () => {
   });
 
   it("returns pdf drafts with the existing IO model", async () => {
-    const bytes = new Uint8Array(readFileSync(path.join(FIXTURE, "past-campaign.pdf")));
-    const res = await POST(upload("past-campaign.pdf", "application/pdf", bytes, "past_campaign") as never);
+    const bytes = new Uint8Array(readFileSync(path.join(FIXTURE, "io-readable.pdf")));
+    const res = await POST(upload("io-readable.pdf", "application/pdf", bytes, "past_campaign") as never);
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.source).toBe("past_campaign");
@@ -273,7 +273,7 @@ describe("POST /api/deals/import mode=past_campaign", () => {
     const payload = mockCreate.mock.calls[0][0] as { system: string; userContent: string; model?: string };
     expect(payload.model).toBeUndefined();
     expect(payload.system).toBe(IO_EXTRACTION_SYSTEM_PROMPT);
-    expect(payload.userContent).toContain("SaunaBox Acquired insertion order");
+    expect(payload.userContent).toContain("Advertiser: SaunaBox");
     expect(payload.userContent).toContain(IO_EXTRACTION_USER_PROMPT);
   });
 
@@ -341,6 +341,44 @@ describe("POST /api/deals/import mode=past_campaign", () => {
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
+  it("rejects a near-empty PDF before calling the model", async () => {
+    const bytes = new Uint8Array(readFileSync(path.join(FIXTURE, "past-campaign.pdf")));
+    const direct = await POST(upload("past-campaign.pdf", "application/pdf", bytes) as never);
+    expect(direct.status).toBe(422);
+    const directBody = await direct.json();
+    expect(directBody.error).toMatch(/enough readable text/i);
+    expect(directBody.error).toMatch(/manual/i);
+    expect(mockCreate).not.toHaveBeenCalled();
+
+    const past = await POST(
+      upload("past-campaign.pdf", "application/pdf", bytes, "past_campaign") as never
+    );
+    expect(past.status).toBe(422);
+    expect((await past.json()).error).toMatch(/enough readable text/i);
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it("strips a markdown fence before parsing the extraction JSON", async () => {
+    mockCreate.mockResolvedValueOnce(
+      textMessage("```json\n" + JSON.stringify(IO) + "\n```")
+    );
+    const bytes = new Uint8Array(readFileSync(path.join(FIXTURE, "io-readable.pdf")));
+    const res = await POST(upload("io.pdf", "application/pdf", bytes) as never);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.source).toBe("pdf");
+    expect(body.io.advertiser_name).toBe("SaunaBox");
+    expect(body.io.line_items[0].show_name).toBe("Acquired");
+  });
+
+  it("tells the model to ground every field and map placement shorthand", () => {
+    expect(IO_EXTRACTION_SYSTEM_PROMPT).toMatch(/Never invent/);
+    expect(IO_EXTRACTION_SYSTEM_PROMPT).toContain('"line_items": []');
+    expect(IO_EXTRACTION_SYSTEM_PROMPT).toContain(":60 Pre/Mid");
+    expect(IO_EXTRACTION_SYSTEM_PROMPT).toContain(":60 + :15 Cut");
+    expect(IO_EXTRACTION_SYSTEM_PROMPT).toContain('"mid-roll"');
+  });
+
   it("returns 422 when the PDF has no extractable text", async () => {
     const bytes = new Uint8Array(readFileSync(path.join(FIXTURE, "empty-scan.pdf")));
     const direct = await POST(upload("scan.pdf", "application/pdf", bytes) as never);
@@ -369,11 +407,11 @@ describe("POST /api/deals/import mode=past_campaign", () => {
     const leak = 'relation "past_campaign_records" does not exist';
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     mockCreate.mockRejectedValueOnce(new Error(leak));
-    const bytes = new Uint8Array(readFileSync(path.join(FIXTURE, "past-campaign.pdf")));
+    const bytes = new Uint8Array(readFileSync(path.join(FIXTURE, "io-readable.pdf")));
 
     try {
       const res = await POST(
-        upload("past-campaign.pdf", "application/pdf", bytes, "past_campaign") as never
+        upload("io-readable.pdf", "application/pdf", bytes, "past_campaign") as never
       );
       expect(res.status).toBe(500);
       const body = await res.json();

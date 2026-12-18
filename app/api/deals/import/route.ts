@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { IO_EXTRACTION_SYSTEM_PROMPT, IO_EXTRACTION_USER_PROMPT } from "@/lib/prompts/io-extraction";
 import { validateIOData, assessImportedIO } from "@/lib/validation/io-validation";
 import { callLLMWithFallback } from "@/lib/llm/client";
-import { extractPdfText } from "@/lib/imports/pdf-text";
+import { extractPdfText, hasEnoughIoPdfText } from "@/lib/imports/pdf-text";
 import { getAuthenticatedUser, getUserProfile } from "@/lib/data/queries";
 import {
   detectPastCampaignKind,
@@ -172,6 +172,8 @@ function uploadedFile(value: FormDataEntryValue | null): File | null {
 
 const PDF_EMPTY =
   "This PDF has no extractable text. It may be a scanned image. Enter the insertion order manually.";
+const PDF_THIN =
+  "This PDF doesn't contain enough readable text to extract an insertion order. It may be a scanned or incomplete file. Enter the insertion order manually.";
 const PDF_UNREADABLE =
   "This PDF could not be read. Enter the insertion order manually.";
 
@@ -196,6 +198,9 @@ async function extractIoRecord(bytes: Uint8Array): Promise<Record<string, unknow
   if (!pdfText) {
     throw new PastCampaignImportError(PDF_EMPTY, 422);
   }
+  if (!hasEnoughIoPdfText(pdfText)) {
+    throw new PastCampaignImportError(PDF_THIN, 422);
+  }
 
   const message = await callLLMWithFallback({
     system: IO_EXTRACTION_SYSTEM_PROMPT,
@@ -208,11 +213,19 @@ async function extractIoRecord(bytes: Uint8Array): Promise<Record<string, unknow
   }
 
   try {
-    return JSON.parse(text) as Record<string, unknown>;
+    return parseExtractionJson(text);
   } catch {
     throw new PastCampaignImportError(
       "Failed to parse extraction results. The PDF may not contain a recognizable IO.",
       422
     );
   }
+}
+
+function parseExtractionJson(raw: string): Record<string, unknown> {
+  const unfenced = raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/, "");
+  return JSON.parse(unfenced) as Record<string, unknown>;
 }

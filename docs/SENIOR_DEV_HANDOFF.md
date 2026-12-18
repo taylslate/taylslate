@@ -5952,3 +5952,15 @@ In Vercel Production, set `XAI_API_KEY`. `LLM_MODEL` is optional; leave it unset
 
 No migration. `lib/billing/plans.ts`, Stripe, DocuSign, and Resend were not edited.
 
+### Follow-up after live xAI testing (same PR)
+
+`grok-4.7` stays the default. Do not switch briefs, pitches, or customer-facing strategy to `grok-4.3`.
+
+IO PDF import now refuses extracted text under 120 non-whitespace characters with a 422 before the model is called. The 33-character `past-campaign.pdf` stub was inventing a full order. A real extraction still needs enough text (`io-readable.pdf` in tests). Model JSON may arrive in a markdown fence; that fence is stripped before `JSON.parse`, the same way brief interpretation already does.
+
+The IO prompt now says every field must be copied from the PDF, and it maps `:60 Pre/Mid` to `mid-roll` and `:60 + :15 Cut` to `mid-roll` when the line names no other position.
+
+Brief interpretation and the outreach pitch ban em dashes and require the Oxford comma. Summaries and ring reasoning stay in plain English, not goal codes or notes like "No library analog". Pitches do not name a current sponsor. They ask for open dates and rates, and they do not force a cheaper-product comparison.
+
+Follow-up checks: `npm test` 585 files, 4828 passed, 41 skipped. `npx tsc --noEmit` clean. `npm run build` compiled.
+
