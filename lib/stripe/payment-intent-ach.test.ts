@@ -110,7 +110,7 @@ function readyDeal(method: string | null, mandate: string | null = null) {
       id: "user_brand_1",
       email: "brand@example.com",
       stripe_customer_id: "cus_brand_1",
-      platform_fee_percentage: "0.10",
+      platform_fee_percentage: "0.07",
     },
     plan: "pay_as_you_go",
   };
@@ -129,9 +129,9 @@ beforeEach(() => {
 
 describe("chargeForEpisode bank", () => {
   it.each([
-    ["pay_as_you_go", 0.07, 26750],
-    ["starter", 0.05, 26250],
-    ["operator", 0.03, 25750],
+    ["pay_as_you_go", 0.05, 26250],
+    ["starter", 0.03, 25750],
+    ["operator", 0.02, 25500],
   ] as const)("charges gross plus the %s bank fee", async (plan, fee, amount) => {
     readyDeal("us_bank_account", "mandate_1");
     tables.profiles!.plan = plan;
@@ -162,6 +162,7 @@ describe("chargeForEpisode bank", () => {
     });
     expect(params).not.toHaveProperty("transfer_data");
     expect(params).not.toHaveProperty("application_fee_amount");
+    expect(params).not.toHaveProperty("automatic_tax");
     expect(opts).toEqual({ idempotencyKey: "pi-bank:v1:deal_1:li_1" });
     expect(tables.payments?.inserted).toMatchObject({
       payment_method_type: "us_bank_account",
@@ -183,14 +184,14 @@ describe("chargeForEpisode bank", () => {
     tables.payments!.precheck = {
       id: "pay_row_1",
       stripe_payment_intent_id: "pi_1",
-      amount_charged_cents: 26750,
-      application_fee_amount_cents: 1750,
-      platform_fee_percentage_at_charge: 0.07,
+      amount_charged_cents: 26250,
+      application_fee_amount_cents: 1250,
+      platform_fee_percentage_at_charge: 0.05,
       status: "processing",
     };
 
     const again = await chargeForEpisode({ dealId: "deal_1", ioLineItemId: "li_1" });
-    expect(again.platformFeePercentageAtCharge).toBe(0.07);
+    expect(again.platformFeePercentageAtCharge).toBe(0.05);
     expect(stripe.paymentIntents.create).toHaveBeenCalledTimes(1);
   });
 
@@ -217,7 +218,7 @@ describe("chargeForEpisode bank", () => {
     expect(result.status).toBe("succeeded");
     expect(stripe.paymentIntents.create).toHaveBeenCalledWith(
       {
-        amount: 27500,
+        amount: 26750,
         currency: "usd",
         customer: "cus_brand_1",
         payment_method: "pm_card",
@@ -226,8 +227,8 @@ describe("chargeForEpisode bank", () => {
         metadata: {
           deal_id: "deal_1",
           io_line_item_id: "li_1",
-          platform_fee_percentage_at_charge: "0.1",
-          application_fee_amount_cents: "2500",
+          platform_fee_percentage_at_charge: "0.07",
+          application_fee_amount_cents: "1750",
         },
       },
       { idempotencyKey: "pi:v3:deal_1:li_1" }

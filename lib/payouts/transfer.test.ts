@@ -189,9 +189,9 @@ describe("transferPayoutForPayment — settle gate (load-bearing financial invar
   });
 
   it.each([
-    { label: "10%", charged: 27500, fee: 2500 },
-    { label: "8%", charged: 27000, fee: 2000 },
-    { label: "6%", charged: 26500, fee: 1500 },
+    { label: "7%", charged: 26750, fee: 1750 },
+    { label: "5%", charged: 26250, fee: 1250 },
+    { label: "4%", charged: 26000, fee: 1000 },
   ])(
     "transfers the full $250 gross on a settled $250 line at $label (brand paid the fee on top)",
     async ({ charged, fee }) => {
@@ -706,8 +706,8 @@ describe("transferEarlyPayoutForPayment — fee math + double-payout protection"
       deal_id: "deal_e1",
       io_line_item_id: "li_e1",
       stripe_payment_intent_id: "pi_pay_e1",
-      amount_charged_cents: 27500, // $275 charged (gross + 10%)
-      application_fee_amount_cents: 2500,
+      amount_charged_cents: 26750, // $267.50 charged (gross + 7%)
+      application_fee_amount_cents: 1750,
       gross_amount_cents: 25000,
       settled_at: SETTLED_AT,
     });

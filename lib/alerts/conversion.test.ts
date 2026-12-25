@@ -10,46 +10,46 @@ describe("buildConversionAlertPayload", () => {
   };
 
   it("at $12,500/mo compares Free with Starter and Operator", () => {
-    // Free: 0.10 × 12.5K = $1,250/mo → $15,000/yr.
-    // Starter: $79 + 0.08 × 12.5K = $1,079/mo → $12,948/yr. Save $2,052/yr.
-    // Operator: $299 + 0.06 × 12.5K = $1,049/mo → $12,588/yr. Save $2,412/yr.
+    // Free: 0.07 × 12.5K = $875/mo → $10,500/yr.
+    // Starter: $79 + 0.05 × 12.5K = $704/mo → $8,448/yr. Save $2,052/yr.
+    // Operator: $299 + 0.04 × 12.5K = $799/mo → $9,588/yr. Save $912/yr.
     const payload = buildConversionAlertPayload({
       profile,
       monthlyAvgCents: 1_250_000,
     });
     expect(payload.subject).toContain("Aurora Sleep");
-    expect(payload.operatorSavingsAnnualCents).toBe(241_200);
+    expect(payload.operatorSavingsAnnualCents).toBe(91_200);
     expect(payload.starterSavingsAnnualCents).toBe(205_200);
     expect(payload.text).toContain("$12,500");
     expect(payload.text).toContain("Pilot");
     expect(payload.text).toContain("Scale");
-    expect(payload.text).toContain("$79/mo + 8%");
-    expect(payload.text).toContain("$299/mo + 6%");
+    expect(payload.text).toContain("$79/mo + 5%");
+    expect(payload.text).toContain("$299/mo + 4%");
     expect(payload.html).not.toContain("$499");
     expect(payload.text).not.toContain("Agency");
   });
 
   it("at $25,000/mo Operator saves $8,412/yr against Free", () => {
-    // Free: $2,500/mo → $30,000/yr.
-    // Starter: $79 + $2,000 = $2,079/mo → $24,948/yr. Save $5,052/yr.
-    // Operator: $299 + $1,500 = $1,799/mo → $21,588/yr. Save $8,412/yr.
+    // Free: $1,750/mo → $21,000/yr.
+    // Starter: $79 + $1,250 = $1,329/mo → $15,948/yr. Save $5,052/yr.
+    // Operator: $299 + $1,000 = $1,299/mo → $15,588/yr. Save $5,412/yr.
     const payload = buildConversionAlertPayload({
       profile,
       monthlyAvgCents: 2_500_000,
     });
-    expect(payload.operatorSavingsAnnualCents).toBe(841_200);
+    expect(payload.operatorSavingsAnnualCents).toBe(541_200);
     expect(payload.starterSavingsAnnualCents).toBe(505_200);
     expect(payload.html).toContain("$25,000");
   });
 
   it("at $50,000/mo Operator saves $20,412/yr against Free", () => {
-    // Free: $5,000/mo. Operator: $299 + $3,000 = $3,299/mo.
-    // Monthly delta $1,701 → annual $20,412.
+    // Free: $3,500/mo. Operator: $299 + $2,000 = $2,299/mo.
+    // Monthly delta $1,201 → annual $14,412.
     const payload = buildConversionAlertPayload({
       profile,
       monthlyAvgCents: 5_000_000,
     });
-    expect(payload.operatorSavingsAnnualCents).toBe(2_041_200);
+    expect(payload.operatorSavingsAnnualCents).toBe(1_441_200);
     expect(payload.starterSavingsAnnualCents).toBe(1_105_200);
   });
 
@@ -66,9 +66,9 @@ describe("buildConversionAlertPayload", () => {
       profile,
       monthlyAvgCents: 2_500_000,
     });
-    expect(payload.text).toContain("$30,000");
-    expect(payload.text).toContain("$24,948");
-    expect(payload.text).toContain("$21,588");
+    expect(payload.text).toContain("$21,000");
+    expect(payload.text).toContain("$15,948");
+    expect(payload.text).toContain("$15,588");
     expect(payload.html).toContain("Free");
     expect(payload.html).toContain("Pilot");
   });

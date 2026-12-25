@@ -117,12 +117,12 @@ import {
 } from "./payment-intent";
 
 describe("computeApplicationFeeCents", () => {
-  it("computes 10% of $250 (PAYG default) correctly", () => {
-    expect(computeApplicationFeeCents(25000, 0.10)).toBe(2500);
+  it("computes 7% of $250 (Free card default) correctly", () => {
+    expect(computeApplicationFeeCents(25000, 0.07)).toBe(1750);
   });
 
-  it("computes 6% of $250 (Operator) correctly", () => {
-    expect(computeApplicationFeeCents(25000, 0.06)).toBe(1500);
+  it("computes 4% of $250 (Scale) correctly", () => {
+    expect(computeApplicationFeeCents(25000, 0.04)).toBe(1000);
   });
 
   it("computes 4% of $250 (Agency) correctly", () => {
@@ -190,7 +190,7 @@ describe("chargeForEpisode", () => {
         id: "user_brand_1",
         email: "brand@example.com",
         stripe_customer_id: "cus_brand_1",
-        platform_fee_percentage: "0.10",
+        platform_fee_percentage: "0.07",
       },
       error: null,
     };
@@ -202,7 +202,7 @@ describe("chargeForEpisode", () => {
     stripe.paymentIntents.create.mockResolvedValue({
       id: "pi_test_1",
       status: "succeeded",
-      amount: 27500,
+      amount: 26750,
     });
   });
 
@@ -246,14 +246,14 @@ describe("chargeForEpisode", () => {
     expect(supabaseAdmin._builders.payments_insert).toBeUndefined();
   });
 
-  it("charges a $250 line at 10% as $275, snapshots a $25 fee, and keeps the $250 gross", async () => {
+  it("charges a $250 line at 7% as $267.50, snapshots a $17.50 fee, and keeps the $250 gross", async () => {
     const result = await chargeForEpisode({ dealId: "deal_1", ioLineItemId: "li_1" });
 
     // Stripe was called with the right shape — the load-bearing assertion.
     expect(stripe.paymentIntents.create).toHaveBeenCalledTimes(1);
     const [createArg, createOpts] = stripe.paymentIntents.create.mock.calls[0];
     expect(createArg).toMatchObject({
-      amount: 27500,
+      amount: 26750,
       currency: "usd",
       customer: "cus_brand_1",
       payment_method: "pm_deal_card",
@@ -266,18 +266,19 @@ describe("chargeForEpisode", () => {
     // and neither is transfer_data.
     expect(createArg.application_fee_amount).toBeUndefined();
     expect(createArg.transfer_data).toBeUndefined();
+    expect(createArg.automatic_tax).toBeUndefined();
     expect(createArg.metadata).toMatchObject({
       deal_id: "deal_1",
       io_line_item_id: "li_1",
-      platform_fee_percentage_at_charge: "0.1",
-      application_fee_amount_cents: "2500",
+      platform_fee_percentage_at_charge: "0.07",
+      application_fee_amount_cents: "1750",
     });
     // Idempotency key collapses retries on (deal_id, io_line_item_id).
     // v3: the amount is gross + fee. v2 charged the gross alone.
     expect(createOpts).toMatchObject({ idempotencyKey: "pi:v3:deal_1:li_1" });
     expect(stripe.paymentIntents.create).toHaveBeenCalledWith(
       {
-        amount: 27500,
+        amount: 26750,
         currency: "usd",
         customer: "cus_brand_1",
         payment_method: "pm_deal_card",
@@ -286,8 +287,8 @@ describe("chargeForEpisode", () => {
         metadata: {
           deal_id: "deal_1",
           io_line_item_id: "li_1",
-          platform_fee_percentage_at_charge: "0.1",
-          application_fee_amount_cents: "2500",
+          platform_fee_percentage_at_charge: "0.07",
+          application_fee_amount_cents: "1750",
         },
       },
       { idempotencyKey: "pi:v3:deal_1:li_1" }
@@ -299,9 +300,9 @@ describe("chargeForEpisode", () => {
       deal_id: "deal_1",
       io_line_item_id: "li_1",
       stripe_payment_intent_id: "pi_test_1",
-      amount_charged_cents: 27500,
-      application_fee_amount_cents: 2500,
-      platform_fee_percentage_at_charge: 0.10,
+      amount_charged_cents: 26750,
+      application_fee_amount_cents: 1750,
+      platform_fee_percentage_at_charge: 0.07,
       gross_amount_cents: 25000,
       amount: 250,
       status: "succeeded",
@@ -310,9 +311,9 @@ describe("chargeForEpisode", () => {
     expect(result).toMatchObject({
       paymentId: "pay_row_1",
       stripePaymentIntentId: "pi_test_1",
-      amountChargedCents: 27500,
-      applicationFeeAmountCents: 2500,
-      platformFeePercentageAtCharge: 0.10,
+      amountChargedCents: 26750,
+      applicationFeeAmountCents: 1750,
+      platformFeePercentageAtCharge: 0.07,
       status: "succeeded",
     });
 
@@ -322,50 +323,52 @@ describe("chargeForEpisode", () => {
     );
   });
 
-  it("charges a $250 line at 8% as $270 and snapshots a $20 fee", async () => {
+  it("charges a $250 line at 5% as $262.50 and snapshots a $12.50 fee", async () => {
     supabaseTables.profiles.row = {
       id: "user_brand_1",
       email: "brand@example.com",
       stripe_customer_id: "cus_brand_1",
-      platform_fee_percentage: "0.08",
+      platform_fee_percentage: "0.05",
     };
 
     await chargeForEpisode({ dealId: "deal_1", ioLineItemId: "li_1" });
 
     const [createArg] = stripe.paymentIntents.create.mock.calls[0];
-    expect(createArg.amount).toBe(27000);
+    expect(createArg.amount).toBe(26250);
     expect(createArg.application_fee_amount).toBeUndefined();
     expect(createArg.transfer_data).toBeUndefined();
-    expect(createArg.metadata.application_fee_amount_cents).toBe("2000");
+    expect(createArg.automatic_tax).toBeUndefined();
+    expect(createArg.metadata.application_fee_amount_cents).toBe("1250");
     const paymentsBuilder = supabaseAdmin._builders.payments_insert;
     expect(paymentsBuilder._inserted()).toMatchObject({
-      amount_charged_cents: 27000,
-      application_fee_amount_cents: 2000,
-      platform_fee_percentage_at_charge: 0.08,
+      amount_charged_cents: 26250,
+      application_fee_amount_cents: 1250,
+      platform_fee_percentage_at_charge: 0.05,
       gross_amount_cents: 25000,
     });
   });
 
-  it("charges a $250 line at 6% as $265 and snapshots a $15 fee", async () => {
+  it("charges a $250 line at 4% as $260 and snapshots a $10 fee", async () => {
     supabaseTables.profiles.row = {
       id: "user_brand_1",
       email: "brand@example.com",
       stripe_customer_id: "cus_brand_1",
-      platform_fee_percentage: "0.06",
+      platform_fee_percentage: "0.04",
     };
 
     await chargeForEpisode({ dealId: "deal_1", ioLineItemId: "li_1" });
 
     const [createArg] = stripe.paymentIntents.create.mock.calls[0];
-    expect(createArg.amount).toBe(26500);
+    expect(createArg.amount).toBe(26000);
     expect(createArg.application_fee_amount).toBeUndefined();
     expect(createArg.transfer_data).toBeUndefined();
-    expect(createArg.metadata.application_fee_amount_cents).toBe("1500");
+    expect(createArg.automatic_tax).toBeUndefined();
+    expect(createArg.metadata.application_fee_amount_cents).toBe("1000");
     const paymentsBuilder = supabaseAdmin._builders.payments_insert;
     expect(paymentsBuilder._inserted()).toMatchObject({
-      amount_charged_cents: 26500,
-      application_fee_amount_cents: 1500,
-      platform_fee_percentage_at_charge: 0.06,
+      amount_charged_cents: 26000,
+      application_fee_amount_cents: 1000,
+      platform_fee_percentage_at_charge: 0.04,
       gross_amount_cents: 25000,
     });
   });
@@ -410,7 +413,7 @@ describe("chargeForEpisode", () => {
       id: "user_brand_1",
       email: "brand@example.com",
       stripe_customer_id: null,
-      platform_fee_percentage: "0.10",
+      platform_fee_percentage: "0.07",
     };
 
     await expect(

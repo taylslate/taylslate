@@ -2,6 +2,44 @@
 
 > **2026-12-09.** Sections below that tell you to run a Podscan import, set `PODSCAN_API_KEY` or `PODSCAN_LIVE`, or treat migration 109 as unapplied are historical. Podscan was cancelled and purged in #163 and migration 109 (applied). `PODSCAN_API_KEY` and `PODSCAN_LIVE` are deleted from Vercel. Do not run those steps. The sweep note is at the end of this file.
 
+## ALL-IN FEES + SAAS TAX (2026-12-25)
+
+### What was built
+
+Brand platform fees are now all-in. Stripe processing sits inside the published rate. There is no separate Stripe processing line item.
+
+- Free (`pay_as_you_go`): card 7% (`0.07`) / ACH 5% (`0.05`)
+- Pilot (`starter`, $79/mo): card 5% (`0.05`) / ACH 3% (`0.03`)
+- Scale (`operator`, $299/mo): card 4% (`0.04`) / ACH 2% (`0.02`)
+
+`getPlanForFeePercentage(0.04)` resolves to Scale (`operator`). Agency stays `public: false` and still stores `0.04`.
+
+Card charges still read `profiles.platform_fee_percentage`. ACH charges still read `getPlan(plan).bankFeePercentage`. The PaymentIntent amount is still IO gross plus that fee. Show payout still transfers `gross_amount_cents` with `source_transaction`. Ad-buy PaymentIntents do not enable Stripe Tax.
+
+Pilot and Scale subscriptions now create and upgrade with `automatic_tax: { enabled: true }`. The billing page and the settings card form collect a billing address and save it on the Stripe Customer. A missing or unrecognized tax location returns: "Add a complete billing address so we can calculate tax on your subscription, then try again."
+
+### SQL default
+
+`profiles.platform_fee_percentage` still defaults to `0.10` in live schema (migrations 015 and 023). Migration 072's insert trigger also accepts only `0.10` for a non-service insert. Migration **111 is written and not applied**. It sets the default to `0.07`, updates that trigger, and backfills public-plan rows that still hold the previous locked card rates (`0.10` / `0.08` / `0.06`). Custom rates are left alone. Historical `payments.platform_fee_percentage_at_charge` snapshots are not rewritten. Chris applies 111 explicitly. Do not apply it from this PR.
+
+Until 111 is applied, a new profile still inserts at `0.10`, and existing brands keep charging the fee already stored on the profile.
+
+### Stripe Dashboard (Chris)
+
+1. Enable Stripe Tax on the Taylslate Stripe account.
+2. Set tax code `txcd_10103001` (Software as a service) on the Pilot and Scale products. `scripts/setup-stripe-products.ts` writes that code when it creates or finds those products.
+3. Leave Stripe Tax in monitoring-only / $0 tax mode until Utah TAP `TC-69` registration is added in Stripe. After that registration is on file, Stripe Tax can calculate live tax on Pilot $79 and Scale $299 invoices.
+4. Do not turn on Stripe Tax for ad-buy charges or platform fees.
+
+### Where
+
+- `lib/billing/plans.ts`, `lib/billing/subscription.ts`, `lib/billing/tax-address.ts`
+- `app/api/billing/upgrade/route.ts`, `app/api/billing/address/route.ts`
+- `app/(dashboard)/settings/billing/*`, `components/payments/CardForm.tsx`
+- `lib/marketing/launch-copy.ts`, `scripts/setup-stripe-products.ts`
+- `supabase/migrations/111_all_in_platform_fees.sql` (not applied)
+
+
 ## YOUTUBE-LIVE2 (2026-12-01)
 
 ### What was built

@@ -3,7 +3,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { PLANS, listPublicPlans, type PlanId } from "@/lib/billing/plans";
-import { inkText, mutedText, panel, primaryButton, radiusStyle, secondaryButton } from "@/lib/brand/ui";
+import type { BillingAddressInput } from "@/lib/billing/tax-address";
+import { field, inkText, mutedText, panel, primaryButton, radiusStyle, secondaryButton } from "@/lib/brand/ui";
 
 const accentText = "text-[var(--ts-accent-text)]";
 const upgradeButton = `${primaryButton} px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50`;
@@ -15,6 +16,7 @@ export interface BillingProfileSnapshot {
   seatCount: number;
   subscriptionStatus: "none" | "active" | "past_due" | "canceled" | "trialing";
   hasStripeSubscription: boolean;
+  billingAddress: BillingAddressInput | null;
 }
 
 function formatUsd(cents: number) {
@@ -43,6 +45,14 @@ export default function BillingClient({
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
+  const [address, setAddress] = useState({
+    line1: initial.billingAddress?.line1 ?? "",
+    line2: initial.billingAddress?.line2 ?? "",
+    city: initial.billingAddress?.city ?? "",
+    state: initial.billingAddress?.state ?? "",
+    postal_code: initial.billingAddress?.postal_code ?? "",
+    country: initial.billingAddress?.country ?? "US",
+  });
 
   const currentBase = PLANS[initial.plan].monthlyBaseCents;
   const publicPlans = listPublicPlans();
@@ -54,7 +64,7 @@ export default function BillingClient({
       const res = await fetch("/api/billing/upgrade", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ targetPlan }),
+        body: JSON.stringify({ targetPlan, billingAddress: address }),
       });
       const json = (await res.json()) as { error?: string };
       if (!res.ok) {
@@ -102,6 +112,78 @@ export default function BillingClient({
           {error ?? info}
         </div>
       )}
+
+      <div className={`mb-6 p-5 ${panel}`} style={radiusStyle}>
+        <h2 className={`font-semibold ${inkText}`}>Billing address</h2>
+        <p className={`mt-1 text-sm ${mutedText}`}>
+          Used to calculate tax on Pilot and Scale subscriptions. Ad charges
+          are not taxed.
+        </p>
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="sm:col-span-2">
+            <span className={`mb-1 block text-xs ${mutedText}`}>Street</span>
+            <input
+              className={field}
+              style={radiusStyle}
+              value={address.line1}
+              onChange={(e) => setAddress((prev) => ({ ...prev, line1: e.target.value }))}
+              autoComplete="address-line1"
+            />
+          </label>
+          <label className="sm:col-span-2">
+            <span className={`mb-1 block text-xs ${mutedText}`}>Apt, suite (optional)</span>
+            <input
+              className={field}
+              style={radiusStyle}
+              value={address.line2}
+              onChange={(e) => setAddress((prev) => ({ ...prev, line2: e.target.value }))}
+              autoComplete="address-line2"
+            />
+          </label>
+          <label>
+            <span className={`mb-1 block text-xs ${mutedText}`}>City</span>
+            <input
+              className={field}
+              style={radiusStyle}
+              value={address.city}
+              onChange={(e) => setAddress((prev) => ({ ...prev, city: e.target.value }))}
+              autoComplete="address-level2"
+            />
+          </label>
+          <label>
+            <span className={`mb-1 block text-xs ${mutedText}`}>State</span>
+            <input
+              className={field}
+              style={radiusStyle}
+              value={address.state}
+              onChange={(e) => setAddress((prev) => ({ ...prev, state: e.target.value }))}
+              autoComplete="address-level1"
+            />
+          </label>
+          <label>
+            <span className={`mb-1 block text-xs ${mutedText}`}>ZIP</span>
+            <input
+              className={field}
+              style={radiusStyle}
+              value={address.postal_code}
+              onChange={(e) =>
+                setAddress((prev) => ({ ...prev, postal_code: e.target.value }))
+              }
+              autoComplete="postal-code"
+            />
+          </label>
+          <label>
+            <span className={`mb-1 block text-xs ${mutedText}`}>Country</span>
+            <input
+              className={field}
+              style={radiusStyle}
+              value={address.country}
+              onChange={(e) => setAddress((prev) => ({ ...prev, country: e.target.value }))}
+              autoComplete="country"
+            />
+          </label>
+        </div>
+      </div>
 
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
         {publicPlans.map((plan) => {

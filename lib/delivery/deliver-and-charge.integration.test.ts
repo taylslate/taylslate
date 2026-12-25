@@ -133,7 +133,7 @@ function resetTables() {
       id: "user-1",
       email: "brand@example.com",
       stripe_customer_id: "cus_1",
-      platform_fee_percentage: "0.10",
+      platform_fee_percentage: "0.07",
     },
   ];
   tables.payments = [];
@@ -146,7 +146,7 @@ beforeEach(() => {
   stripe.paymentIntents.create.mockResolvedValue({
     id: "pi_test_1",
     status: "succeeded",
-    amount: 27500,
+    amount: 26750,
   });
 });
 
@@ -180,17 +180,17 @@ describe("deliverAndChargeLine with the real charge", () => {
     expect(tables.io_line_items[0].verified).toBe(true);
     expect(stripe.paymentIntents.create).toHaveBeenCalledTimes(1);
     const [createArg] = stripe.paymentIntents.create.mock.calls[0];
-    expect(createArg.amount).toBe(27500);
-    expect(createArg.metadata.application_fee_amount_cents).toBe("2500");
-    expect(result.charge.applicationFeeAmountCents).toBe(2500);
-    expect(result.charge.amountChargedCents).toBe(27500);
+    expect(createArg.amount).toBe(26750);
+    expect(createArg.metadata.application_fee_amount_cents).toBe("1750");
+    expect(result.charge.applicationFeeAmountCents).toBe(1750);
+    expect(result.charge.amountChargedCents).toBe(26750);
     expect(tables.payments).toHaveLength(1);
     expect(tables.payments[0].gross_amount_cents).toBe(25000);
   });
 
   it("charges one package read and leaves the other lines and make-good alone", async () => {
     tables.deals[0].ad_type = "package";
-    tables.profiles[0].platform_fee_percentage = "0.08";
+    tables.profiles[0].platform_fee_percentage = "0.05";
     tables.io_line_items = [1, 2, 3].map((n) => ({
       id: `line-${n}`,
       io_id: "io-1",
@@ -206,10 +206,10 @@ describe("deliverAndChargeLine with the real charge", () => {
     if (!result.ok) return;
     expect(stripe.paymentIntents.create).toHaveBeenCalledTimes(1);
     const [createArg] = stripe.paymentIntents.create.mock.calls[0];
-    expect(createArg.amount).toBe(108000);
-    expect(createArg.metadata.application_fee_amount_cents).toBe("8000");
+    expect(createArg.amount).toBe(105000);
+    expect(createArg.metadata.application_fee_amount_cents).toBe("5000");
     expect(tables.payments).toHaveLength(1);
-    expect(tables.payments[0].platform_fee_percentage_at_charge).toBe(0.08);
+    expect(tables.payments[0].platform_fee_percentage_at_charge).toBe(0.05);
     expect(tables.io_line_items[0].verified).toBe(true);
     expect(tables.io_line_items[1].verified).toBe(false);
     expect(tables.io_line_items[2].verified).toBe(false);

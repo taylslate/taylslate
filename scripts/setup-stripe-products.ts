@@ -26,22 +26,25 @@ interface ProductSpec {
   description: string;
   unitAmountCents: number;
   metadata: Record<string, string>;
+  taxCode?: string;
 }
 
 const SPECS: ProductSpec[] = [
   {
     key: "starter_base",
     name: "Taylslate Pilot",
-    description: "Pilot subscription — $79/mo + 8% card fee.",
+    description: "Pilot subscription — $79/mo + 5% card fee.",
     unitAmountCents: 7900,
     metadata: { taylslate_plan: "starter", taylslate_role: "base" },
+    taxCode: "txcd_10103001",
   },
   {
     key: "operator_base",
     name: "Taylslate Scale",
-    description: "Scale subscription — $299/mo + 6% card fee.",
+    description: "Scale subscription — $299/mo + 4% card fee.",
     unitAmountCents: 29900,
     metadata: { taylslate_plan: "operator", taylslate_role: "base" },
+    taxCode: "txcd_10103001",
   },
   {
     key: "operator_seat",
@@ -97,11 +100,16 @@ async function ensureProductAndPrice(spec: ProductSpec) {
 
   if (product) {
     console.log(`[skip] product exists: ${spec.name} (${product.id})`);
+    if (spec.taxCode && product.tax_code !== spec.taxCode) {
+      product = await stripe.products.update(product.id, { tax_code: spec.taxCode });
+      console.log(`[update] tax_code ${spec.taxCode} on ${spec.name}`);
+    }
   } else {
     product = await stripe.products.create({
       name: spec.name,
       description: spec.description,
       metadata: spec.metadata,
+      ...(spec.taxCode ? { tax_code: spec.taxCode } : {}),
     });
     console.log(`[create] product: ${spec.name} (${product.id})`);
   }
