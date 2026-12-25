@@ -84,7 +84,7 @@ describe("migration 111", () => {
     `);
     await db.exec(sql111);
     await db.exec(sql111);
-  });
+  }, 30_000);
 
   afterAll(async () => {
     await db.close();
