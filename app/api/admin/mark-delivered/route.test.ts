@@ -153,7 +153,7 @@ describe("POST /api/admin/mark-delivered", () => {
       stripePaymentIntentId: "pi_x",
       amountChargedCents: 25000,
       applicationFeeAmountCents: 2500,
-      platformFeePercentageAtCharge: 0.10,
+      platformFeePercentageAtCharge: 0.07,
       status: "succeeded",
     });
 

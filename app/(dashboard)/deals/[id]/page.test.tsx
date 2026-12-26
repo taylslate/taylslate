@@ -55,7 +55,7 @@ vi.mock("./legacy-client", () => ({
 
 import DealDetailPage from "./page";
 
-let profileRow: Record<string, unknown> = { platform_fee_percentage: 0.1, plan: "pay_as_you_go" };
+let profileRow: Record<string, unknown> = { platform_fee_percentage: 0.07, plan: "pay_as_you_go" };
 let paymentRows: unknown[] = [];
 let dealProbe: unknown = { payment_method_type: null };
 let dealProbeError: unknown = null;
@@ -99,7 +99,7 @@ beforeEach(() => {
   getOutreachById.mockResolvedValue({ show_name: "Night Desk" });
   listMakeGoodsFailSoft.mockResolvedValue([]);
   getDealSetupSecret.mockResolvedValue(STORED);
-  profileRow = { platform_fee_percentage: 0.1, plan: "pay_as_you_go", email: "a@example.com" };
+  profileRow = { platform_fee_percentage: 0.07, plan: "pay_as_you_go", email: "a@example.com" };
   paymentRows = [];
   dealProbe = { payment_method_type: null };
   dealProbeError = null;
@@ -158,7 +158,7 @@ describe("deal page secret payload", () => {
       payment_method_type: "us_bank_account",
     });
     profileRow = {
-      platform_fee_percentage: 0.1,
+      platform_fee_percentage: 0.07,
       plan: "starter",
       email: "brand@example.com",
       company_name: "Acme Co",
@@ -171,7 +171,7 @@ describe("deal page secret payload", () => {
         settled_at: null,
         returned_at: null,
         io_line_item_id: "li_1",
-        amount_charged_cents: 26250,
+        amount_charged_cents: 25750,
         gross_amount_cents: 25000,
       },
     ];
@@ -183,8 +183,8 @@ describe("deal page secret payload", () => {
       payerEmail: string;
     };
 
-    expect(props.episodeCharge.feePercentage).toBe(0.05);
-    expect(props.episodeCharge.chargedCents).toBe(26250);
+    expect(props.episodeCharge.feePercentage).toBe(0.03);
+    expect(props.episodeCharge.chargedCents).toBe(25750);
     expect(props.payments).toHaveLength(1);
     expect(props.bankAvailable).toBe(true);
     expect(props.payerEmail).toBe("brand@example.com");
@@ -203,7 +203,7 @@ describe("deal page secret payload", () => {
     };
 
     expect(props.bankAvailable).toBe(false);
-    expect(props.episodeCharge.feePercentage).toBe(0.1);
+    expect(props.episodeCharge.feePercentage).toBe(0.07);
   });
 
   it("does not give the host the brand email", async () => {

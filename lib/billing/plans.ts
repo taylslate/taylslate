@@ -1,12 +1,13 @@
-// Plan catalogue — locked 2026-09-28.
+// Plan catalogue — all-in brand platform fees locked 2026-12-25.
 //
 // Single source of truth for plan id, customer-facing label, card fee,
 // monthly base, bank-transfer fee, and active-campaign cap. Charge-time
 // math reads `profiles.platform_fee_percentage`. upgradeSubscription and
 // finalizeDowngrade copy `feePercentage` from here onto that column.
 //
-// `bankFeePercentage` is data only. No charge path reads it until the
-// separate ACH job ships. Card charges keep using `feePercentage`.
+// Card and bank rates are all-in: Stripe processing is included. There
+// is no separate Stripe processing line item. ACH charges read
+// `bankFeePercentage` from this catalogue at charge time.
 //
 // Seats are no longer sold. `additionalSeatCents` is 0 on every plan.
 // `seatsIncluded` is a soft cap in data only (Free 1, Starter 3,
@@ -19,9 +20,9 @@
 // constraint still resolve. `public: false` excludes it from upgrade
 // options and pricing copy.
 //
-// Card fees: Free 10%, Starter 8%, Operator 6%.
-// Bank fees (data only): Free 7%, Starter 5%, Operator 3%.
-// Active campaigns: Free 1, Starter 5, Operator unlimited (null).
+// Card fees: Free 7%, Pilot 5%, Scale 4%.
+// Bank fees: Free 5%, Pilot 3%, Scale 2%.
+// Active campaigns: Free 1, Pilot 5, Scale unlimited (null).
 
 export type PlanId = "pay_as_you_go" | "starter" | "operator" | "agency";
 
@@ -47,13 +48,14 @@ export interface PlanRecord {
   id: PlanId;
   label: string;
   /**
-   * Card fee as a fraction, e.g. 0.10 for 10%. This is the rate written
+   * Card fee as a fraction, e.g. 0.07 for 7%. This is the rate written
    * to profiles.platform_fee_percentage on upgrade and downgrade.
+   * All-in: Stripe card processing is included.
    */
   feePercentage: number;
   /**
-   * Bank-transfer fee as a fraction. Data only: not read by any charge
-   * path until the separate ACH job ships.
+   * Bank-transfer fee as a fraction. ACH charges read this at charge
+   * time. All-in: Stripe ACH processing is included.
    */
   bankFeePercentage: number;
   monthlyBaseCents: number;
@@ -72,8 +74,8 @@ export const PLANS: Record<PlanId, PlanRecord> = {
   pay_as_you_go: {
     id: "pay_as_you_go",
     label: "Free",
-    feePercentage: 0.10,
-    bankFeePercentage: 0.07,
+    feePercentage: 0.07,
+    bankFeePercentage: 0.05,
     monthlyBaseCents: 0,
     additionalSeatCents: 0,
     seatsIncluded: 1,
@@ -90,8 +92,8 @@ export const PLANS: Record<PlanId, PlanRecord> = {
   starter: {
     id: "starter",
     label: "Pilot",
-    feePercentage: 0.08,
-    bankFeePercentage: 0.05,
+    feePercentage: 0.05,
+    bankFeePercentage: 0.03,
     monthlyBaseCents: 7900,
     additionalSeatCents: 0,
     seatsIncluded: 3,
@@ -108,8 +110,8 @@ export const PLANS: Record<PlanId, PlanRecord> = {
   operator: {
     id: "operator",
     label: "Scale",
-    feePercentage: 0.06,
-    bankFeePercentage: 0.03,
+    feePercentage: 0.04,
+    bankFeePercentage: 0.02,
     monthlyBaseCents: 29900,
     additionalSeatCents: 0,
     seatsIncluded: 10,
@@ -163,12 +165,16 @@ export function listPublicPlans(): PlanRecord[] {
  * plan id. Returns null if no plan matches exactly (i.e. legacy customer
  * with a custom rate). Comparison uses an epsilon to tolerate the
  * NUMERIC(5,4) round-trip from Postgres.
+ *
+ * Public plans are checked first so Scale (`operator`, 4%) wins over the
+ * hidden Agency record, which also stores 0.04.
  */
 export function getPlanForFeePercentage(pct: number): PlanRecord | null {
   const epsilon = 1e-6;
-  for (const plan of Object.values(PLANS)) {
+  for (const plan of listPublicPlans()) {
     if (Math.abs(plan.feePercentage - pct) < epsilon) return plan;
   }
+  if (Math.abs(PLANS.agency.feePercentage - pct) < epsilon) return PLANS.agency;
   return null;
 }
 

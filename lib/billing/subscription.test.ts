@@ -22,7 +22,7 @@ const { stripe, supabaseAdmin, profilesBuilder, getOrCreateStripeCustomer, logEv
     };
     return {
       stripe: {
-        customers: { create: vi.fn() },
+        customers: { create: vi.fn(), retrieve: vi.fn(), update: vi.fn() },
         subscriptions: {
           create: vi.fn(),
           retrieve: vi.fn(),
@@ -56,7 +56,7 @@ function paygProfile(overrides: Partial<BillingProfile> = {}): BillingProfile {
     id: "p_brand_1",
     email: "brand@example.com",
     plan: "pay_as_you_go",
-    platform_fee_percentage: 0.10,
+    platform_fee_percentage: 0.07,
     seat_count: 1,
     subscription_status: "none",
     stripe_customer_id: "cus_existing",
@@ -70,6 +70,16 @@ beforeEach(() => {
   profilesBuilder._patches.length = 0;
   profilesBuilder._profileRow = null;
   getOrCreateStripeCustomer.mockResolvedValue("cus_existing");
+  stripe.customers.retrieve.mockResolvedValue({
+    id: "cus_existing",
+    address: {
+      line1: "1 Main St",
+      city: "Salt Lake City",
+      state: "UT",
+      postal_code: "84101",
+      country: "US",
+    },
+  });
 });
 
 describe("createSubscription", () => {
@@ -86,7 +96,7 @@ describe("createSubscription", () => {
 
     expect(subscriptionId).toBe("sub_new");
     expect(profile.plan).toBe("operator");
-    expect(profile.platform_fee_percentage).toBe(0.06);
+    expect(profile.platform_fee_percentage).toBe(0.04);
     expect(profile.subscription_status).toBe("active");
 
     // Stripe call shape — Operator base, no extra seat item at default seat_count=1
@@ -94,11 +104,12 @@ describe("createSubscription", () => {
     expect(call.customer).toBe("cus_existing");
     expect(call.items).toHaveLength(1);
     expect(call.proration_behavior).toBe("create_prorations");
+    expect(call.automatic_tax).toEqual({ enabled: true });
 
     // Profile patch persisted with the new fee%
     const patch = profilesBuilder._patches[0];
     expect(patch.plan).toBe("operator");
-    expect(patch.platform_fee_percentage).toBe(0.06);
+    expect(patch.platform_fee_percentage).toBe(0.04);
     expect(patch.stripe_subscription_id).toBe("sub_new");
 
     // Two domain events: customer.upgraded and customer.plan_changed
@@ -116,13 +127,27 @@ describe("createSubscription", () => {
       })
     ).rejects.toThrow(/already has a subscription/);
   });
+
+  it("refuses to create a subscription when the customer has no tax address", async () => {
+    stripe.customers.retrieve.mockResolvedValueOnce({
+      id: "cus_existing",
+      address: null,
+    });
+    await expect(
+      createSubscription({
+        profile: paygProfile(),
+        targetPlan: "starter",
+      })
+    ).rejects.toThrow(/billing address/);
+    expect(stripe.subscriptions.create).not.toHaveBeenCalled();
+  });
 });
 
 describe("upgradeSubscription", () => {
   it("Operator → Agency updates fee to 4% immediately and prorates", async () => {
     const operatorProfile = paygProfile({
       plan: "operator",
-      platform_fee_percentage: 0.06,
+      platform_fee_percentage: 0.04,
       subscription_status: "active",
       stripe_subscription_id: "sub_op",
     });
@@ -148,6 +173,7 @@ describe("upgradeSubscription", () => {
     const updateCall = stripe.subscriptions.update.mock.calls[0];
     expect(updateCall[0]).toBe("sub_op");
     expect(updateCall[1].proration_behavior).toBe("create_prorations");
+    expect(updateCall[1].automatic_tax).toEqual({ enabled: true });
     const items = updateCall[1].items;
     // First item is the deletion of the old one
     expect(items[0]).toEqual({ id: "si_op_base", deleted: true });
@@ -165,13 +191,13 @@ describe("upgradeSubscription", () => {
     });
 
     expect(profile.plan).toBe("operator");
-    expect(profile.platform_fee_percentage).toBe(0.06);
-    expect(profilesBuilder._patches[0].platform_fee_percentage).toBe(0.06);
+    expect(profile.platform_fee_percentage).toBe(0.04);
+    expect(profilesBuilder._patches[0].platform_fee_percentage).toBe(0.04);
     expect(stripe.subscriptions.create).toHaveBeenCalled();
     expect(stripe.subscriptions.update).not.toHaveBeenCalled();
   });
 
-  it("PAYG → Starter writes platform_fee_percentage 0.08 and uses the starter price", async () => {
+  it("PAYG → Starter writes platform_fee_percentage 0.05 and uses the starter price", async () => {
     stripe.subscriptions.create.mockResolvedValueOnce({
       id: "sub_starter",
       items: { data: [] },
@@ -183,14 +209,28 @@ describe("upgradeSubscription", () => {
     });
 
     expect(profile.plan).toBe("starter");
-    expect(profile.platform_fee_percentage).toBe(0.08);
-    expect(profilesBuilder._patches[0].platform_fee_percentage).toBe(0.08);
+    expect(profile.platform_fee_percentage).toBe(0.05);
+    expect(profilesBuilder._patches[0].platform_fee_percentage).toBe(0.05);
     expect(profilesBuilder._patches[0].plan).toBe("starter");
 
     const call = stripe.subscriptions.create.mock.calls[0][0];
     expect(call.items).toEqual([
       { price: getPriceMap().starterBase, quantity: 1 },
     ]);
+    expect(call.automatic_tax).toEqual({ enabled: true });
+  });
+
+  it("maps a Stripe tax location error to a billing-address message", async () => {
+    stripe.subscriptions.create.mockRejectedValueOnce({
+      code: "customer_tax_location_invalid",
+      message: "The customer's location isn't recognized.",
+    });
+    await expect(
+      upgradeSubscription({
+        profile: paygProfile(),
+        targetPlan: "starter",
+      })
+    ).rejects.toThrow(/billing address/);
   });
 
   it("rejects same-plan upgrade", async () => {
@@ -215,7 +255,7 @@ describe("downgradeToPayg", () => {
     const { effectiveAt, profile } = await downgradeToPayg({
       profile: paygProfile({
         plan: "operator",
-        platform_fee_percentage: 0.06,
+        platform_fee_percentage: 0.04,
         subscription_status: "active",
         stripe_subscription_id: "sub_op",
       }),
@@ -224,7 +264,7 @@ describe("downgradeToPayg", () => {
     expect(effectiveAt).toBe(new Date(periodEnd * 1000).toISOString());
     // CRITICAL: fee % is NOT reverted yet — webhook does that via finalizeDowngrade
     expect(profile.plan).toBe("operator");
-    expect(profile.platform_fee_percentage).toBe(0.06);
+    expect(profile.platform_fee_percentage).toBe(0.04);
     // No profile patch was written (defer until webhook)
     expect(profilesBuilder._patches.length).toBe(0);
 
@@ -245,12 +285,12 @@ describe("downgradeToPayg", () => {
 });
 
 describe("finalizeDowngrade", () => {
-  it("reverts plan to PAYG, fee to 0.10, seats to 1, clears subscription id", async () => {
+  it("reverts plan to PAYG, fee to 0.07, seats to 1, clears subscription id", async () => {
     profilesBuilder._profileRow = {
       id: "p_brand_1",
       email: "brand@example.com",
       plan: "operator",
-      platform_fee_percentage: 0.06,
+      platform_fee_percentage: 0.04,
       seat_count: 3,
       subscription_status: "active",
       stripe_customer_id: "cus_existing",
@@ -260,13 +300,13 @@ describe("finalizeDowngrade", () => {
     const result = await finalizeDowngrade("p_brand_1");
 
     expect(result.plan).toBe("pay_as_you_go");
-    expect(result.platform_fee_percentage).toBe(0.10);
+    expect(result.platform_fee_percentage).toBe(0.07);
     expect(result.seat_count).toBe(1);
     expect(result.subscription_status).toBe("canceled");
     expect(result.stripe_subscription_id).toBeNull();
 
     const patch = profilesBuilder._patches[0];
-    expect(patch.platform_fee_percentage).toBe(0.10);
+    expect(patch.platform_fee_percentage).toBe(0.07);
     expect(patch.stripe_subscription_id).toBeNull();
     expect(logEvent).toHaveBeenCalledWith(
       expect.objectContaining({ eventType: "customer.plan_changed" })
@@ -278,7 +318,7 @@ describe("finalizeDowngrade", () => {
       id: "p_brand_1",
       email: "brand@example.com",
       plan: "pay_as_you_go",
-      platform_fee_percentage: 0.10,
+      platform_fee_percentage: 0.07,
       seat_count: 1,
       subscription_status: "canceled",
       stripe_customer_id: "cus_existing",
@@ -295,7 +335,7 @@ describe("changeSeats", () => {
   it("adding a seat writes seat_count and does not create a Stripe charge", async () => {
     const operator = paygProfile({
       plan: "operator",
-      platform_fee_percentage: 0.06,
+      platform_fee_percentage: 0.04,
       subscription_status: "active",
       stripe_subscription_id: "sub_op",
       seat_count: 10,
@@ -315,7 +355,7 @@ describe("changeSeats", () => {
   it("removing a seat does not create a Stripe charge", async () => {
     const starter = paygProfile({
       plan: "starter",
-      platform_fee_percentage: 0.08,
+      platform_fee_percentage: 0.05,
       subscription_status: "active",
       stripe_subscription_id: "sub_starter",
       seat_count: 3,
@@ -339,7 +379,7 @@ describe("changeSeats", () => {
   it("rejects dropping below 1 seat", async () => {
     const operator = paygProfile({
       plan: "operator",
-      platform_fee_percentage: 0.06,
+      platform_fee_percentage: 0.04,
       subscription_status: "active",
       stripe_subscription_id: "sub_op",
       seat_count: 1,

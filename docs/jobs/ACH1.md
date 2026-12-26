@@ -20,7 +20,7 @@ Bank setup (`POST /api/deals/[id]/setup-intent` with `{ method: "us_bank_account
 
 A missing body or `{ method: "card" }` stays on the card path. That path does not use the bank limiter and still writes `setup_intent_id` plus the card client secret. The bank client secret is not stored.
 
-`chargeForEpisode` keeps the delivery, ownership, and existing-payment checks. After that, `deals.payment_method_type` is read. Null or `card`, or a missing column, is the card charge. `us_bank_account` uses `getPlan(plan).bankFeePercentage` (Free 7%, Starter 5%, Operator 3%), requires `payment_method_id` and `mandate_id`, and does not fall back to the customer default.
+`chargeForEpisode` keeps the delivery, ownership, and existing-payment checks. After that, `deals.payment_method_type` is read. Null or `card`, or a missing column, is the card charge. `us_bank_account` uses `getPlan(plan).bankFeePercentage` (Free 5%, Pilot 3%, Scale 2%), requires `payment_method_id` and `mandate_id`, and does not fall back to the customer default.
 
 `transferPayoutForPayment` returns null for a bank payment unless `settled_at` is set, status is `succeeded`, and `returned_at` is null. It does not insert a held row in that case. `transferEarlyPayoutForPayment` throws `PayoutNotClearedError`, which the early route maps to 409 `This payment hasn't cleared yet.`
 

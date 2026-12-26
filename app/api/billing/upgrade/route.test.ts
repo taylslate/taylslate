@@ -11,8 +11,18 @@ vi.mock("@/lib/data/queries", () => ({
 vi.mock("@/lib/billing/subscription", () => ({
   upgradeByProfileId: (...args: unknown[]) => upgradeByProfileId(...args),
 }));
+vi.mock("@/lib/stripe/customer", () => ({
+  getOrCreateStripeCustomer: vi.fn(),
+}));
+vi.mock("@/lib/supabase/admin", () => ({
+  supabaseAdmin: { from: vi.fn() },
+}));
+vi.mock("@/lib/stripe/server", () => ({
+  stripe: { customers: { retrieve: vi.fn(), update: vi.fn() } },
+}));
 
 import { POST } from "./route";
+import { TAX_LOCATION_ERROR, TaxLocationError } from "@/lib/billing/tax-address";
 
 const LEAK = 'duplicate key value violates unique constraint "profiles_pkey"';
 
@@ -59,5 +69,12 @@ describe("POST /api/billing/upgrade", () => {
     } finally {
       errorSpy.mockRestore();
     }
+  });
+
+  it("returns the tax location message when Stripe cannot place the customer", async () => {
+    upgradeByProfileId.mockRejectedValueOnce(new TaxLocationError());
+    const res = await POST(req() as never);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: TAX_LOCATION_ERROR });
   });
 });

@@ -117,7 +117,7 @@ describe("POST /api/deals/[id]/charge-episode", () => {
       stripePaymentIntentId: "pi_x",
       amountChargedCents: 25000,
       applicationFeeAmountCents: 2500,
-      platformFeePercentageAtCharge: 0.10,
+      platformFeePercentageAtCharge: 0.07,
       status: "succeeded",
     });
     const res = await POST(
@@ -141,7 +141,7 @@ describe("POST /api/deals/[id]/charge-episode", () => {
       stripePaymentIntentId: "pi_y",
       amountChargedCents: 10000,
       applicationFeeAmountCents: 1000,
-      platformFeePercentageAtCharge: 0.10,
+      platformFeePercentageAtCharge: 0.07,
       status: "succeeded",
     });
     const res = await POST(

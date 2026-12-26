@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { loadStripe, Stripe } from "@stripe/stripe-js";
 import { Elements, CardElement, useStripe, useElements } from "@stripe/react-stripe-js";
 import { stripeFieldHex } from "@/lib/brand/tokens";
-import { inkText, mutedText, panel, primaryButton, radiusStyle } from "@/lib/brand/ui";
+import { field, inkText, mutedText, panel, primaryButton, radiusStyle } from "@/lib/brand/ui";
 
 const accentText = "text-[var(--ts-accent-text)]";
 const paymentPanel = `mb-6 p-5 ${panel}`;
@@ -35,6 +35,14 @@ function AddCardForm({ clientSecret, onSuccess }: { clientSecret: string; onSucc
   const elements = useElements();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [address, setAddress] = useState({
+    line1: "",
+    line2: "",
+    city: "",
+    state: "",
+    postal_code: "",
+    country: "US",
+  });
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -44,18 +52,46 @@ function AddCardForm({ clientSecret, onSuccess }: { clientSecret: string; onSucc
     setError(null);
 
     const cardElement = elements.getElement(CardElement);
-    if (!cardElement) return;
+    if (!cardElement) {
+      setSaving(false);
+      return;
+    }
 
     const { error: confirmError } = await stripe.confirmCardSetup(clientSecret, {
-      payment_method: { card: cardElement },
+      payment_method: {
+        card: cardElement,
+        billing_details: {
+          address: {
+            line1: address.line1,
+            line2: address.line2 || undefined,
+            city: address.city,
+            state: address.state,
+            postal_code: address.postal_code,
+            country: address.country,
+          },
+        },
+      },
     });
 
     if (confirmError) {
       setError(confirmError.message || "Failed to save card");
       setSaving(false);
-    } else {
-      onSuccess();
+      return;
     }
+
+    const addressRes = await fetch("/api/billing/address", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ billingAddress: address }),
+    });
+    if (!addressRes.ok) {
+      const data = (await addressRes.json()) as { error?: string };
+      setError(data.error || "Card saved. Add a complete billing address for subscription tax.");
+      setSaving(false);
+      onSuccess();
+      return;
+    }
+    onSuccess();
   }
 
   return (
@@ -73,6 +109,56 @@ function AddCardForm({ clientSecret, onSuccess }: { clientSecret: string; onSucc
               },
             },
           }}
+        />
+      </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <input
+          className={`${field} sm:col-span-2`}
+          style={radiusStyle}
+          placeholder="Street"
+          value={address.line1}
+          onChange={(e) => setAddress((prev) => ({ ...prev, line1: e.target.value }))}
+          autoComplete="address-line1"
+        />
+        <input
+          className={`${field} sm:col-span-2`}
+          style={radiusStyle}
+          placeholder="Apt, suite (optional)"
+          value={address.line2}
+          onChange={(e) => setAddress((prev) => ({ ...prev, line2: e.target.value }))}
+          autoComplete="address-line2"
+        />
+        <input
+          className={field}
+          style={radiusStyle}
+          placeholder="City"
+          value={address.city}
+          onChange={(e) => setAddress((prev) => ({ ...prev, city: e.target.value }))}
+          autoComplete="address-level2"
+        />
+        <input
+          className={field}
+          style={radiusStyle}
+          placeholder="State"
+          value={address.state}
+          onChange={(e) => setAddress((prev) => ({ ...prev, state: e.target.value }))}
+          autoComplete="address-level1"
+        />
+        <input
+          className={field}
+          style={radiusStyle}
+          placeholder="ZIP"
+          value={address.postal_code}
+          onChange={(e) => setAddress((prev) => ({ ...prev, postal_code: e.target.value }))}
+          autoComplete="postal-code"
+        />
+        <input
+          className={field}
+          style={radiusStyle}
+          placeholder="Country"
+          value={address.country}
+          onChange={(e) => setAddress((prev) => ({ ...prev, country: e.target.value }))}
+          autoComplete="country"
         />
       </div>
       <div className="flex items-center gap-3">

@@ -29,6 +29,10 @@ import {
   type PlanId,
 } from "./plans";
 import { getPriceMap, type PriceMap } from "./constants";
+import {
+  requireCustomerTaxAddress,
+  TaxLocationError,
+} from "./tax-address";
 
 /** Profile fields the subscription helpers read/write. */
 export interface BillingProfile extends StripeCustomerProfileInput {
@@ -164,17 +168,32 @@ export async function createSubscription(
   }
 
   const customerId = await getOrCreateStripeCustomer(profile);
+  await requireCustomerTaxAddress(customerId);
   const items = buildSubscriptionItems(targetPlan, seatCount);
 
-  const subscription = await stripe.subscriptions.create({
-    customer: customerId,
-    items,
-    proration_behavior: "create_prorations",
-    metadata: {
-      profile_id: profile.id,
-      taylslate_plan: targetPlan,
-    },
-  });
+  let subscription: Stripe.Subscription;
+  try {
+    subscription = await stripe.subscriptions.create({
+      customer: customerId,
+      items,
+      proration_behavior: "create_prorations",
+      automatic_tax: { enabled: true },
+      metadata: {
+        profile_id: profile.id,
+        taylslate_plan: targetPlan,
+      },
+    });
+  } catch (err) {
+    if (err instanceof TaxLocationError) throw err;
+    const code =
+      err && typeof err === "object" && "code" in err
+        ? String((err as { code?: unknown }).code ?? "")
+        : "";
+    if (code === "customer_tax_location_invalid") {
+      throw new TaxLocationError();
+    }
+    throw err;
+  }
 
   const before = snapshot(profile);
   const planRecord = getPlan(targetPlan);
@@ -247,6 +266,10 @@ export async function upgradeSubscription(
     profile.stripe_subscription_id
   )) as SubscriptionWithFlags;
 
+  const customerId =
+    profile.stripe_customer_id ?? (await getOrCreateStripeCustomer(profile));
+  await requireCustomerTaxAddress(customerId);
+
   const targetSeats = Math.max(profile.seat_count, getPlan(targetPlan).seatsIncluded);
   const newItems = buildSubscriptionItems(targetPlan, targetSeats);
 
@@ -260,18 +283,32 @@ export async function upgradeSubscription(
     updateItems.push(item);
   }
 
-  const updated = await stripe.subscriptions.update(
-    profile.stripe_subscription_id,
-    {
-      items: updateItems,
-      proration_behavior: "create_prorations",
-      cancel_at_period_end: false,
-      metadata: {
-        profile_id: profile.id,
-        taylslate_plan: targetPlan,
-      },
+  let updated: Stripe.Subscription;
+  try {
+    updated = await stripe.subscriptions.update(
+      profile.stripe_subscription_id,
+      {
+        items: updateItems,
+        proration_behavior: "create_prorations",
+        cancel_at_period_end: false,
+        automatic_tax: { enabled: true },
+        metadata: {
+          profile_id: profile.id,
+          taylslate_plan: targetPlan,
+        },
+      }
+    );
+  } catch (err) {
+    if (err instanceof TaxLocationError) throw err;
+    const code =
+      err && typeof err === "object" && "code" in err
+        ? String((err as { code?: unknown }).code ?? "")
+        : "";
+    if (code === "customer_tax_location_invalid") {
+      throw new TaxLocationError();
     }
-  );
+    throw err;
+  }
 
   const before = snapshot(profile);
   const planRecord = getPlan(targetPlan);
@@ -386,7 +423,7 @@ export async function downgradeToPayg(
 /**
  * Called by Teammate 1's `customer.subscription.deleted` webhook handler
  * (and by downgradeToPayg when there is no Stripe subscription to cancel).
- * Reverts the profile to PAYG: plan='pay_as_you_go', fee=0.10, seats=1,
+ * Reverts the profile to PAYG: plan='pay_as_you_go', fee=0.07, seats=1,
  * clears stripe_subscription_id, sets subscription_status='canceled'.
  *
  * Idempotent — safe to call repeatedly with the same profile id.

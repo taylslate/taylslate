@@ -66,8 +66,8 @@ function panel() {
       dealId="deal_1"
       payerName="Acme"
       payerEmail="brand@example.com"
-      cardFeePercentage={0.1}
-      bankFeePercentage={0.07}
+      cardFeePercentage={0.07}
+      bankFeePercentage={0.05}
     />
   );
 }
@@ -81,7 +81,7 @@ describe("BankSetupPanel", () => {
   it("shows the fee line and the bank button", () => {
     panel();
     expect(
-      screen.getByText("Bank transfer: IO rate plus 7% platform fee. Card: IO rate plus 10%.")
+      screen.getByText("Bank transfer: IO rate plus 5% platform fee. Card: IO rate plus 7%.")
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Pay by bank transfer instead" })).toBeInTheDocument();
   });

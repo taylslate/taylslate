@@ -38,14 +38,14 @@ describe("launch copy", () => {
       price: "$0",
       features: ["Discovery, scoring, and media plans", "1 active campaign"],
     });
-    expect(planFee(free.cardFee, free.bankFee)).toBe("10% card / 7% bank");
+    expect(planFee(free.cardFee, free.bankFee)).toBe("7% card / 5% bank");
     expect(starter).toMatchObject({
       name: "Pilot",
       price: "$79",
       cadence: "/mo",
       features: ["5 active campaigns", "CRM"],
     });
-    expect(planFee(starter.cardFee, starter.bankFee)).toBe("8% card / 5% bank");
+    expect(planFee(starter.cardFee, starter.bankFee)).toBe("5% card / 3% bank");
     expect(operator).toMatchObject({
       name: "Scale",
       price: "$299",
@@ -53,7 +53,7 @@ describe("launch copy", () => {
       features: ["Unlimited campaigns", "Full CRM"],
     });
     expect(planFee(operator.cardFee, operator.bankFee)).toBe(
-      "6% card / 3% bank",
+      "4% card / 2% bank",
     );
     expect(LAUNCH.pricing.heading).toBe("Pricing");
     expect(LAUNCH.pricing.sub).toBe(

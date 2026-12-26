@@ -1,8 +1,8 @@
 # Taylslate Pricing Decisions
 
-*Locked 2026-09-28. This section is the source of truth. The April 28, 2026 tiers further down are superseded history.*
+*Locked 2026-09-28. All-in card and bank fees updated 2026-12-25. This section is the source of truth. The April 28, 2026 tiers further down are superseded history.*
 
-## Locked 2026-09-28
+## Locked 2026-09-28, fees updated 2026-12-25
 
 Taylslate is priced brand-first and buyer-first. A brand pays to run campaigns. A show is free and pays no deal fee.
 
@@ -14,9 +14,11 @@ The Free plan id stays `pay_as_you_go` so existing `profiles.plan` rows keep res
 
 | Plan | Monthly price | Card fee | Bank transfer | Active campaigns |
 | --- | --- | --- | --- | --- |
-| Free | $0 | 10% | 7% | 1 |
-| Pilot | $79 | 8% | 5% | 5 |
-| Scale | $299 | 6% | 3% | Unlimited |
+| Free | $0 | 7% | 5% | 1 |
+| Pilot | $79 | 5% | 3% | 5 |
+| Scale | $299 | 4% | 2% | Unlimited |
+
+Card and bank rates are all-in. Stripe processing is included. There is no separate Stripe processing line item.
 
 Customer-facing names as of 2026-12-12 are Pilot and Scale. Internal ids stay `starter` and `operator`. No schema change. The $79 plan's active-campaign limit was amended from 3 to 5 on 2026-09-28, while the label was still Starter.
 
@@ -26,7 +28,7 @@ There is no public Agency tier. The Agency record stays in `lib/billing/plans.ts
 
 ### Bank transfer
 
-Bank rates live on the plan record as `bankFeePercentage`. They are data only. No charge path reads them, and paying by bank transfer is not built. Where the product shows a bank rate, the label is "Pay by bank transfer: X% (coming soon)" and the rate is not selectable.
+Bank rates live on the plan record as `bankFeePercentage`. ACH charges read that rate at charge time.
 
 Above about $100k per month, custom bank-only pricing is a conversation, with a floor around 1.5%. That is not a self-serve plan.
 
@@ -38,11 +40,11 @@ The brand pays the platform fee on top of the show's rate.
 
 `chargeForEpisode` charges the brand the IO gross plus `computeApplicationFeeCents` at the brand's current `profiles.platform_fee_percentage`. That percentage and the computed fee are snapshotted on the payments row. The IO gross is stored separately as `payments.gross_amount_cents` (migration 037) and is what `transferPayoutForPayment` sends the show. The fee stays on the platform balance. `application_fee_amount` is not sent on the PaymentIntent.
 
-The rates above are the numbers `upgradeSubscription` and `finalizeDowngrade` write to `profiles.platform_fee_percentage`, which is what a card charge reads. A $250 line charges the brand $275 at 10%, $270 at 8%, and $265 at 6%, and transfers the show $250 in each case.
+The rates above are the numbers `upgradeSubscription` and `finalizeDowngrade` write to `profiles.platform_fee_percentage`, which is what a card charge reads. A $250 line charges the brand $267.50 at 7%, $262.50 at 5%, and $260 at 4%, and transfers the show $250 in each case.
 
 ### What is not built yet
 
-- Bank-transfer / ACH collection. The bank percentages above are stored and displayed as coming soon.
+- Bank-transfer / ACH collection shipped separately. The bank percentages above are the live ACH rates.
 - Enforcement of the active-campaign limits. The caps are data on the plan record only.
 - Seat enforcement and seat billing.
 - A public Agency tier, HubSpot, airchecks, or agent access. Those are outside this pricing change.

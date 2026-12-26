@@ -14,7 +14,7 @@
 //
 // Subscription events (`customer.subscription.updated|deleted`) update
 // `profiles.subscription_status` and — when a downgrade reaches its
-// period end — flip `platform_fee_percentage` back to PAYG (0.10).
+// period end — flip `platform_fee_percentage` back to PAYG (0.07).
 
 import type Stripe from "stripe";
 import { stripe } from "./server";

@@ -156,16 +156,16 @@ describe("Wave12DealClient payment method card", () => {
         viewerRole="brand"
         episodeCharge={{
           grossCents: 25000,
-          feeCents: 2500,
-          chargedCents: 27500,
-          feePercentage: 0.1,
+          feeCents: 1750,
+          chargedCents: 26750,
+          feePercentage: 0.07,
         }}
       />
     );
 
-    expect(screen.getByText("$275.00")).toBeInTheDocument();
+    expect(screen.getByText("$267.50")).toBeInTheDocument();
     expect(
-      screen.getByText("$250.00 IO rate plus 10% platform fee on top.")
+      screen.getByText("$250.00 IO rate plus 7% platform fee on top.")
     ).toBeInTheDocument();
     expect(
       screen.getByText(/IO rate plus the platform fee on top/i)
