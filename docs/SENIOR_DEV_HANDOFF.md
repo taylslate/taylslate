@@ -2,6 +2,14 @@
 
 > **2026-12-09.** Sections below that tell you to run a Podscan import, set `PODSCAN_API_KEY` or `PODSCAN_LIVE`, or treat migration 109 as unapplied are historical. Podscan was cancelled and purged in #163 and migration 109 (applied). `PODSCAN_API_KEY` and `PODSCAN_LIVE` are deleted from Vercel. Do not run those steps. The sweep note is at the end of this file.
 
+## OG / TWITTER SHARE CARD (2026-12-28)
+
+The generated navy `ImageResponse` card is replaced by Chris's approved 1200×630 PNG. `app/opengraph-image.tsx` is gone. The static file is `app/opengraph-image.png`, with alt text in `app/opengraph-image.alt.txt`: "Taylslate. Host-read podcast ads, without the middleman."
+
+Next.js serves the static file at `/opengraph-image.png`. Metadata points `og:image` and `twitter:image` at `https://www.taylslate.com/opengraph-image.png` (1200×630, `image/png`). A rewrite keeps the previous `/opengraph-image` crawler URL working. `proxy.ts` leaves both paths open. Root `app/layout.tsx` sets `twitter.card` to `summary_large_image`. Marketing pages that override Open Graph through `publicMetadata()` now include the same image. Without that, nested routes such as `/for-shows` dropped `og:image` and `twitter:image` because a page-level `openGraph` object replaces the inherited one, and the file-convention image is only reapplied on the segment that owns `opengraph-image`.
+
+No screen, copy, auth, billing, or migration change. Historical notes below that describe the navy generated card are the previous card.
+
 ## ALL-IN FEES + SAAS TAX (2026-12-25)
 
 ### What was built

@@ -117,6 +117,18 @@ export function absoluteUrl(path: string): string {
   return `${SITE_ORIGIN}${path}`;
 }
 
+/** Static 1200×630 share card served at `/opengraph-image.png`. */
+export const SHARE_IMAGE_ALT =
+  "Taylslate. Host-read podcast ads, without the middleman.";
+
+export const SHARE_IMAGE = {
+  url: absoluteUrl("/opengraph-image.png"),
+  width: 1200,
+  height: 630,
+  alt: SHARE_IMAGE_ALT,
+  type: "image/png",
+} as const;
+
 export function publicMetadata(path: string): Metadata {
   const page = PUBLIC_PAGES.find((entry) => entry.path === path);
   if (!page) {
@@ -139,11 +151,13 @@ export function publicMetadata(path: string): Metadata {
       siteName: "Taylslate",
       type: "website",
       locale: "en_US",
+      images: [SHARE_IMAGE],
     };
     metadata.twitter = {
       card: "summary_large_image",
       title: page.title,
       description: page.description,
+      images: [SHARE_IMAGE],
     };
   }
   return metadata;

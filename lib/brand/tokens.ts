@@ -27,8 +27,8 @@
  * Logged-in chrome and the public pitch page set .brand-app, which
  * overrides these variables to Ink & Gold.
  *
- * inkGoldHex is for surfaces that cannot read CSS variables (the share
- * card). stripeFieldHex is the card-field pair for Stripe Elements,
+ * inkGoldHex is for surfaces that cannot read CSS variables (email,
+ * crash pages). stripeFieldHex is the card-field pair for Stripe Elements,
  * which paint in a cross-origin iframe and cannot read --ts-* variables.
  * The channels match the .brand-app block in tokens.css.
  *

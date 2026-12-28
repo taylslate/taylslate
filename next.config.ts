@@ -77,6 +77,13 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  async rewrites() {
+    return [
+      // Static metadata files are served at /opengraph-image.png. Keep the
+      // previous extensionless crawler URL working.
+      { source: "/opengraph-image", destination: "/opengraph-image.png" },
+    ];
+  },
 };
 
 const sentryAuthToken = process.env.SENTRY_AUTH_TOKEN?.trim();

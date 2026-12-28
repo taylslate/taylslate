@@ -1,10 +1,19 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { SHARE_IMAGE_ALT } from "@/lib/marketing/site";
 import { inkGoldHex } from "./tokens";
 
 function read(rel: string): string {
   return readFileSync(join(process.cwd(), rel), "utf8");
+}
+
+function pngSize(rel: string): { width: number; height: number } {
+  const buf = readFileSync(join(process.cwd(), rel));
+  expect(buf.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))).toBe(
+    true,
+  );
+  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
 }
 
 function contrast(a: string, b: string): number {
@@ -29,22 +38,22 @@ const RETIRED = ["#f2ebe1", "#1c1915", "#c17a45", "#2e7de8"];
 
 describe("share card and global defaults", () => {
   it("keeps the retired palette out of the owned surfaces", () => {
-    const card = read("app/opengraph-image.tsx");
     const globals = read("app/globals.css");
     for (const hex of RETIRED) {
-      expect(card.toLowerCase()).not.toContain(hex);
       expect(globals.toLowerCase()).not.toContain(hex);
     }
     expect(globals).not.toContain("--brand-");
   });
 
-  it("paints the share card from the Ink & Gold channels", () => {
-    const card = read("app/opengraph-image.tsx");
-    expect(card).toContain("inkGoldHex.navy");
-    expect(card).toContain("inkGoldHex.cream");
-    expect(card).toContain("inkGoldHex.goldOnNavy");
-    expect(card).toContain("LAUNCH.eyebrow");
-    expect(card).toContain("LAUNCH.headline");
+  it("serves the approved static share card", () => {
+    expect(existsSync(join(process.cwd(), "app/opengraph-image.tsx"))).toBe(
+      false,
+    );
+    expect(pngSize("app/opengraph-image.png")).toEqual({
+      width: 1200,
+      height: 630,
+    });
+    expect(read("app/opengraph-image.alt.txt").trim()).toBe(SHARE_IMAGE_ALT);
     expect(inkGoldHex.navy).toBe("#1b2a4a");
     expect(inkGoldHex.cream).toBe("#fbf7ee");
     expect(inkGoldHex.gold).toBe("#8c6e1f");

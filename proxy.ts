@@ -49,7 +49,7 @@ export async function proxy(request: NextRequest) {
   // /memberships                 — public membership services page (exact path)
   // /terms                       public terms of service draft (exact path)
   // /privacy                     public privacy policy draft (exact path)
-  // /sitemap.xml, /robots.txt, /opengraph-image: public crawler files
+  // /sitemap.xml, /robots.txt, /opengraph-image, /opengraph-image.png: public crawler files
   // /api/webhooks/docusign       — Wave 12 DocuSign Connect webhook (HMAC-verified)
   // /api/cron/*                  — Vercel Cron jobs (CRON_SECRET-verified)
   // /api/v1                      public API. Handlers authenticate Bearer keys.
@@ -79,7 +79,8 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith("/auth/magic") ||
     pathname === "/sitemap.xml" ||
     pathname === "/robots.txt" ||
-    pathname === "/opengraph-image";
+    pathname === "/opengraph-image" ||
+    pathname === "/opengraph-image.png";
 
   if (isPublicRoute) return supabaseResponse;
 
