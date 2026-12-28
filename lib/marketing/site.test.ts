@@ -5,6 +5,8 @@ import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
 import {
   PUBLIC_PAGES,
+  SHARE_IMAGE,
+  SHARE_IMAGE_ALT,
   SITE_ORIGIN,
   absoluteUrl,
   marketingPages,
@@ -69,11 +71,13 @@ describe("public page metadata", () => {
         url: absoluteUrl(page.path),
         siteName: "Taylslate",
         type: "website",
+        images: [SHARE_IMAGE],
       });
       expect(metadata.twitter).toMatchObject({
         card: "summary_large_image",
         title: page.title,
         description: page.description,
+        images: [SHARE_IMAGE],
       });
     }
 
@@ -103,6 +107,16 @@ describe("public page metadata", () => {
     expect(home?.description).not.toMatch(/January 2027/);
     expect(publicMetadata("/").description).toBe(
       "Find shows worth testing, score the fit, build the media plan, and pay the host when the read runs.",
+    );
+    expect(SHARE_IMAGE).toEqual({
+      url: "https://www.taylslate.com/opengraph-image.png",
+      width: 1200,
+      height: 630,
+      alt: SHARE_IMAGE_ALT,
+      type: "image/png",
+    });
+    expect(SHARE_IMAGE_ALT).toBe(
+      "Taylslate. Host-read podcast ads, without the middleman.",
     );
   });
 

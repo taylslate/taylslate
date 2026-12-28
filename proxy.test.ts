@@ -38,6 +38,7 @@ describe("proxy public-route allowlist (signed out)", () => {
     "/sitemap.xml",
     "/robots.txt",
     "/opengraph-image",
+    "/opengraph-image.png",
     "/.well-known/oauth-protected-resource",
     "/.well-known/oauth-protected-resource/api/v1/mcp",
     "/.well-known/oauth-authorization-server",

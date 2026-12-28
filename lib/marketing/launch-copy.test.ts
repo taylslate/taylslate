@@ -121,7 +121,7 @@ describe("launch copy", () => {
       "components/marketing/shows-home.tsx",
       "components/marketing/product-shot.tsx",
       "lib/marketing/shows-copy.ts",
-      "app/opengraph-image.tsx",
+      "app/opengraph-image.alt.txt",
       "app/page.tsx",
       "app/for-shows/page.tsx",
     ]) {
