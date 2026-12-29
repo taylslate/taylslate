@@ -2,6 +2,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
+  act,
   render,
   screen,
   cleanup,
@@ -126,6 +127,7 @@ function findCall(fetchMock: ReturnType<typeof vi.fn>, suffix: string) {
 beforeEach(() => vi.clearAllMocks());
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -496,18 +498,59 @@ describe("InterpretationClient — paper/ink", () => {
     expectPaperInk(container);
   });
 
-  it("uses a muted pulse while a first visit is reading the brief", () => {
+  it("shows a branded waiting card while a first visit is reading the brief", () => {
     stubFetch();
     const { container } = renderClient({
       initialInterpretation: null,
       initialDecisions: null,
     });
 
-    const line = screen.getByText(/Reading your brief/);
-    expect(line.className).toContain("animate-pulse");
-    expect(line.className).toContain("text-[var(--ts-ink-muted-on-paper)]");
+    const card = screen.getByTestId("interpret-waiting");
+    expect(card.className).toContain("bg-[var(--ts-paper)]");
+    expect(card.className).toContain("border-[var(--ts-hairline-on-paper)]");
+    expect(card).toHaveStyle({ borderRadius: "var(--ts-radius)" });
+    expect(screen.getByText("Reading your brief")).toBeInTheDocument();
+    expect(screen.getByText("Reading your product")).toBeInTheDocument();
+    expect(screen.getByText("Understanding your customer")).toBeInTheDocument();
+    expect(screen.getByText("Scoring shows")).toBeInTheDocument();
+    expect(screen.getByText("Reading your product").closest("li")).toHaveAttribute(
+      "aria-current",
+      "step"
+    );
     expect(screen.getByText("For brands")).toBeInTheDocument();
     expectPaperInk(container);
+  });
+
+  it("advances the waiting steps on a timer", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => new Promise(() => {}))
+    );
+    renderClient({
+      initialInterpretation: null,
+      initialDecisions: null,
+    });
+    await act(async () => {});
+
+    expect(
+      screen.getByText("Reading your product").closest("li")
+    ).toHaveAttribute("aria-current", "step");
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8_000);
+    });
+    expect(
+      screen.getByText("Understanding your customer").closest("li")
+    ).toHaveAttribute("aria-current", "step");
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8_000);
+    });
+    expect(screen.getByText("Scoring shows").closest("li")).toHaveAttribute(
+      "aria-current",
+      "step"
+    );
   });
 
   it("pulses Confirming… on the ink button without a spinner", async () => {
@@ -561,8 +604,38 @@ describe("InterpretationClient — paper/ink", () => {
     });
     const loadAlert = await screen.findByRole("alert");
     expect(loadAlert.className).toContain("border-[var(--ts-hairline-on-paper)]");
-    expect(loadAlert.className).toContain("text-[var(--ts-ink-on-paper)]");
+    expect(loadAlert.className).toContain("bg-[var(--ts-paper)]");
     expect(loadAlert.className).not.toMatch(/--brand-/);
+    expect(loadAlert).toHaveTextContent(/hit an issue interpreting your brief/i);
+    expect(loadAlert).not.toHaveTextContent(/refresh/i);
+    const retry = screen.getByRole("button", { name: "Try again" });
+    expect(retry.className).toContain("bg-[var(--ts-accent)]");
+    expect(retry).toHaveStyle({ borderRadius: "var(--ts-radius)" });
     expectPaperInk(failed.container);
+  });
+
+  it("re-POSTs interpret when Try again is clicked", async () => {
+    const fetchMock = stubFetch({ interpret: () => ({ error: true }) });
+    const user = userEvent.setup();
+    renderClient({
+      initialInterpretation: null,
+      initialDecisions: null,
+    });
+
+    await screen.findByRole("button", { name: "Try again" });
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/interpret"))).toHaveLength(1);
+
+    fetchMock.mockImplementation(async (url: unknown) => {
+      if (String(url).endsWith("/interpret")) return jsonRes(interp());
+      return jsonRes({ error: "unexpected" }, 500);
+    });
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("customer-summary")).toHaveTextContent(
+        "Affluent men 30-55"
+      )
+    );
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/interpret"))).toHaveLength(2);
   });
 });
