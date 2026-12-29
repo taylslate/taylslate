@@ -6033,3 +6033,25 @@ Brief interpretation and the outreach pitch ban em dashes and require the Oxford
 
 Follow-up checks: `npm test` 585 files, 4828 passed, 41 skipped. `npx tsc --noEmit` clean. `npm run build` compiled.
 
+## INTERPRET TIMEOUT AND WAITING STATE (2026-12-29)
+
+Live smoke on Dec 29, 2026: `POST /api/campaigns/[id]/interpret` failed twice with `[interpret] LLM call threw: The operation was aborted due to timeout` on production deploy `dpl_5ATnCnZvMJnG5mqF1UGfq5GrPBw1` (sfo1). The product URL read still worked, so `XAI_API_KEY` was fine. The interpret prompt is heavier. `LLM_MODEL` is unset, so the client uses `grok-4.7`. That model defaults to `reasoning_effort: high`. The client was not sending `reasoning_effort` at all.
+
+### What changed
+
+`lib/llm/client.ts` accepts optional per-call `reasoningEffort` (`low` | `medium` | `high` | `xhigh`) and sends it as Chat Completions `reasoning_effort`. The field is omitted when the caller does not set it, and omitted for model ids that contain `non-reasoning` (those models 400 on the parameter). Other callers are unchanged.
+
+`POST /api/campaigns/[id]/interpret` passes `reasoningEffort: "low"`. Timeout stays 60s. Retries stay 0. Worst case is still two sequential calls (120s) under `LOCK_TTL_MS` (180s), with 60s headroom. The route now exports `maxDuration = 180`. Vercel's project default is already 300s; 180s keeps a stuck interpret from outliving the lock.
+
+The interpretation page waiting state is an Ink & Gold card. Three steps advance every 8 seconds: Reading your product, Understanding your customer, Scoring shows. The active mark uses `animate-pulse motion-reduce:animate-none`. A failed interpret shows a card with Try again, which re-POSTs `/interpret`. Empty-pattern and persist-failed banners still ask for a refresh, because those states are not a fresh interpret.
+
+### Measurement
+
+This build environment had no `XAI_API_KEY`. Vercel MCP lists the production and preview keys and will not decrypt them. Live timings of grok-4.7 default vs grok-4.7 low vs `grok-4.20-0309-non-reasoning` on the SaunaBox brief were therefore not run here. The production abort at 60s is the measured failure. xAI documents grok-4.7 default effort as high, and low as the latency-sensitive setting. After merge, re-run the SaunaBox brief on production and confirm interpret returns rings inside 60s.
+
+### What did not change
+
+Scoring, prompt substance, other screens, `plans.ts`, migrations, env vars, and the LLM provider. Auth, ownership checks, and the existing interpret error contract stay. No secrets in code or logs.
+
+No migration. No Vercel or Supabase dashboard change.
+

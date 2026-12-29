@@ -134,6 +134,7 @@ describe("callLLMWithFallback", () => {
     const body = JSON.parse(String(init.body));
     expect(body.model).toBe(FALLBACK_MODEL);
     expect(body.max_tokens).toBe(1024);
+    expect(body.reasoning_effort).toBeUndefined();
     expect(body.messages).toEqual([
       { role: "system", content: "sys" },
       { role: "user", content: "page text" },
@@ -215,6 +216,32 @@ describe("callLLMWithFallback", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     expect(sleep).toHaveBeenCalledTimes(1);
     expect(result.text).toBe("{}");
+  });
+
+  it("sends reasoning_effort only when the caller asks for it", async () => {
+    fetchImpl.mockResolvedValue(jsonResponse(chatResponse()));
+    await callLLMWithFallback(
+      { ...input, reasoningEffort: "low" },
+      { fetchImpl, sleep }
+    );
+    const body = JSON.parse(String((fetchImpl.mock.calls[0][1] as RequestInit).body));
+    expect(body.reasoning_effort).toBe("low");
+    expect(body.model).toBe(FALLBACK_MODEL);
+  });
+
+  it("omits reasoning_effort for a non-reasoning model", async () => {
+    fetchImpl.mockResolvedValue(jsonResponse(chatResponse()));
+    await callLLMWithFallback(
+      {
+        ...input,
+        model: "grok-4.20-0309-non-reasoning",
+        reasoningEffort: "low",
+      },
+      { fetchImpl, sleep }
+    );
+    const body = JSON.parse(String((fetchImpl.mock.calls[0][1] as RequestInit).body));
+    expect(body.model).toBe("grok-4.20-0309-non-reasoning");
+    expect(body.reasoning_effort).toBeUndefined();
   });
 });
 

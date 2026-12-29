@@ -13,6 +13,10 @@
 // lock (the Layer 4 interpret endpoint) set both so the worst case — two
 // sequential calls — stays under LOCK_TTL_MS. See
 // lib/data/interpretation-lock.ts.
+//
+// reasoningEffort is optional and per-call. When omitted, xAI uses the
+// model's default (high on grok-4.7). Interpret passes "low" so that
+// heavier prompt stays inside its 60s bound. Other callers are unchanged.
 
 import fs from "fs";
 import path from "path";
@@ -80,6 +84,9 @@ export interface LLMChatMessage {
   toolCalls?: LLMToolCall[];
 }
 
+/** xAI Chat Completions `reasoning_effort`. grok-4.7 defaults to `"high"`. */
+export type LLMReasoningEffort = "low" | "medium" | "high" | "xhigh";
+
 export interface CompleteChatInput {
   system: string;
   messages: LLMChatMessage[];
@@ -88,6 +95,7 @@ export interface CompleteChatInput {
   model?: string;
   timeoutMs?: number;
   maxRetries?: number;
+  reasoningEffort?: LLMReasoningEffort;
 }
 
 export interface CallLLMInput {
@@ -97,6 +105,7 @@ export interface CallLLMInput {
   timeoutMs?: number;
   maxRetries?: number;
   model?: string;
+  reasoningEffort?: LLMReasoningEffort;
 }
 
 export interface LLMTransport {
@@ -269,6 +278,10 @@ function isRetryableStatus(status: number): boolean {
   return RETRYABLE_STATUS.has(status);
 }
 
+function modelAcceptsReasoningEffort(model: string): boolean {
+  return !model.toLowerCase().includes("non-reasoning");
+}
+
 function isRetryableError(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
   if (err.name === "AbortError" || err.name === "TimeoutError") return true;
@@ -292,6 +305,11 @@ async function requestChat(
     messages: wireMessages(input.system, input.messages),
   };
   if (tools) body.tools = tools;
+  // Non-reasoning models reject reasoning_effort with 400. Leave the field
+  // off unless the caller asked and the model can use it.
+  if (input.reasoningEffort && modelAcceptsReasoningEffort(model)) {
+    body.reasoning_effort = input.reasoningEffort;
+  }
 
   let attempt = 0;
   while (true) {
@@ -363,6 +381,7 @@ export async function callLLMWithFallback(
     maxTokens: input.maxTokens,
     timeoutMs: input.timeoutMs,
     maxRetries: input.maxRetries,
+    reasoningEffort: input.reasoningEffort,
   };
   const primary = await requestChat(request, model, transport);
   if (primary.stopReason !== "refusal" || model === FALLBACK_MODEL) {

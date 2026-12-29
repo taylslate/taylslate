@@ -60,7 +60,7 @@ vi.mock("@/lib/data/interpretation-lock", () => ({
   releaseInterpretation: mockReleaseLock,
 }));
 
-import { POST } from "./route";
+import { POST, maxDuration } from "./route";
 
 const USER = { id: "user_1", email: "brand@example.com" };
 const SUBMITTED_AT = "2026-06-10T12:00:00.000Z";
@@ -227,6 +227,10 @@ afterEach(() => {
 });
 
 describe("POST /api/campaigns/[id]/interpret", () => {
+  it("exports maxDuration 180 so the function stays inside the interpretation lock", () => {
+    expect(maxDuration).toBe(180);
+  });
+
   it("interprets a fresh brief with a seeded library: pattern, rings, analogs persisted", async () => {
     mockCallLLM.mockResolvedValue(llmMessage(JSON.stringify(interpretation())));
 
@@ -254,6 +258,14 @@ describe("POST /api/campaigns/[id]/interpret", () => {
     expect(llmUserContent()).toContain("## Pattern library context");
     expect(llmUserContent()).toContain("ColdCo");
     expect(llmUserContent()).toContain("Recovery-obsessed men");
+    expect(mockCallLLM).toHaveBeenCalledWith(
+      expect.objectContaining({
+        timeoutMs: 60_000,
+        maxRetries: 0,
+        maxTokens: 4096,
+        reasoningEffort: "low",
+      })
+    );
 
     // One atomic persist carries the pattern + all rings + all analogs.
     expect(mockPersistAtomic).toHaveBeenCalledTimes(1);

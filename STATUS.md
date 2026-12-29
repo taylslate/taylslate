@@ -1,5 +1,15 @@
 # Taylslate — STATUS
 
+## INTERPRET TIMEOUT: brief interpretation finishes, with a branded wait (Dec 29, 2026)
+
+`POST /api/campaigns/[id]/interpret` was aborting at the 60s LLM bound on grok-4.7. The model defaults to `reasoning_effort: high`, and the live SaunaBox brief overran that bound twice on deploy `dpl_5ATnCnZvMJnG5mqF1UGfq5GrPBw1`. Interpret now passes per-call `reasoningEffort: "low"` through `lib/llm/client.ts`. Other model calls are unchanged. `LLM_TIMEOUT_MS` stays 60s and `LLM_MAX_RETRIES` stays 0, so primary + refusal fallback is still 120s under the 180s lock. The route exports `maxDuration = 180`.
+
+The interpretation page waiting state is an Ink & Gold card with three steps that advance on a timer: Reading your product, Understanding your customer, Scoring shows. The pulse respects `prefers-reduced-motion`. A failed interpret shows a card with Try again, which re-POSTs instead of asking for a refresh.
+
+This agent environment had no `XAI_API_KEY`, and Vercel would not decrypt the production key, so live latency runs of the three model variants were not executed here. Production evidence is the two 60s aborts. xAI documents grok-4.7 default effort as high, and low as the latency-sensitive setting.
+
+No scoring change, no prompt change, no migration, no env var, no `plans.ts` edit.
+
 ## MARKETING POLISH: public site cleanup (Dec 29, 2026)
 
 Public marketing pages no longer send signed-out visitors to login for `/pricing` or unknown URLs. `/pricing` permanently redirects to `/#pricing`. Unknown paths render the branded 404. `/dashboard`, `/campaigns`, `/admin`, `/settings`, `/shows`, and the other signed-in app routes still redirect to `/login`. `/api/*` still reaches the route handlers, which return 401 when signed out.

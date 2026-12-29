@@ -14,7 +14,7 @@
 // session-only UI state and resetting on reload is fine — the rings are
 // durable.
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type {
   BrandDecision,
@@ -23,9 +23,23 @@ import type {
   ConvictionBand,
   InterpretedRing,
 } from "@/lib/data/types";
-import { field, mutedText, primaryTone, radiusStyle } from "@/lib/brand/ui";
+import {
+  field,
+  mutedText,
+  panel,
+  primaryButton,
+  primaryTone,
+  radiusStyle,
+} from "@/lib/brand/ui";
 
 const MAX_REFINEMENTS = 3;
+
+const INTERPRET_STEPS = [
+  "Reading your product",
+  "Understanding your customer",
+  "Scoring shows",
+] as const;
+const INTERPRET_STEP_MS = 8_000;
 
 const textField = `${field} resize-none`;
 
@@ -157,6 +171,42 @@ export default function InterpretationClient({
   const [confirming, setConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
 
+  const runInterpretation = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/campaigns/${campaignId}/interpret`, {
+        method: "POST",
+      });
+      const data = await res.json();
+      if (data?.error) {
+        setLoadError(
+          data.code === "NO_API_KEY"
+            ? "AI interpretation isn't configured yet. Add an XAI_API_KEY, then try again."
+            : data.reason === "in_progress"
+              ? "Still reading your brief. Try again in a moment."
+              : "We hit an issue interpreting your brief."
+        );
+        setLoading(false);
+        return;
+      }
+      const interp = data as BriefInterpretation;
+      // A blob with no usable primary ring is an empty interpretation —
+      // surface the refresh banner instead of a broken page.
+      if (!interp.primary_ring?.ring_label) {
+        setEmptyRings(true);
+        setLoading(false);
+        return;
+      }
+      const slots = buildSlots(interp, null);
+      setInterpretation(interp);
+      setPrimary(slots.primary);
+      setLaterals(slots.laterals);
+      setLoading(false);
+    } catch {
+      setLoadError("Network error. Try again.");
+      setLoading(false);
+    }
+  }, [campaignId]);
+
   // First visit only: run the interpretation. A double-fired effect is safe —
   // the /interpret endpoint is idempotent (lock + replay).
   const ran = useRef(false);
@@ -165,49 +215,17 @@ export default function InterpretationClient({
     // re-running would overwrite (or replay onto) a pattern that already exists.
     if (initialInterpretation || patternEmpty || ran.current) return;
     ran.current = true;
+    // Keep the fetch inside an async IIFE so the first setState happens after
+    // the request, matching the original first-visit effect.
     (async () => {
-      try {
-        const res = await fetch(`/api/campaigns/${campaignId}/interpret`, {
-          method: "POST",
-        });
-        const data = await res.json();
-        if (data?.error) {
-          setLoadError(
-            data.code === "NO_API_KEY"
-              ? "AI interpretation isn't configured yet. Add an XAI_API_KEY and refresh."
-              : data.reason === "in_progress"
-                ? "Still reading your brief — refresh in a moment."
-                : "We hit an issue interpreting your brief. Refresh to try again."
-          );
-          setLoading(false);
-          return;
-        }
-        const interp = data as BriefInterpretation;
-        // A blob with no usable primary ring is an empty interpretation —
-        // surface the refresh banner instead of a broken page.
-        if (!interp.primary_ring?.ring_label) {
-          setEmptyRings(true);
-          setLoading(false);
-          return;
-        }
-        const slots = buildSlots(interp, null);
-        setInterpretation(interp);
-        setPrimary(slots.primary);
-        setLaterals(slots.laterals);
-        setLoading(false);
-      } catch {
-        setLoadError("Network error. Refresh to try again.");
-        setLoading(false);
-      }
+      await runInterpretation();
     })();
-  }, [campaignId, initialInterpretation, patternEmpty]);
+  }, [initialInterpretation, patternEmpty, runInterpretation]);
 
   if (loading) {
     return (
       <Shell>
-        <p className={`animate-pulse text-sm ${mutedText}`}>
-          Reading your brief…
-        </p>
+        <InterpretWaitingCard />
       </Shell>
     );
   }
@@ -238,9 +256,16 @@ export default function InterpretationClient({
   if (loadError || !interpretation || !primary) {
     return (
       <Shell>
-        <div role="alert" className={`p-4 ${alertClass}`} style={radiusStyle}>
-          {loadError ?? "We couldn't load this interpretation. Refresh to try again."}
-        </div>
+        <InterpretErrorCard
+          message={
+            loadError ?? "We couldn't load this interpretation."
+          }
+          onRetry={() => {
+            setLoadError(null);
+            setLoading(true);
+            void runInterpretation();
+          }}
+        />
       </Shell>
     );
   }
@@ -816,6 +841,93 @@ function ToggleButton({
     >
       {label}
     </button>
+  );
+}
+
+function InterpretWaitingCard() {
+  const [step, setStep] = useState(0);
+
+  useEffect(() => {
+    const first = window.setTimeout(() => setStep(1), INTERPRET_STEP_MS);
+    const second = window.setTimeout(() => setStep(2), INTERPRET_STEP_MS * 2);
+    return () => {
+      window.clearTimeout(first);
+      window.clearTimeout(second);
+    };
+  }, []);
+
+  return (
+    <div
+      data-testid="interpret-waiting"
+      className={`${panel} p-5`}
+      style={radiusStyle}
+      aria-live="polite"
+      aria-busy="true"
+    >
+      <p className="text-xs font-medium uppercase tracking-wide text-[var(--ts-accent-text)]">
+        Reading your brief
+      </p>
+      <h2 className="mt-2 text-lg">Working through your campaign</h2>
+      <ol className="mt-5 space-y-3">
+        {INTERPRET_STEPS.map((label, index) => {
+          const current = index === step;
+          const done = index < step;
+          return (
+            <li
+              key={label}
+              aria-current={current ? "step" : undefined}
+              className="flex items-center gap-3 text-sm"
+            >
+              <span
+                aria-hidden="true"
+                className={`inline-block h-2.5 w-2.5 shrink-0 ${
+                  done || current
+                    ? "bg-[var(--ts-gold)]"
+                    : "bg-[var(--ts-hairline-on-paper)]"
+                } ${current ? "animate-pulse motion-reduce:animate-none" : ""}`}
+                style={radiusStyle}
+              />
+              <span
+                className={
+                  current
+                    ? "font-medium text-[var(--ts-ink-on-paper)]"
+                    : mutedText
+                }
+              >
+                {label}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
+function InterpretErrorCard({
+  message,
+  onRetry,
+}: {
+  message: string;
+  onRetry: () => void;
+}) {
+  return (
+    <div
+      role="alert"
+      data-testid="interpret-error"
+      className={`${panel} p-5`}
+      style={radiusStyle}
+    >
+      <p className="text-sm text-[var(--ts-ink-on-paper)]">{message}</p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className={`mt-4 px-4 py-2 text-sm ${primaryButton}`}
+        style={radiusStyle}
+      >
+        Try again
+      </button>
+    </div>
   );
 }
 

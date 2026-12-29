@@ -7,7 +7,7 @@
 //
 // Soft-error contract (200 status, error field), matching derive-product:
 //   { error: "interpretation_failed", reason } — LLM failed; the page shows
-//   "We hit an issue interpreting your brief. Refresh to try again."
+//   a retry card that re-POSTs this endpoint.
 //
 // Pattern library writes are fail-soft per Phase 1's contract — a failed
 // persistInterpretationAtomic() never blocks the interpretation from returning.
@@ -66,16 +66,24 @@ import type {
   ProductDerivation,
 } from "@/lib/data/types";
 
+// Vercel default is 300s. 180s matches LOCK_TTL_MS so a stuck interpret
+// cannot outlive the lock, and still covers the 120s two-call worst case.
+export const maxDuration = 180;
+
 const MAX_LLM_TOKENS = 4096;
 // Per-call LLM bound. The endpoint runs under the interpretation lock, so the
 // worst case (primary + refusal-fallback = two sequential calls) must stay
 // under LOCK_TTL_MS (180s): 2 × 60s = 120s, leaving 60s headroom. Without
 // this bound the client default (10-min timeout × retries) is unbounded.
+// grok-4.7 defaults to reasoning_effort "high", which overran this 60s
+// bound on the live SaunaBox brief (Dec 29, 2026). Interpret asks for
+// "low" so the same model finishes inside the existing timeout.
 const LLM_TIMEOUT_MS = 60_000;
 // LLM_MAX_RETRIES must stay 0 — non-zero retries multiply against
 // LLM_TIMEOUT_MS and can exceed LOCK_TTL_MS (180s), causing valid
 // in-flight interpretations to have their locks stolen by TTL expiry.
 const LLM_MAX_RETRIES = 0;
+const INTERPRET_REASONING_EFFORT = "low" as const;
 // The prompt asks for 2-4 laterals, 6 max. More than 6 persists anyway —
 // let the data show what the model wanted to do — but gets a warning.
 const LATERAL_SOFT_CAP = 6;
@@ -206,6 +214,7 @@ export async function POST(_request: NextRequest, context: RouteContext) {
       maxTokens: MAX_LLM_TOKENS,
       timeoutMs: LLM_TIMEOUT_MS,
       maxRetries: LLM_MAX_RETRIES,
+      reasoningEffort: INTERPRET_REASONING_EFFORT,
     });
   } catch (err) {
     console.error(
