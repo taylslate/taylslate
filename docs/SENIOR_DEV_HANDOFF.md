@@ -4,7 +4,7 @@
 
 ## MARKETING SITE POLISH (2026-12-29)
 
-Public marketing polish, approved 2026-12-28. No pricing, fee, Stripe, auth-flow, API, migration, or signed-in app change. `app/opengraph-image.png` was not touched.
+Public marketing polish, approved 2026-12-28. No pricing, fee, Stripe, auth-flow, API, migration, or signed-in app change. The share card is the approved Ink & Gold PNG.
 
 1. `/pricing` is a permanent redirect to `/#pricing`. `proxy.ts` lets that path through while signed out. `next.config.ts` also declares the redirect.
 2. `/privacy` labels the Google permissions URL "Google Account permissions". Legal links use `break-words` and `overflow-wrap: anywhere`.
@@ -27,7 +27,9 @@ Public marketing polish, approved 2026-12-28. No pricing, fee, Stripe, auth-flow
 
 The generated navy `ImageResponse` card is replaced by Chris's approved 1200×630 PNG. `app/opengraph-image.tsx` is gone. The static file is `app/opengraph-image.png`, with alt text in `app/opengraph-image.alt.txt`: "Taylslate. Host-read podcast ads, without the middleman."
 
-Next.js serves the static file at `/opengraph-image.png`. Metadata points `og:image` and `twitter:image` at `https://www.taylslate.com/opengraph-image.png` (1200×630, `image/png`). A rewrite keeps the previous `/opengraph-image` crawler URL working. `proxy.ts` leaves both paths open. Root `app/layout.tsx` sets `twitter.card` to `summary_large_image`. Marketing pages that override Open Graph through `publicMetadata()` now include the same image. Without that, nested routes such as `/for-shows` dropped `og:image` and `twitter:image` because a page-level `openGraph` object replaces the inherited one, and the file-convention image is only reapplied on the segment that owns `opengraph-image`.
+**2026-12-29.** Chris approved the Ink & Gold card. `app/opengraph-image.png` is that PNG: canvas background, navy headline, gold accents. Alt text is unchanged. Metadata points `og:image` and `twitter:image` at `https://www.taylslate.com/opengraph-image.png?v=3` so X and LinkedIn fetch the new card.
+
+Next.js serves the static file at `/opengraph-image.png`. A rewrite keeps the previous `/opengraph-image` crawler URL working. `proxy.ts` leaves both paths open. Root `app/layout.tsx` sets `twitter.card` to `summary_large_image`. Marketing pages that override Open Graph through `publicMetadata()` now include the same image. Without that, nested routes such as `/for-shows` dropped `og:image` and `twitter:image` because a page-level `openGraph` object replaces the inherited one, and the file-convention image is only reapplied on the segment that owns `opengraph-image`.
 
 No screen, copy, auth, billing, or migration change. Historical notes below that describe the navy generated card are the previous card.
 

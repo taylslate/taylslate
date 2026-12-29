@@ -123,7 +123,7 @@ export const SHARE_IMAGE_ALT =
   "Taylslate. Host-read podcast ads, without the middleman.";
 
 export const SHARE_IMAGE = {
-  url: absoluteUrl("/opengraph-image.png"),
+  url: `${absoluteUrl("/opengraph-image.png")}?v=3`,
   width: 1200,
   height: 630,
   alt: SHARE_IMAGE_ALT,
