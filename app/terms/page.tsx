@@ -198,8 +198,7 @@ export default function TermsPage() {
           Effective date: December 6, 2026
         </p>
         <p>
-          The privacy policy is at{" "}
-          <LegalBodyLink href="/privacy">Privacy Policy</LegalBodyLink>.
+          Read the <LegalBodyLink href="/privacy">Privacy Policy</LegalBodyLink>.
         </p>
       </LegalSection>
     </LegalDocument>

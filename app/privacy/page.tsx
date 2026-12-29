@@ -94,19 +94,15 @@ export default function PrivacyPage() {
           Caption text and the sponsor-read excerpt are deleted 30 days after
           we fetch them. The result of the check (if the read was found, its
           position and length) stays with the deal record. Analytics values
-          are kept while your channel stays connected, and we re-check your
-          authorization at least every 30 days. If your authorization lapses
-          and you do not reconnect, we delete your Google data 30 days later.
-          If you disconnect in Taylslate, we revoke our access at Google,
-          delete your tokens right away, and delete the remaining Google data
-          within 7 days. If you remove Taylslate at Google, we treat that as a lapsed
-          authorization and delete your tokens when our daily check detects
-          it. We delete caption text and the sponsor-read excerpt within 30
-          days of fetch. We re-check authorization at least every 30 days.
-          We delete stored Google user data when you disconnect in
-          Taylslate, when you ask us to, or when a lapsed authorization
-          reaches the periods above. Analytics values are kept only while
-          the channel stays connected.
+          are kept only while your channel stays connected, and we re-check
+          your authorization at least every 30 days. If your authorization
+          lapses and you do not reconnect, we delete your Google data 30 days
+          later. If you disconnect in Taylslate, we revoke our access at
+          Google, delete your tokens right away, and delete the remaining
+          Google data within 7 days. If you remove Taylslate at Google, we
+          treat that as a lapsed authorization and delete your tokens when our
+          daily check detects it. We also delete stored Google user data when
+          you ask us to.
         </p>
         <p>
           Disconnect at any time on{" "}
@@ -115,7 +111,7 @@ export default function PrivacyPage() {
           </LegalBodyLink>
           , or remove Taylslate at{" "}
           <LegalBodyLink href="https://security.google.com/settings/security/permissions">
-            https://security.google.com/settings/security/permissions
+            Google Account permissions
           </LegalBodyLink>
           .
         </p>
@@ -297,8 +293,7 @@ export default function PrivacyPage() {
           </LegalBodyLink>
         </p>
         <p>
-          The terms of service are at{" "}
-          <LegalBodyLink href="/terms">Terms of Service</LegalBodyLink>.
+          Read the <LegalBodyLink href="/terms">Terms of Service</LegalBodyLink>.
         </p>
       </LegalSection>
     </LegalDocument>

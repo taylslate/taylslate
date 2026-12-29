@@ -35,6 +35,8 @@ describe("proxy public-route allowlist (signed out)", () => {
     "/memberships",
     "/terms",
     "/privacy",
+    "/pricing",
+    "/manifest.webmanifest",
     "/sitemap.xml",
     "/robots.txt",
     "/opengraph-image",
@@ -49,42 +51,33 @@ describe("proxy public-route allowlist (signed out)", () => {
     });
   }
 
-  it("does not treat a longer /memberships path as public", async () => {
-    const nested = await run("/memberships/extra");
-    expect(redirectedToLogin(nested)).toBe(true);
-    expect(nested.headers.get("location")).toContain("next=%2Fmemberships%2Fextra");
-    const sibling = await run("/memberships-extra");
-    expect(redirectedToLogin(sibling)).toBe(true);
-    expect(sibling.headers.get("location")).toContain("next=%2Fmemberships-extra");
+  it("lets unknown marketing-adjacent paths fall through to the 404", async () => {
+    for (const path of [
+      "/memberships/extra",
+      "/memberships-extra",
+      "/terms/extra",
+      "/privacy/x",
+      "/terms-anything",
+      "/.well-known/other",
+      "/this-page-does-not-exist",
+    ]) {
+      const res = await run(path);
+      expect(redirectedToLogin(res)).toBe(false);
+    }
   });
 
-  it("does not treat a longer /terms path as public", async () => {
-    const res = await run("/terms/extra");
-    expect(redirectedToLogin(res)).toBe(true);
-    expect(res.headers.get("location")).toContain("next=%2Fterms%2Fextra");
+  it("permanently redirects /pricing to the homepage pricing section", async () => {
+    const res = await run("/pricing");
+    expect(res.status).toBe(308);
+    expect(res.headers.get("location")).toBe("https://www.taylslate.com/#pricing");
   });
 
-  it("does not treat /privacy/x as public", async () => {
-    const res = await run("/privacy/x");
-    expect(redirectedToLogin(res)).toBe(true);
-    expect(res.headers.get("location")).toContain("next=%2Fprivacy%2Fx");
-  });
-
-  it("does not treat /terms-anything as public", async () => {
-    const res = await run("/terms-anything");
-    expect(redirectedToLogin(res)).toBe(true);
-    expect(res.headers.get("location")).toContain("next=%2Fterms-anything");
-  });
-
-  it("bounces /oauth/consent and an unknown well-known path to /login", async () => {
+  it("bounces /oauth/consent to /login", async () => {
     const consent = await run("/oauth/consent/44444444-4444-4444-8444-444444444444");
     expect(redirectedToLogin(consent)).toBe(true);
     expect(consent.headers.get("location")).toContain(
       "next=%2Foauth%2Fconsent%2F44444444-4444-4444-8444-444444444444"
     );
-    const other = await run("/.well-known/other");
-    expect(redirectedToLogin(other)).toBe(true);
-    expect(other.headers.get("location")).toContain("next=%2F.well-known%2Fother");
   });
 
   it("still bounces a protected route to /login when signed out", async () => {
@@ -103,6 +96,31 @@ describe("proxy public-route allowlist (signed out)", () => {
     const res = await run("/shows");
     expect(redirectedToLogin(res)).toBe(true);
     expect(res.headers.get("location")).toContain("next=%2Fshows");
+  });
+
+  it("bounces other signed-in app routes to /login when signed out", async () => {
+    for (const path of [
+      "/campaigns",
+      "/campaigns/new",
+      "/deals",
+      "/settings",
+      "/settings/billing",
+      "/onboarding",
+      "/crm",
+      "/invoices",
+      "/statements",
+    ]) {
+      const res = await run(path);
+      expect(redirectedToLogin(res)).toBe(true);
+      expect(res.headers.get("location")).toContain(
+        `next=${encodeURIComponent(path)}`,
+      );
+    }
+  });
+
+  it("leaves /api routes to their own handlers when signed out", async () => {
+    const res = await run("/api/campaigns");
+    expect(redirectedToLogin(res)).toBe(false);
   });
 });
 

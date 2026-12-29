@@ -171,11 +171,12 @@ describe("LoginPage", () => {
       "href",
       "/",
     );
-    const getStarted = screen.getByRole("link", { name: "Get started" });
-    expect(getStarted).toHaveAttribute("href", "/signup");
-    expect(getStarted.className).toContain("bg-[var(--ts-accent)]");
-    expect(getStarted.className).toContain("text-[var(--ts-accent-foreground)]");
-    expect(getStarted.className).not.toContain("#c17a45");
+    expect(screen.queryByRole("link", { name: "Get started" })).toBeNull();
+    expect(
+      screen.getAllByRole("link", { name: "Sign up" }).some(
+        (link) => link.getAttribute("href") === "/signup",
+      ),
+    ).toBe(true);
     const send = screen.getByRole("button", { name: "Send code" });
     expect(send.className).toContain("bg-[var(--ts-accent)]");
     expect(send.className).toContain("text-[var(--ts-accent-foreground)]");

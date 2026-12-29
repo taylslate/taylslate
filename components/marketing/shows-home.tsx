@@ -7,9 +7,9 @@ import { AudienceToggle } from "@/components/marketing/audience-toggle";
 import { MarketingChrome } from "@/components/marketing/marketing-chrome";
 
 const inkButton =
-  "inline-flex items-center justify-center bg-[var(--ts-accent)] px-5 py-2.5 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90";
+  "inline-flex items-center justify-center bg-[var(--ts-accent)] px-5 py-2.5 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 active:opacity-80";
 const quietLink =
-  "text-sm text-[var(--ts-ink-muted-on-paper)] hover:text-[var(--ts-ink-on-paper)]";
+  "inline-flex min-h-11 items-center whitespace-nowrap text-sm text-[var(--ts-ink-muted-on-paper)] hover:text-[var(--ts-ink-on-paper)]";
 
 export function ShowsHome() {
   return (
@@ -30,7 +30,7 @@ export function ShowsHome() {
           </Link>
           <Link
             href={SHOWS_COPY.ctaHref}
-            className="hidden bg-[var(--ts-accent)] px-3.5 py-1.5 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 sm:inline-flex"
+            className="hidden min-h-11 items-center bg-[var(--ts-accent)] px-3.5 py-1.5 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 active:opacity-80 sm:inline-flex"
             style={{ borderRadius: tokens.radius }}
           >
             {SHOWS_COPY.cta}

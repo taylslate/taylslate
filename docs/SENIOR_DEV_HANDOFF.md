@@ -2,6 +2,27 @@
 
 > **2026-12-09.** Sections below that tell you to run a Podscan import, set `PODSCAN_API_KEY` or `PODSCAN_LIVE`, or treat migration 109 as unapplied are historical. Podscan was cancelled and purged in #163 and migration 109 (applied). `PODSCAN_API_KEY` and `PODSCAN_LIVE` are deleted from Vercel. Do not run those steps. The sweep note is at the end of this file.
 
+## MARKETING SITE POLISH (2026-12-29)
+
+Public marketing polish, approved 2026-12-28. No pricing, fee, Stripe, auth-flow, API, migration, or signed-in app change. `app/opengraph-image.png` was not touched.
+
+1. `/pricing` is a permanent redirect to `/#pricing`. `proxy.ts` lets that path through while signed out. `next.config.ts` also declares the redirect.
+2. `/privacy` labels the Google permissions URL "Google Account permissions". Legal links use `break-words` and `overflow-wrap: anywhere`.
+3. The homepage sample dashboard stacks the portfolio header on small screens. Audience fit is 78, 71, and 66 on the three sample shows.
+4. Unknown paths render `app/not-found.tsx` while signed out. Known app prefixes still redirect to `/login`. `/api/*` stays reachable so handlers can return 401.
+5. Home, `/for-shows`, `/memberships`, `/terms`, and `/privacy` share the marketing nav. Auth pages keep the wordmark only. The footer lists For shows, Pricing, Memberships, Terms, and Privacy.
+6. Login and signup inputs use `--ts-ink-muted-on-paper` borders and 16px text below the `sm` breakpoint.
+7. Nav and footer links have 44px hit areas. The audience toggle is 13px with 44px buttons. The sticky mobile header is two rows with unwrapped labels.
+8. Legal body text is 16px.
+9. The Google deletion paragraph states each retention rule once. "How the product applies that line" is now "How we use that data". Closing legal sentences are "Read the Terms of Service." and "Read the Privacy Policy." Limited Use wording is unchanged.
+10. `/for-shows` headline spells out insertion order. The page title has no stray period before `| Taylslate`.
+11. The product-shot caption is "Sample dashboard. Show names, scores, and prices are sample data, not a live campaign." Signup says "Brands book host-read podcast ads. Shows get paid when the read runs."
+12. Memberships service cards are 3+2 on desktop. Preview boxes align to the bottom of each card. The Recent result band uses the same 64/80px padding as the other sections.
+13. Primary and secondary buttons have a pressed state. Membership FAQ questions change color on hover.
+14. `app/manifest.ts` serves `/manifest.webmanifest` with Ink & Gold theme colors and the existing icons. The proxy leaves that path public.
+
+`proxy.test.ts` covers the new public paths, the 404 fallthrough, and the protected-route login redirects.
+
 ## OG / TWITTER SHARE CARD (2026-12-28)
 
 The generated navy `ImageResponse` card is replaced by Chris's approved 1200×630 PNG. `app/opengraph-image.tsx` is gone. The static file is `app/opengraph-image.png`, with alt text in `app/opengraph-image.alt.txt`: "Taylslate. Host-read podcast ads, without the middleman."

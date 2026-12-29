@@ -5,10 +5,10 @@
  * tokens.css. Do not paste a second copy of these strings into a screen.
  *
  * New screens:
- * - primaryButton — navy fill, cream label, hover fade. Add padding, gap,
- *   width, and disabled rules beside it.
- * - secondaryButton — white fill, hairline, ink label, band hover. Add
- *   padding beside it.
+ * - primaryButton — navy fill, cream label, hover fade, pressed fade. Add
+ *   padding, gap, width, and disabled rules beside it.
+ * - secondaryButton — white fill, hairline, ink label, band hover and press.
+ *   Add padding beside it.
  * - inkFilledButton — ink fill, white label. The make-good Approve button.
  *   Use the string as-is.
  * - panel — white card, hairline. Add padding beside it.
@@ -34,8 +34,8 @@ export const primaryTone =
 /** Navy fill and cream label, without the opacity hover. */
 export const primaryFill = `${primaryTone} font-medium`;
 
-/** Navy fill, cream label, hover fade. The filled button. */
-export const primaryButton = `${primaryFill} hover:opacity-90`;
+/** Navy fill, cream label, hover fade, pressed fade. The filled button. */
+export const primaryButton = `${primaryFill} hover:opacity-90 active:opacity-80`;
 
 /**
  * Ink fill, white label. Make-good Approve. The only ink-filled button.
@@ -47,8 +47,8 @@ export const inkFilledButton =
 export const secondarySurface =
   "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] font-medium";
 
-/** White fill, hairline, ink label, band hover. The quiet button. */
-export const secondaryButton = `${secondarySurface} text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-band-shows)]`;
+/** White fill, hairline, ink label, band hover and press. The quiet button. */
+export const secondaryButton = `${secondarySurface} text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-band-shows)] active:bg-[var(--ts-band-shows)]`;
 
 /** White card, hairline. */
 export const panel =

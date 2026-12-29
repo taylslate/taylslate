@@ -58,7 +58,7 @@ describe("ShowsHome", () => {
     expect(
       screen.getByRole("heading", {
         level: 1,
-        name: "Get the brief, the IO, and paid when the episode runs.",
+        name: "Get the brief, the insertion order, and payment when the episode runs.",
       }),
     ).toBeInTheDocument();
     expect(

@@ -53,7 +53,7 @@ describe("ResetPasswordForm", () => {
     expect(container.innerHTML).not.toContain("#c17a45");
     expect(container.innerHTML).not.toContain("#f2ebe1");
     expect(screen.getByLabelText("New password").className).toContain(
-      "border-[var(--ts-hairline-on-paper)]",
+      "border-[var(--ts-ink-muted-on-paper)]",
     );
     expect(screen.getByLabelText("New password").className).toContain(
       "focus:border-[var(--ts-accent)]",

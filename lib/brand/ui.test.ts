@@ -54,12 +54,12 @@ describe("Ink & Gold UI primitives", () => {
       "inline-flex items-center bg-[var(--ts-accent)] text-[var(--ts-accent-foreground)]",
     );
     expect(primaryFill).toBe(`${primaryTone} font-medium`);
-    expect(primaryButton).toBe(`${primaryFill} hover:opacity-90`);
+    expect(primaryButton).toBe(`${primaryFill} hover:opacity-90 active:opacity-80`);
     expect(secondarySurface).toBe(
       "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] font-medium",
     );
     expect(secondaryButton).toBe(
-      `${secondarySurface} text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-band-shows)]`,
+      `${secondarySurface} text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-band-shows)] active:bg-[var(--ts-band-shows)]`,
     );
     expect(panel).toBe(
       "border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)]",
@@ -85,11 +85,11 @@ describe("Ink & Gold UI primitives", () => {
 
   it("reproduces the common button, panel, and field once layout classes sit beside them", () => {
     const settingsButton =
-      "inline-flex items-center bg-[var(--ts-accent)] px-4 py-2 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90";
+      "inline-flex items-center bg-[var(--ts-accent)] px-4 py-2 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 active:opacity-80";
     expect(classTokens(`${primaryButton} px-4 py-2 text-sm`)).toBe(classTokens(settingsButton));
 
     const quietButton =
-      "inline-flex items-center border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2 text-sm font-medium text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-band-shows)] disabled:cursor-not-allowed disabled:opacity-50";
+      "inline-flex items-center border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-paper)] px-4 py-2 text-sm font-medium text-[var(--ts-ink-on-paper)] hover:bg-[var(--ts-band-shows)] active:bg-[var(--ts-band-shows)] disabled:cursor-not-allowed disabled:opacity-50";
     expect(
       classTokens(
         `${secondaryButton} inline-flex items-center px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50`,

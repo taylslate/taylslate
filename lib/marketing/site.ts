@@ -26,7 +26,8 @@ export const PUBLIC_PAGES: readonly PublicPage[] = [
   },
   {
     path: "/for-shows",
-    title: "Get the brief, the IO, and paid when the episode runs. | Taylslate",
+    title:
+      "Get the brief, the insertion order, and payment when the episode runs | Taylslate",
     description:
       "A brand reaches out with a real offer. You review terms, countersign, deliver, and the payout follows the charge.",
     marketing: true,

@@ -1,6 +1,30 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
+// Signed-in app surfaces. A signed-out request to one of these still goes to
+// /login. Unknown paths are not listed here, so Next.js can render the 404.
+const PROTECTED_PREFIXES = [
+  "/dashboard",
+  "/campaigns",
+  "/deals",
+  "/invoices",
+  "/settings",
+  "/shows",
+  "/statements",
+  "/crm",
+  "/admin",
+  "/assistant",
+  "/imports",
+  "/onboarding",
+  "/oauth",
+] as const;
+
+function isProtectedPath(pathname: string): boolean {
+  return PROTECTED_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+}
+
 export async function proxy(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
 
@@ -49,6 +73,8 @@ export async function proxy(request: NextRequest) {
   // /memberships                 — public membership services page (exact path)
   // /terms                       public terms of service draft (exact path)
   // /privacy                     public privacy policy draft (exact path)
+  // /pricing                     permanent redirect to /#pricing
+  // /manifest.webmanifest        web app manifest
   // /sitemap.xml, /robots.txt, /opengraph-image, /opengraph-image.png: public crawler files
   // /api/webhooks/docusign       — Wave 12 DocuSign Connect webhook (HMAC-verified)
   // /api/cron/*                  — Vercel Cron jobs (CRON_SECRET-verified)
@@ -60,6 +86,7 @@ export async function proxy(request: NextRequest) {
     pathname === "/memberships" ||
     pathname === "/terms" ||
     pathname === "/privacy" ||
+    pathname === "/pricing" ||
     pathname === "/login" ||
     pathname === "/login/show" ||
     pathname === "/signup" ||
@@ -80,12 +107,18 @@ export async function proxy(request: NextRequest) {
     pathname === "/sitemap.xml" ||
     pathname === "/robots.txt" ||
     pathname === "/opengraph-image" ||
-    pathname === "/opengraph-image.png";
+    pathname === "/opengraph-image.png" ||
+    pathname === "/manifest.webmanifest";
+
+  if (pathname === "/pricing") {
+    return NextResponse.redirect(new URL("/#pricing", request.url), 308);
+  }
 
   if (isPublicRoute) return supabaseResponse;
 
-  // Protected routes — redirect to login
-  if (!user) {
+  // Known app routes stay behind login. Anything else falls through so the
+  // branded 404 can render for a signed-out visitor.
+  if (!user && isProtectedPath(pathname)) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("next", pathname);
     return NextResponse.redirect(loginUrl);

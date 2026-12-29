@@ -13,7 +13,7 @@ export function audiencePath(guest: MarketingGuest): "/" | typeof SHOWS_PAGE_PAT
  */
 export const SHOWS_COPY = {
   eyebrow: "For shows",
-  h1: "Get the brief, the IO, and paid when the episode runs.",
+  h1: "Get the brief, the insertion order, and payment when the episode runs.",
   sub: "A brand reaches out with a real offer. You review terms, countersign, deliver, and the payout follows the charge.",
   cta: "Get started",
   ctaHref: "/signup/show",
