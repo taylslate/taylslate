@@ -109,7 +109,7 @@ describe("public page metadata", () => {
       "Find shows worth testing, score the fit, build the media plan, and pay the host when the read runs.",
     );
     expect(SHARE_IMAGE).toEqual({
-      url: "https://www.taylslate.com/opengraph-image.png",
+      url: "https://www.taylslate.com/opengraph-image.png?v=3",
       width: 1200,
       height: 630,
       alt: SHARE_IMAGE_ALT,

@@ -104,8 +104,9 @@ describe("launch copy", () => {
 
   it("labels the product shot as sample data", () => {
     expect(LAUNCH.product.caption).toMatch(/sample data, not a live campaign/);
+    expect(LAUNCH.product.caption).not.toMatch(/static mock/i);
     expect(LAUNCH.product.campaignKicker).toBe("Sample campaign");
-    expect(LAUNCH.product.audienceValue).toBe("Unmeasured");
+    expect(LAUNCH.product.shows.map((show) => show.audience)).toEqual([78, 71, 66]);
   });
 
   it("has no em dashes in launch copy or marketing components", () => {

@@ -68,7 +68,7 @@ export function ProductShot() {
             </div>
 
             <div className="min-w-0 flex-1 px-5 py-4">
-              <div className="flex items-start justify-between gap-4">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                 <div>
                   <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-[var(--ts-accent-text)]">
                     {shot.campaignKicker}
@@ -77,7 +77,7 @@ export function ProductShot() {
                     {shot.campaignTitle}
                   </p>
                 </div>
-                <div className="text-right">
+                <div className="sm:text-right">
                   <p className="text-[11px] uppercase tracking-[0.14em] text-[var(--ts-ink-muted-on-paper)]">
                     {shot.budgetLabel}
                   </p>
@@ -86,7 +86,7 @@ export function ProductShot() {
               </div>
 
               <div className="mt-4 border border-[var(--ts-hairline-on-paper)]" style={{ borderRadius: tokens.radius }}>
-                <div className="flex items-baseline gap-3 border-b border-[var(--ts-hairline-on-paper)] px-4 py-3">
+                <div className="flex flex-col gap-1 border-b border-[var(--ts-hairline-on-paper)] px-4 py-3 sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-3">
                   <p className="text-sm font-semibold">{shot.portfolio}</p>
                   <p className="text-xs text-[var(--ts-ink-muted-on-paper)]">
                     {shot.portfolioMeta}
@@ -119,9 +119,7 @@ export function ProductShot() {
                         <p className="text-[11px] text-[var(--ts-ink-muted-on-paper)]">
                           {shot.audienceLabel}
                         </p>
-                        <p className="mt-1 text-[11px] italic text-[var(--ts-ink-muted-on-paper)]">
-                          {shot.audienceValue}
-                        </p>
+                        <p className="mt-1 text-sm font-semibold">{show.audience}</p>
                       </div>
                       <div>
                         <div className="flex items-center justify-between text-[11px]">

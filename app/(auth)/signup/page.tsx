@@ -123,7 +123,7 @@ export default function SignupPage() {
           Create your account
         </h1>
         <p className="mt-3 text-sm leading-relaxed text-[var(--ts-ink-muted-on-paper)]">
-          Get started with Taylslate in minutes.
+          Brands book host-read podcast ads. Shows get paid when the read runs.
         </p>
       </div>
 

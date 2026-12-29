@@ -3,7 +3,8 @@ import Link from "next/link";
 import { appBodyFont, appDisplayFont } from "@/lib/brand/app-fonts";
 import { MarketingChrome } from "@/components/marketing/marketing-chrome";
 
-const bodyLinkClass = "underline text-[var(--ts-ink-on-paper)]";
+const bodyLinkClass =
+  "underline break-words text-[var(--ts-ink-on-paper)] [overflow-wrap:anywhere]";
 
 export function LegalDocument({
   title,
@@ -19,7 +20,7 @@ export function LegalDocument({
     >
       <main className="mx-auto w-full max-w-2xl flex-1 px-6 py-16">
         <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        <div className="mt-6 space-y-8 text-sm leading-relaxed text-[var(--ts-ink-on-paper)]">
+        <div className="mt-6 space-y-8 text-base leading-relaxed text-[var(--ts-ink-on-paper)]">
           {children}
         </div>
       </main>
@@ -36,7 +37,7 @@ export function LegalSection({
 }) {
   return (
     <section>
-      <h2 className="text-base font-semibold tracking-tight">{heading}</h2>
+      <h2 className="text-lg font-semibold tracking-tight">{heading}</h2>
       <div className="mt-3 space-y-3">{children}</div>
     </section>
   );
@@ -46,7 +47,7 @@ export function DataUseCopy({ consentLine }: { consentLine: string }) {
   return (
     <>
       <p>{consentLine}</p>
-      <p className="font-semibold">How the product applies that line</p>
+      <p className="font-semibold">How we use that data</p>
       <p>
         Anonymized patterns from deals booked and transacted through Taylslate
         feed a pooled dataset.

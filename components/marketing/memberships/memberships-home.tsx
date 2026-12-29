@@ -1,13 +1,10 @@
 import type { ReactNode } from "react";
-import Link from "next/link";
 import { appBodyFont, appDisplayFont } from "@/lib/brand/app-fonts";
 import { tokens } from "@/lib/brand/tokens";
 import { mutedText, panel, primaryButton, radiusStyle } from "@/lib/brand/ui";
 import { MarketingChrome } from "@/components/marketing/marketing-chrome";
 
 const BOOKING_URL = "https://calendar.app.google/AQ28krLwxqMM8hbQ9";
-
-const quietLink = `${mutedText} text-sm hover:text-[var(--ts-ink-on-paper)]`;
 
 const services = [
   {
@@ -150,7 +147,7 @@ function PreviewFrame({ children }: { children: ReactNode }) {
     <div
       data-preview=""
       aria-hidden="true"
-      className="mt-5 border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-canvas)] p-3"
+      className="mt-auto border border-[var(--ts-hairline-on-paper)] bg-[var(--ts-canvas)] p-3"
       style={{ borderRadius: tokens.radius }}
     >
       <p className="text-[10px] font-medium uppercase tracking-[0.16em] text-[var(--ts-accent-text)]">
@@ -267,11 +264,6 @@ export function MembershipsHome() {
       tone="ink-gold"
       membershipsCurrent
       className={`${appDisplayFont.variable} ${appBodyFont.variable}`}
-      actions={
-        <Link href="/login" className={quietLink}>
-          Log in
-        </Link>
-      }
     >
       <main className="flex-1">
         <section data-section="hero" className="mx-auto max-w-6xl px-6 pt-16 pb-16 sm:pt-20">
@@ -302,11 +294,17 @@ export function MembershipsHome() {
             >
               What we run
             </h2>
-            <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {services.map((service) => (
-                <li key={service.title} className={`${panel} p-6`} style={radiusStyle}>
+            <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
+              {services.map((service, index) => (
+                <li
+                  key={service.title}
+                  className={`${panel} flex h-full flex-col p-6 ${
+                    index >= 3 ? "lg:col-span-3" : "lg:col-span-2"
+                  }`}
+                  style={radiusStyle}
+                >
                   <h3 className="text-lg font-semibold tracking-tight">{service.title}</h3>
-                  <p className={`mt-2 text-sm leading-relaxed ${mutedText}`}>{service.body}</p>
+                  <p className={`mt-2 mb-5 text-sm leading-relaxed ${mutedText}`}>{service.body}</p>
                   <service.Preview />
                 </li>
               ))}
@@ -319,7 +317,7 @@ export function MembershipsHome() {
           className="border-t border-[var(--ts-hairline-on-paper)] bg-[var(--ts-band-brands)]"
           aria-labelledby="proof-heading"
         >
-          <div className="mx-auto max-w-6xl px-6 py-12 sm:py-16">
+          <div className="mx-auto max-w-6xl px-6 py-16 sm:py-20">
             <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--ts-accent-text)]">
               Recent result
             </p>
@@ -468,7 +466,7 @@ export function MembershipsHome() {
                   key={faq.q}
                   className="group border-b border-[var(--ts-hairline-on-paper)]"
                 >
-                  <summary className="flex cursor-pointer list-none items-start justify-between gap-4 py-4 text-base font-medium [&::-webkit-details-marker]:hidden [&::marker]:content-none">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-start justify-between gap-4 py-4 text-base font-medium hover:text-[var(--ts-accent-text)] [&::-webkit-details-marker]:hidden [&::marker]:content-none">
                     <span>{faq.q}</span>
                     <span
                       aria-hidden="true"

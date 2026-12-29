@@ -61,8 +61,11 @@ describe("LaunchHome", () => {
       }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/static mock of the brand dashboard/i),
+      screen.getByText(/sample data, not a live campaign/i),
     ).toBeInTheDocument();
+    expect(screen.getByText("78")).toBeInTheDocument();
+    expect(screen.getByText("71")).toBeInTheDocument();
+    expect(screen.getByText("66")).toBeInTheDocument();
     expect(screen.getByText("North Kitchen")).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: "Start free" }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: "Start free" })[0]).toHaveAttribute(
@@ -99,10 +102,11 @@ describe("LaunchHome", () => {
     expect(
       screen.getByText(/the brand pays the platform fee on top of each deal/i),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "For shows" })).toHaveAttribute(
-      "href",
-      "/for-shows",
-    );
+    const forShows = screen.getAllByRole("link", { name: "For shows" });
+    expect(forShows.length).toBeGreaterThan(0);
+    for (const link of forShows) {
+      expect(link).toHaveAttribute("href", "/for-shows");
+    }
     const memberships = screen.getAllByRole("link", { name: "Memberships" });
     expect(memberships.length).toBeGreaterThan(0);
     for (const link of memberships) {

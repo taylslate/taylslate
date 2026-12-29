@@ -33,7 +33,7 @@ describe("ShowEmailCode", () => {
     expect(send.className).toContain("bg-[var(--ts-accent)]");
     expect(send.className).toContain("text-[var(--ts-accent-foreground)]");
     expect(screen.getByLabelText("Email").className).toContain(
-      "border-[var(--ts-hairline-on-paper)]",
+      "border-[var(--ts-ink-muted-on-paper)]",
     );
     expect(screen.getByLabelText("Email").className).toContain("bg-[var(--ts-paper)]");
     expect(container.innerHTML).not.toContain("#c17a45");

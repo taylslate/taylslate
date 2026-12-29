@@ -84,6 +84,12 @@ const nextConfig: NextConfig = {
       { source: "/opengraph-image", destination: "/opengraph-image.png" },
     ];
   },
+  async redirects() {
+    return [
+      // Pricing lives on the homepage. Keep a stable public /pricing URL.
+      { source: "/pricing", destination: "/#pricing", permanent: true },
+    ];
+  },
 };
 
 const sentryAuthToken = process.env.SENTRY_AUTH_TOKEN?.trim();

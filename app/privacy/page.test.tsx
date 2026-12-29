@@ -112,7 +112,12 @@ describe("Privacy Policy page", () => {
       "If you remove Taylslate at Google, we treat that as a lapsed authorization and delete your tokens when our daily check detects it.",
     );
     expect(google).toContain(
-      "We delete caption text and the sponsor-read excerpt within 30 days of fetch. We re-check authorization at least every 30 days. We delete stored Google user data when you disconnect in Taylslate, when you ask us to, or when a lapsed authorization reaches the periods above. Analytics values are kept only while the channel stays connected.",
+      "Caption text and the sponsor-read excerpt are deleted 30 days after we fetch them.",
+    );
+    expect(google).toContain("We also delete stored Google user data when you ask us to.");
+    expect(google).toContain("Analytics values are kept only while your channel stays connected");
+    expect(google).not.toContain(
+      "We delete caption text and the sponsor-read excerpt within 30 days of fetch.",
     );
     expect(google).not.toMatch(/Whether/);
     expect(google).not.toContain("[CONFIRM WITH COUNSEL]");
@@ -137,7 +142,6 @@ describe("Privacy Policy page", () => {
     for (const href of [
       "https://www.youtube.com/t/terms",
       "https://policies.google.com/privacy",
-      "https://security.google.com/settings/security/permissions",
       "https://developers.google.com/terms/api-services-user-data-policy",
     ]) {
       expect(screen.getByRole("link", { name: href })).toHaveAttribute(
@@ -145,6 +149,12 @@ describe("Privacy Policy page", () => {
         href,
       );
     }
+    expect(
+      screen.getByRole("link", { name: "Google Account permissions" }),
+    ).toHaveAttribute(
+      "href",
+      "https://security.google.com/settings/security/permissions",
+    );
 
     expect(document.body.textContent).toContain(
       "Google (YouTube Data API and YouTube Analytics API): public channel data, and, for creators who connect a channel, the data described under Google and YouTube data.",

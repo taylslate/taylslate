@@ -7,9 +7,9 @@ import { MarketingChrome } from "@/components/marketing/marketing-chrome";
 import { ProductShot } from "@/components/marketing/product-shot";
 
 const inkButton =
-  "inline-flex items-center justify-center bg-[var(--ts-accent)] px-5 py-2.5 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90";
+  "inline-flex items-center justify-center bg-[var(--ts-accent)] px-5 py-2.5 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 active:opacity-80";
 const quietLink =
-  "text-sm text-[var(--ts-ink-muted-on-paper)] hover:text-[var(--ts-ink-on-paper)]";
+  "inline-flex min-h-11 items-center whitespace-nowrap text-sm text-[var(--ts-ink-muted-on-paper)] hover:text-[var(--ts-ink-on-paper)]";
 
 function PrimaryLink({
   href,
@@ -94,7 +94,7 @@ export function LaunchHome() {
           </Link>
           <Link
             href={LAUNCH.primaryHref}
-            className="hidden bg-[var(--ts-accent)] px-3.5 py-1.5 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 sm:inline-flex"
+            className="hidden min-h-11 items-center bg-[var(--ts-accent)] px-3.5 py-1.5 text-sm font-medium text-[var(--ts-accent-foreground)] hover:opacity-90 active:opacity-80 sm:inline-flex"
             style={{ borderRadius: tokens.radius }}
           >
             {LAUNCH.primaryCta}
@@ -118,7 +118,7 @@ export function LaunchHome() {
             <PrimaryLink href={LAUNCH.primaryHref}>{LAUNCH.primaryCta}</PrimaryLink>
             <Link
               href={LAUNCH.secondaryHref}
-              className="inline-flex items-center justify-center border border-[var(--ts-ink-on-paper)]/20 px-5 py-2.5 text-sm font-medium hover:bg-[var(--ts-band-shows)]"
+              className="inline-flex items-center justify-center border border-[var(--ts-ink-on-paper)]/20 px-5 py-2.5 text-sm font-medium hover:bg-[var(--ts-band-shows)] active:bg-[var(--ts-band-shows)]"
               style={{ borderRadius: tokens.radius }}
             >
               {LAUNCH.secondaryCta}

@@ -37,14 +37,16 @@ export function AudienceToggle({ guest }: { guest: MarketingGuest }) {
   }
 
   const labelClass = (active: boolean) =>
-    active
-      ? "text-[var(--ts-accent-text)]"
-      : "text-[var(--ts-ink-muted-on-paper)] hover:text-[var(--ts-ink-on-paper)]";
+    `inline-flex min-h-11 items-center px-1 ${
+      active
+        ? "text-[var(--ts-accent-text)]"
+        : "text-[var(--ts-ink-muted-on-paper)] hover:text-[var(--ts-ink-on-paper)]"
+    }`;
 
   return (
     <div className="mb-6 flex justify-center">
       <div
-        className="inline-flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.18em] sm:gap-3"
+        className="inline-flex items-center gap-2 text-[13px] font-medium uppercase tracking-[0.18em] sm:gap-3"
         role="group"
         aria-label="Audience"
       >
